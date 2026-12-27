@@ -4,8 +4,8 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 | # | Decision | Status |
 |---|---|---|
-| ADR-001 | One new NestJS `assurance-service` (port 3010, `/api/assurance/`) with internal modules, not several microservices | Accepted |
-| ADR-002 | Build Phase 1 as portable `@tscrm/*` packages in this repo; move into the FSM monorepo in Phase 2 week 1–3 | Accepted |
+| ADR-001 | One new NestJS `assurance-service` (port 3010, `/api/assurance/`) with internal modules, not several microservices | Superseded by ADR-019 |
+| ADR-002 | Build Phase 1 as portable `@tscrm/*` packages in this repo; move into the FSM monorepo in Phase 2 week 1–3 | Superseded by ADR-020 |
 | ADR-003 | Own `assurance` schema in the same Postgres; asset = 1:1 profile of `crm.equipment`; soft refs to other schemas | Accepted |
 | ADR-004 | Telemetry on native declarative partitioning (monthly), not TimescaleDB | Accepted |
 | ADR-005 | Gateway → cloud via HTTPS batch upload with per-gateway credential; mTLS later; MQTT optional with the same envelope | Accepted (mTLS Provisional) |
@@ -22,6 +22,12 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | ADR-016 | pgvector retrieval deferred until embedding model and approved corpus exist | Accepted (deferral) |
 | ADR-017 | Telemetry tables SQL-managed outside Prisma models; no `prisma migrate dev` | Accepted |
 | ADR-018 | Platform catalogue rows with `company_id = NULL`, tenant overrides by key | Accepted |
+| ADR-019 | Four domain microservices + API gateway, sharing the `assurance` schema with enforced table ownership | Accepted (schema split Provisional) |
+| ADR-020 | Standalone product in this repo; integrates with the HVACtor FSM over HTTP only | Accepted |
+| ADR-021 | Supabase Auth; tenant and roles in `app_metadata`; services verify every token | Accepted (role table sync Provisional) |
+| ADR-022 | NestJS 11 (CommonJS), not NestJS 12 (ESM-only) | Accepted |
+| ADR-023 | Next.js web app as backend-for-frontend: server-side calls through the gateway only | Accepted |
+| ADR-024 | Unapproved rules run in simulation only: logged, never raise anomalies; tenant adopts + second engineer approves | Accepted |
 
 ---
 
@@ -100,6 +106,30 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Decision.** Templates, rules, procedures, requirements, references with `company_id = NULL` are platform content (unique by key via partial indexes); tenants override with their own rows. **Consequences.** Resolution order tenant → platform in the service.
 
+### ADR-019: Four domain microservices + API gateway (supersedes ADR-001)
+
+**Context.** The product owner chose a microservices architecture when the software was initiated (2026-12-28). The Phase 1 schema already has clear domain groups, but they reference each other with real foreign keys. **Decision.** `asset-service` (facilities, assets, templates, specifications, limits, settings, approvals of those, configuration audit), `telemetry-service` (gateways, data points, mappings, ingestion, samples), `monitoring-service` (rules, evaluations, rule state, anomalies, alerts), `assurance-service` (requirements, procedures, recommendations, records, inspections, verification) and a thin `api-gateway`. They share the `assurance` schema for now; every Prisma model has exactly one owner (`packages/service-kit/src/ownership.ts`), and `pnpm check:ownership` fails the build if a service touches another service's tables in Prisma calls or raw SQL. `approvals`, `outbox_events` and `idempotency_keys` are shared tables, and each service writes only its own rows. Cross-service reads go through `/v1/internal/*` endpoints with service tokens; state changes in another domain go through outbox events. **Consequences.** Separate deployables and failure domains; no cross-service transactions (each service commits its own work plus its outbox row). The shared schema keeps the Phase 1 integrity rules (foreign keys, triggers) intact. **Provisional:** splitting into per-service Postgres schemas, which means replacing the cross-domain foreign keys with soft references, once the boundaries have been exercised in the pilot.
+
+### ADR-020: Standalone product (supersedes ADR-002)
+
+**Decision.** The apps live in this repo and talk to the HVACtor FSM only over its HTTP API (FsmAdapter, doc 10). The FSM remains the system of record for equipment and jobs (`assets.fsm_equipment_id`, `fsm_work_order_links`). **Consequences.** Independent release cycle; FSM conventions (pnpm, `@tscrm/*`, Prisma 5, one schema per service) are kept so a later merge stays possible.
+
+### ADR-021: Supabase Auth (amends ADR-009)
+
+**Decision.** Users sign in with Supabase Auth. The tenant (`company_id`) and assurance roles are in the user's `app_metadata`, which only the service role can write (never `user_metadata`, which users can edit). Every service verifies every token itself (JWKS for asymmetric keys, or the legacy HS256 secret while the project still uses one; issuer `<SUPABASE_URL>/auth/v1`, audience `authenticated`). Background work uses short-lived HS256 service tokens bound to one tenant, which carry no human role, so a service can never approve, verify or review. Public sign-up is off. **Consequences.** No session store in the services. **Provisional:** `user_assurance_roles` (ADR-009) becomes the source of truth once the role-administration screen exists; it will write the table and mirror the roles into `app_metadata`. Until then, `scripts/dev-seed.mjs` sets `app_metadata` directly, for local development only.
+
+### ADR-022: NestJS 11, not 12
+
+**Context.** NestJS 12 (2026-08) is ESM-only. The Phase 1 packages and Prisma 5's generated client are CommonJS. **Decision.** NestJS 11 (maintained, CommonJS) for all services. **Consequences.** Moving to NestJS 12 means converting the workspace to ESM, and should be done together with the Prisma upgrade.
+
+### ADR-023: Next.js as backend-for-frontend
+
+**Decision.** The browser talks only to the Next.js server. Pages and server actions call the API gateway server-side with the user's Supabase access token. The gateway routes `/api/<domain>/*` to the owning service, returns 404 for every `/v1/internal/*` path, and streams request bodies untouched. `proxy.ts` refreshes the session and redirects signed-out users to the login page, but it is not a security control: pages re-check the session and services re-check the token. **Consequences.** There is no CORS surface for the browser beyond the gateway's allow-list, and tokens are never handed to client-side code beyond the Supabase session cookie.
+
+### ADR-024: Unapproved rules are simulation-only
+
+**Context.** Platform rules are DRAFT (no engineering approval exists). Phase 1 allowed evaluating them "in simulation". **Decision.** A rule raises anomalies, alerts and events only if a tenant HVAC engineer has *adopted* it (a tenant copy, IN_REVIEW) and a *different* engineer has approved that version (`approvals` row, `effective_from`). Every other rule is evaluated only when `ALLOW_DRAFT_SIMULATION=true` (refused in production). Its results are written to `rule_evaluations` with `simulation = true` and to the rule state, and nothing else. **Consequences.** A pilot cannot produce actionable alarms from unreviewed content, even by misconfiguration.
+
 ---
 
 ## Alternatives considered
@@ -129,3 +159,9 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 016 | External vector database | Another store; pgvector in the same Postgres is sufficient when needed. |
 | 017 | Model telemetry in Prisma and accept drift | `migrate dev` would try to drop partitions and indexes; drift detection noise. |
 | 018 | Copy platform content into every tenant | Duplication and update fan-out; platform updates would need per-tenant migrations. |
+| 019 | Keep one service (ADR-001) | The product owner chose microservices. Ownership enforcement keeps the cost of a later schema split low. |
+| 019 | Per-service schemas now | Phase 1's cross-domain foreign keys and triggers would have to be rewritten before any service has run against real data. Deferred until the boundaries are proven. |
+| 021 | Auth0 (shared with the FSM) | A second identity provider next to Supabase, which already hosts the database. FSM users can be federated later. |
+| 022 | NestJS 12 | ESM-only. It would require converting the whole workspace and the Prisma client at the same time as initiating the software. |
+| 023 | Browser calls the gateway directly | Puts access tokens in client JavaScript and needs a wide CORS policy. |
+| 024 | Evaluate DRAFT rules and raise flagged anomalies | Flags get ignored; unreviewed content would drive alerts and recommendations. |

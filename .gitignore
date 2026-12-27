@@ -7,3 +7,8 @@ coverage/
 *.log
 .turbo/
 db/generated/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+supabase/.temp/
+supabase/.branches/

@@ -1,0 +1,32 @@
+import { Module } from '@nestjs/common';
+import { EVENT_HANDLERS, EVENT_TYPES, EventConsumer, ServiceKitModule, type DomainEvent, type EventHandlerMap } from '@tscrm/service-kit';
+import { AnomaliesController } from './anomalies/anomalies.controller';
+import { EvaluationController } from './evaluation/evaluation.controller';
+import { EvaluationScheduler } from './evaluation/evaluation.scheduler';
+import { EvaluationService } from './evaluation/evaluation.service';
+import { RuleCatalogueSync } from './rules/rule-catalogue.sync';
+import { RulesController } from './rules/rules.controller';
+import { RulesService } from './rules/rules.service';
+
+@Module({
+  imports: [ServiceKitModule.forRoot({ serviceName: 'monitoring-service' })],
+  controllers: [RulesController, EvaluationController, AnomaliesController],
+  providers: [
+    RuleCatalogueSync,
+    RulesService,
+    EvaluationService,
+    EvaluationScheduler,
+    EventConsumer,
+    {
+      provide: EVENT_HANDLERS,
+      inject: [EvaluationService],
+      useFactory: (evaluation: EvaluationService): EventHandlerMap => ({
+        [EVENT_TYPES.TelemetryReceived]: async (e: DomainEvent) => {
+          const data = e.data as { assetIds: string[] };
+          for (const assetId of data.assetIds) await evaluation.evaluateAsset(e.companyid, assetId, new Date(), { trigger: 'TELEMETRY', causationId: e.id });
+        },
+      }),
+    },
+  ],
+})
+export class AppModule {}

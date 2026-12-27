@@ -1,0 +1,28 @@
+import type { DomainServiceName } from '../config';
+
+export const EVENT_TYPES = {
+  TelemetryReceived: 'hvactor.assurance.TelemetryReceived.v1',
+  SensorDisconnected: 'hvactor.assurance.SensorDisconnected.v1',
+  EquipmentConditionChanged: 'hvactor.assurance.EquipmentConditionChanged.v1',
+  AnomalyDetected: 'hvactor.assurance.AnomalyDetected.v1',
+  AnomalyCleared: 'hvactor.assurance.AnomalyCleared.v1',
+  MaintenanceRecommended: 'hvactor.assurance.MaintenanceRecommended.v1',
+  WorkOrderCreated: 'hvactor.assurance.WorkOrderCreated.v1',
+  InspectionCompleted: 'hvactor.assurance.InspectionCompleted.v1',
+  MaintenanceVerified: 'hvactor.assurance.MaintenanceVerified.v1',
+  AssuranceOutcomeGenerated: 'hvactor.assurance.AssuranceOutcomeGenerated.v1',
+} as const;
+export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
+
+/**
+ * Who consumes which event. The outbox relay copies each event into one BullMQ queue per
+ * subscriber (`assurance-events.<service>`), so every subscriber gets every event it subscribes
+ * to (BullMQ queues are competing-consumer, not fan-out). Add a route only when the subscriber
+ * has a handler: an unconsumed queue just grows.
+ */
+export const EVENT_ROUTES: Partial<Record<EventType, readonly DomainServiceName[]>> = {
+  [EVENT_TYPES.TelemetryReceived]: ['monitoring-service'],
+  [EVENT_TYPES.AnomalyDetected]: ['assurance-service'],
+};
+
+export const queueNameFor = (service: DomainServiceName): string => `assurance-events.${service}`;

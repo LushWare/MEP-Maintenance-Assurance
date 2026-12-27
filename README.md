@@ -1,21 +1,35 @@
-# HVACtor Maintenance Assurance (Phase 1)
+# HVACtor Maintenance Assurance
 
-Foundation for the HVACtor Maintenance Assurance Engine: detect maintenance need from equipment data with explainable deterministic rules, issue work through the existing HVACtor FSM, verify it was done properly, and show whether the equipment condition actually improved.
+The HVACtor Maintenance Assurance Engine detects maintenance need from equipment data using explainable deterministic rules. It then issues assurance records for the work, verifies that the work was done properly, and shows whether the equipment's condition actually improved.
 
-Built as portable packages that follow the FSM monorepo's conventions (pnpm, `@tscrm/*`, NestJS/Prisma 5 target, jest), to be moved into the FSM in Phase 2.
+The product is standalone (ADR-019). It has a NestJS microservice backend behind a gateway, a Next.js web app, and PostgreSQL and Auth in Supabase. See [docs/maintenance-assurance/19-software-architecture.md](docs/maintenance-assurance/19-software-architecture.md).
 
 | Path | Contents |
 |---|---|
-| `packages/assurance-contracts` | JSON Schemas (templates, rules, procedures, requirements, telemetry batch, domain events, assurance record), TS types, validator, content tests |
-| `packages/assurance-core` | Deterministic logic: rule engine, anomaly persistence, telemetry quality, verification and outcome, status model, template instantiation, procedure readiness, FSM checklist mapping, record sealing |
-| `db` | Prisma schema and migrations for the `assurance` schema, PGlite verifier, data dictionary |
-| `content` | DRAFT, illustrative engineering content: AHU and CHW pump templates, 12 rules, 4 procedures, 4 requirements, examples |
-| `docs/maintenance-assurance` | Phase 1 documents 01–18 |
+| `apps/api-gateway` | NestJS gateway (:4000): routes `/api/<domain>/*`, blocks internal endpoints |
+| `apps/asset-service` | Facilities, assets, templates, limits, settings, specifications, four-eyes approvals (:4001) |
+| `apps/telemetry-service` | IoT gateways, data points, sensor mappings, telemetry ingest and queries (:4002) |
+| `apps/monitoring-service` | Rule catalogue and approval, rule evaluation, anomalies, alerts (:4003) |
+| `apps/assurance-service` | Procedures, requirements, recommendations, assurance records (:4004) |
+| `apps/web` | Next.js 16 web app (:3000) |
+| `packages/service-kit` | Shared NestJS kit: config, Supabase JWT auth, Prisma, outbox and BullMQ events, service client |
+| `packages/assurance-contracts` | JSON Schemas, TS types, validator, content tests |
+| `packages/assurance-core` | Deterministic logic: rule engine, telemetry quality, verification and outcome, readiness, record sealing |
+| `db` | Prisma schema and migrations for the `assurance` schema |
+| `content` | DRAFT, illustrative engineering content |
+| `supabase` | Supabase CLI project |
+| `docs/maintenance-assurance` | Documents 01–19 |
 
 ```bash
 pnpm install
-pnpm verify        # type-check + all tests + DB verification + prisma validate
-pnpm demo          # walk one AHU through a full assurance cycle with the real engine
+pnpm stack:up      # local Supabase + Redis (Docker Desktop required)
+pnpm env:local     # write .env from the local Supabase
+pnpm db:migrate    # apply migrations
+pnpm seed:dev      # local dev users (password written to .env as DEV_USER_PASSWORD)
+pnpm dev           # gateway, 4 services and web app → http://localhost:3000
+
+pnpm verify        # build, type-check, tests, prisma validate, ownership check
+pnpm demo          # walk one AHU through a full assurance cycle with the engine (no database)
 ```
 
-**Engineering safety.** No file here contains an approved engineering limit, interval or OEM value. Rules and procedures reference per-asset values that must be entered from OEM documentation and approved by an HVAC engineer; until then the engine reports NOT_EVALUABLE. Sensors and gateways must be installed by qualified personnel with appropriate isolation and protection.
+**Engineering safety.** No file here contains an approved engineering limit, interval or OEM value. Rules and procedures reference per-asset values, which must be entered from OEM documentation and approved by a second HVAC engineer. Until that happens, the engine reports NOT_EVALUABLE. Sensors and gateways must be installed by qualified personnel with appropriate isolation and protection.

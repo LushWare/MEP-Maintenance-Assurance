@@ -1,0 +1,142 @@
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { chainAuditEntry, checkProcedureReadiness, verifyAuditChain, type EngineeringContext } from '@tscrm/assurance-core';
+import { Prisma, PrismaService, SERVICE_CONFIG, ServiceClient, type Principal, type ServiceConfig } from '@tscrm/service-kit';
+import { ContentResolver } from '../content-resolver';
+
+type Tx = Prisma.TransactionClient;
+
+interface EventInput {
+  eventType: string;
+  statusKind?: string;
+  fromStatus?: string;
+  toStatus?: string;
+  justification?: string;
+  payload?: Record<string, unknown>;
+}
+
+const entryOf = (r: {
+  assuranceRecordId: string; seq: number; eventType: string; statusKind: string | null; fromStatus: string | null; toStatus: string | null;
+  actorId: string; actorRoles: string[]; justification: string | null; payload: unknown; occurredAt: Date;
+}) => ({
+  assuranceRecordId: r.assuranceRecordId,
+  seq: r.seq,
+  eventType: r.eventType,
+  statusKind: r.statusKind,
+  fromStatus: r.fromStatus,
+  toStatus: r.toStatus,
+  actorId: r.actorId,
+  actorRoles: r.actorRoles,
+  justification: r.justification,
+  payload: r.payload ?? null,
+  occurredAt: r.occurredAt.toISOString(),
+});
+
+@Injectable()
+export class RecordsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly client: ServiceClient,
+    private readonly content: ContentResolver,
+    @Inject(SERVICE_CONFIG) private readonly cfg: ServiceConfig,
+  ) {}
+
+  /** Appends one hash-chained event to a record's history (append-only table). */
+  async appendEvent(tx: Tx, p: Principal, recordId: string, e: EventInput): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`assurance_record_events:${recordId}`}))`;
+    const last = await tx.assuranceRecordEvent.findFirst({ where: { assuranceRecordId: recordId }, orderBy: { seq: 'desc' } });
+    const row = {
+      assuranceRecordId: recordId,
+      seq: (last?.seq ?? 0) + 1,
+      eventType: e.eventType,
+      statusKind: e.statusKind ?? null,
+      fromStatus: e.fromStatus ?? null,
+      toStatus: e.toStatus ?? null,
+      actorId: p.id,
+      actorRoles: p.roles,
+      justification: e.justification ?? null,
+      payload: e.payload ?? null,
+      occurredAt: new Date(),
+    };
+    const prevHash = last?.entryHash ?? null;
+    await tx.assuranceRecordEvent.create({
+      data: { ...row, companyId: p.companyId, payload: (row.payload ?? Prisma.JsonNull) as Prisma.InputJsonValue, prevHash, entryHash: chainAuditEntry(prevHash, entryOf(row)) },
+    });
+  }
+
+  private async nextRecordNumber(tx: Tx, companyId: string): Promise<string> {
+    const year = new Date().getUTCFullYear();
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`assurance_record_number:${companyId}:${year}`}))`;
+    const n = await tx.assuranceRecord.count({ where: { companyId, recordNumber: { startsWith: `MAR-${year}-` } } });
+    return `MAR-${year}-${String(n + 1).padStart(5, '0')}`;
+  }
+
+  /**
+   * Opens an assurance record for an APPROVED recommendation, if its procedure can be issued for
+   * the asset. Work-order creation in the FSM (FsmAdapter) follows in the next phase.
+   */
+  async issue(p: Principal, recommendationId: string) {
+    const rec = await this.prisma.maintenanceRecommendation.findFirst({
+      where: { id: recommendationId, companyId: p.companyId },
+      include: { requirementVersion: true, records: { where: { assuranceStatus: { not: 'CANCELLED' } } } },
+    });
+    if (!rec) throw new NotFoundException('Recommendation not found');
+    if (rec.status !== 'APPROVED') throw new ConflictException(`Recommendation is ${rec.status}: a supervisor must approve it first`);
+    if (rec.records.length) throw new ConflictException(`Record ${rec.records[0]!.recordNumber} already exists for this recommendation`);
+
+    const procedureKey = (rec.requirementVersion.document as { procedureKey?: string }).procedureKey;
+    if (!procedureKey) throw new ConflictException('Requirement names no procedure');
+    const proc = await this.content.procedure(p.companyId, procedureKey);
+    const ctx = await this.client.call<EngineeringContext>('asset-service', `/v1/internal/assets/${encodeURIComponent(rec.assetId)}/engineering-context`, { companyId: p.companyId });
+    const simulation = proc.status !== 'APPROVED';
+    const readiness = checkProcedureReadiness(proc.document, ctx, new Date().toISOString(), { allowUnapprovedProcedure: simulation && this.cfg.allowDraftSimulation });
+    if (!readiness.issuable) throw new ConflictException({ message: `Procedure ${procedureKey} v${proc.version} cannot be issued for this asset`, gaps: readiness.gaps.filter((g) => g.blocking) });
+
+    return this.prisma.$transaction(async (tx) => {
+      const record = await tx.assuranceRecord.create({
+        data: {
+          companyId: p.companyId,
+          recordNumber: await this.nextRecordNumber(tx, p.companyId),
+          assetId: rec.assetId,
+          recommendationId: rec.id,
+          requirementVersionId: rec.requirementVersionId,
+          procedureVersionId: proc.id,
+          triggerKind: rec.triggerKind,
+        },
+      });
+      await this.appendEvent(tx, p, record.id, {
+        eventType: 'RECORD_OPENED',
+        payload: { recommendationId: rec.id, procedureKey, procedureVersion: proc.version, procedureStatus: proc.status, procedureSha256: proc.documentSha256, simulation },
+      });
+      return { record, simulation, gaps: readiness.gaps };
+    });
+  }
+
+  list(p: Principal, assetId?: string) {
+    return this.prisma.assuranceRecord.findMany({
+      where: { companyId: p.companyId, ...(assetId ? { assetId } : {}) },
+      select: {
+        id: true, recordNumber: true, assetId: true, triggerKind: true, executionStatus: true, verificationStatus: true,
+        outcomeStatus: true, assuranceStatus: true, engineeringReviewRequired: true, createdAt: true, sealedAt: true,
+        procedureVersion: { select: { version: true, status: true, procedure: { select: { procedureKey: true, title: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+  }
+
+  async detail(p: Principal, id: string) {
+    const r = await this.prisma.assuranceRecord.findFirst({
+      where: { id, companyId: p.companyId },
+      include: {
+        events: { orderBy: { seq: 'asc' } },
+        procedureVersion: { select: { version: true, status: true, procedure: { select: { procedureKey: true, title: true } } } },
+        requirementVersion: { select: { version: true, status: true, requirement: { select: { requirementKey: true, title: true } } } },
+        recommendation: true,
+        workOrderLinks: true,
+      },
+    });
+    if (!r) throw new NotFoundException('Record not found');
+    const chain = verifyAuditChain(r.events.map((e) => ({ entry: entryOf(e), entryHash: e.entryHash })));
+    return { ...r, historyIntegrity: chain };
+  }
+}

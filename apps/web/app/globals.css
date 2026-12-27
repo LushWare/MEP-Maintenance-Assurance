@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+/* Admin dashboard tokens (docs/maintenance-assurance/13-ui-ux-specification.md §1). */
+@theme {
+  --color-brand: #2563eb;
+  --color-ok: #047857;
+  --color-warn: #b45309;
+  --color-bad: #d12c2c;
+  --color-ink: #0f172a;
+  --color-line: #e8ebf0;
+  --color-side: #eff3f9;
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  @apply bg-white text-ink antialiased;
+}

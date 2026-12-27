@@ -1,0 +1,219 @@
+import { ActionForm } from '@/components/action-form';
+import { ApiError, Badge, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, Table, Td } from '@/components/ui';
+import { api } from '@/lib/api';
+import { hasRole, requireSession } from '@/lib/session';
+import { evaluateNow, proposeLimitSet, proposeSetting, recordSpecification, setMonitoring } from '../actions';
+
+interface AssetDetail {
+  id: string; assetTag: string; name: string; status: string; criticality: string | null; monitoringEnabled: boolean; equipmentType: string; fsmEquipmentId: string;
+  facility: { code: string; name: string }; template: { key: string; version: string; status: string; illustrative: boolean };
+  configuration: Record<string, string>;
+  components: { id: string; key: string; type: string; label: string }[];
+  parameters: { id: string; key: string; unit: string; limitStatus: string; approvedLimitSet: LimitSet | null; pendingLimitSet: LimitSet | null }[];
+  settings: { key: string; label: string; unit: string; purpose: string; status: string; approved: { valueNumber: number; version: number } | null }[];
+  specifications: { key: string; label: string; group: string; dataType: string; unit: string | null; value: unknown; verified: boolean }[];
+  sensorSlots: { key: string; parameterKey: string; classification: string }[];
+}
+interface LimitSet { version: number; designValue: number | null; warningLow: number | null; warningHigh: number | null; criticalLow: number | null; criticalHigh: number | null; expectedMin: number | null; expectedMax: number | null }
+interface Condition {
+  condition: string;
+  rules: { ruleKey: string; name: string; scope: string; phase: string; lastOutcome: string | null; lastEvaluation: { evaluatedAt: string; simulation: boolean; explanation: string; reasons: string[]; operatingMode: string } | null }[];
+}
+interface Latest { parameters: { parameterKey: string | null; unit: string; latest: { measuredAt: string; value: unknown; quality: string } | null; stale: boolean; dataPoint: { externalRef: string } }[] }
+interface Procedure { procedureKey: string; title: string; equipmentTypes: string[] }
+interface Readiness { procedure: { key: string; version: string; status: string }; issuable: boolean; issuableInSimulation: boolean; gaps: { kind: string; key: string; blocking: boolean; detail: string }[] }
+interface Reference { id: string; referenceKey: string; title: string }
+
+function limitsText(l: LimitSet | null, unit: string): string {
+  if (!l) return '';
+  const parts = [
+    l.criticalLow != null && `crit ≤ ${l.criticalLow}`, l.warningLow != null && `warn ≤ ${l.warningLow}`, l.designValue != null && `design ${l.designValue}`,
+    l.warningHigh != null && `warn ≥ ${l.warningHigh}`, l.criticalHigh != null && `crit ≥ ${l.criticalHigh}`,
+  ].filter(Boolean);
+  return `v${l.version}: ${parts.join(' · ')} ${unit}`;
+}
+
+export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
+  const { id } = await props.params;
+  const session = await requireSession();
+  const engineer = hasRole(session, 'HVAC_ENGINEER');
+  const [asset, condition, latest, procedures, references] = await Promise.all([
+    api<AssetDetail>(`/api/asset/v1/assets/${id}`),
+    api<Condition>(`/api/monitoring/v1/assets/${id}/condition`),
+    api<Latest>(`/api/telemetry/v1/assets/${id}/latest`),
+    api<Procedure[]>('/api/assurance/v1/procedures'),
+    api<Reference[]>('/api/asset/v1/references'),
+  ]);
+  if (!asset.ok) return <ApiError result={asset} what="asset" />;
+  const a = asset.data;
+  const procs = procedures.ok ? procedures.data.filter((p) => p.equipmentTypes.includes(a.equipmentType)) : [];
+  const readiness = await Promise.all(procs.map((p) => api<Readiness>(`/api/assurance/v1/assets/${id}/procedures/${encodeURIComponent(p.procedureKey)}/readiness`)));
+  const unconfigured = a.parameters.filter((p) => p.limitStatus === 'UNCONFIGURED').length + a.settings.filter((s) => s.status === 'UNCONFIGURED').length;
+  const refHint = references.ok && references.data.length ? `Reference ids: ${references.data.map((r) => `${r.referenceKey}=${r.id}`).join(', ')}` : 'Create an engineering reference first (Engineering approvals page).';
+
+  return (
+    <>
+      <PageHeader
+        title={`${a.assetTag} · ${a.name}`}
+        subtitle={<>{a.equipmentType} at {a.facility.code} · template {a.template.key}@{a.template.version} <Badge status={a.template.status} />{a.template.illustrative && <> <Badge status="UNKNOWN" label="illustrative content" /></>}</>}
+        action={
+          <div className="flex gap-2">
+            {hasRole(session, 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') && (
+              <>
+                <ActionForm action={setMonitoring.bind(null, id, !a.monitoringEnabled)} submitLabel={a.monitoringEnabled ? 'Disable monitoring' : 'Enable monitoring'} submitClassName={ghostButtonCls} />
+                <ActionForm action={evaluateNow.bind(null, id)} submitLabel="Evaluate rules now" submitClassName={ghostButtonCls} />
+              </>
+            )}
+          </div>
+        }
+      />
+      {unconfigured > 0 && (
+        <div role="note" className="mb-6 rounded-lg border border-line bg-side p-3 text-sm">
+          <strong>{unconfigured}</strong> limits and settings are unconfigured. Rules that depend on them report <Badge status="NOT_EVALUABLE" /> until an HVAC engineer enters values from OEM documentation and a second engineer approves them. Nothing is defaulted.
+        </div>
+      )}
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Card title={<>Condition {condition.ok && <Badge status={condition.data.condition} />}</>}>
+          {!condition.ok ? <ApiError result={condition} what="condition" /> : condition.data.rules.length === 0 ? <Empty>Not evaluated yet. Enable monitoring and send telemetry, or evaluate now.</Empty> : (
+            <ul className="divide-y divide-line text-sm">
+              {condition.data.rules.map((r) => (
+                <li key={r.ruleKey} className="py-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{r.name}</span>
+                    {r.lastOutcome && <Badge status={r.lastOutcome} />}
+                    {r.lastEvaluation?.simulation && <Badge status="SIMULATION" label="simulation: rule not approved" />}
+                    <span className="text-xs text-slate-500">{r.lastEvaluation?.operatingMode} · {fmtDate(r.lastEvaluation?.evaluatedAt)}</span>
+                  </div>
+                  <p className="mt-1 text-slate-600">{r.lastEvaluation?.explanation}</p>
+                  {r.lastEvaluation?.reasons?.length ? <details className="mt-1 text-xs text-slate-500"><summary className="cursor-pointer">Why?</summary><ul className="ml-4 list-disc">{r.lastEvaluation.reasons.map((x) => <li key={x}>{x}</li>)}</ul></details> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Live data">
+          {!latest.ok ? <ApiError result={latest} what="telemetry" /> : latest.data.parameters.length === 0 ? <Empty>No sensors mapped to this asset (IoT devices page).</Empty> : (
+            <Table head={['Parameter', 'Value', 'Quality', 'Measured']}>
+              {latest.data.parameters.map((p) => (
+                <tr key={p.dataPoint.externalRef}>
+                  <Td>{p.parameterKey}<div className="text-xs text-slate-500">{p.dataPoint.externalRef}</div></Td>
+                  <Td>{p.latest ? `${String(p.latest.value)} ${p.unit}` : '—'}</Td>
+                  <Td>{p.latest ? <Badge status={p.latest.quality} /> : <Badge status="UNKNOWN" label="no data" />}{p.stale && <> <Badge status="STALE" label="stale" /></>}</Td>
+                  <Td className="text-xs">{fmtDate(p.latest?.measuredAt)}</Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+
+        <Card title="Procedure readiness" className="xl:col-span-2">
+          {procs.length === 0 ? <Empty>No procedures for {a.equipmentType}.</Empty> : (
+            <div className="space-y-4">
+              {readiness.map((r, i) => !r.ok ? <ApiError key={i} result={r} what="readiness" /> : (
+                <div key={r.data.procedure.key}>
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium">{procs[i]!.title}</span>
+                    <span className="text-xs text-slate-500">{r.data.procedure.key} v{r.data.procedure.version}</span>
+                    <Badge status={r.data.procedure.status} />
+                    {r.data.issuable ? <Badge status="APPROVED" label="issuable" /> : <Badge status="NOT_EVALUABLE" label={`${r.data.gaps.filter((g) => g.blocking).length} blocking gaps`} />}
+                  </div>
+                  {r.data.gaps.length > 0 && (
+                    <ul className="mt-1 ml-4 list-disc text-xs text-slate-600">{r.data.gaps.map((g) => <li key={`${g.kind}:${g.key}`}><span className="font-mono">{g.kind}</span> {g.key}: {g.detail}</li>)}</ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card title="Parameters and limits">
+          <Table head={['Parameter', 'Unit', 'Limits']}>
+            {a.parameters.map((p) => (
+              <tr key={p.id}>
+                <Td className="font-mono text-xs">{p.key}</Td>
+                <Td>{p.unit}</Td>
+                <Td><Badge status={p.limitStatus} />{p.approvedLimitSet && <div className="mt-1 text-xs text-slate-600">{limitsText(p.approvedLimitSet, p.unit)}</div>}{p.pendingLimitSet && <div className="mt-1 text-xs text-warn">pending {limitsText(p.pendingLimitSet, p.unit)}</div>}</Td>
+              </tr>
+            ))}
+          </Table>
+          {engineer && (
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer font-medium">Propose limits</summary>
+              <ActionForm action={proposeLimitSet.bind(null, id)} submitLabel="Propose for approval" className="mt-3 space-y-3">
+                <Field label="Parameter"><select name="parameterKey" className={inputCls}>{a.parameters.filter((p) => p.limitStatus !== 'NOT_REQUIRED').map((p) => <option key={p.key} value={p.key}>{p.key} ({p.unit})</option>)}</select></Field>
+                <Field label="Unit" hint="Must equal the parameter's canonical unit"><input name="unit" required className={inputCls} /></Field>
+                <div className="grid grid-cols-2 gap-2">
+                  {['design', 'warning_low', 'warning_high', 'critical_low', 'critical_high', 'expected_min', 'expected_max'].map((l) => <Field key={l} label={l}><input name={l} type="number" step="any" className={inputCls} /></Field>)}
+                </div>
+                <Field label="Operating mode (optional)"><input name="operatingMode" className={inputCls} /></Field>
+                <Field label="Rationale" hint="Document, page, calculation"><textarea name="rationale" required minLength={10} className={inputCls} /></Field>
+                <Field label="Source reference ids" hint={refHint}><input name="sourceReferenceIds" required className={inputCls} /></Field>
+              </ActionForm>
+            </details>
+          )}
+        </Card>
+
+        <Card title="Settings">
+          <Table head={['Setting', 'Value', 'Status']}>
+            {a.settings.map((s) => (
+              <tr key={s.key}>
+                <Td><span className="font-mono text-xs">{s.key}</span><div className="text-xs text-slate-500">{s.purpose}</div></Td>
+                <Td>{s.approved ? `${s.approved.valueNumber} ${s.unit}` : '—'}</Td>
+                <Td><Badge status={s.status} /></Td>
+              </tr>
+            ))}
+          </Table>
+          {engineer && (
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer font-medium">Propose a setting</summary>
+              <ActionForm action={proposeSetting.bind(null, id)} submitLabel="Propose for approval" className="mt-3 space-y-3">
+                <Field label="Setting"><select name="settingKey" className={inputCls}>{a.settings.map((s) => <option key={s.key} value={s.key}>{s.key} ({s.unit})</option>)}</select></Field>
+                <Field label="Value"><input name="value" type="number" step="any" required className={inputCls} /></Field>
+                <Field label="Unit"><input name="unit" required className={inputCls} /></Field>
+                <Field label="Rationale"><textarea name="rationale" required minLength={10} className={inputCls} /></Field>
+                <Field label="Source reference ids" hint={refHint}><input name="sourceReferenceIds" required className={inputCls} /></Field>
+              </ActionForm>
+            </details>
+          )}
+        </Card>
+
+        <Card title="Nameplate and OEM values" className="xl:col-span-2">
+          <Table head={['Field', 'Group', 'Value', 'Verified']}>
+            {a.specifications.map((s) => (
+              <tr key={s.key}>
+                <Td>{s.label}<div className="font-mono text-xs text-slate-500">{s.key}</div></Td>
+                <Td>{s.group}</Td>
+                <Td>{s.value === null ? '—' : `${String(s.value)}${s.unit ? ` ${s.unit}` : ''}`}</Td>
+                <Td>{s.value === null ? <Badge status="UNKNOWN" label="not recorded" /> : s.verified ? <Badge status="APPROVED" label="verified" /> : <Badge status="IN_REVIEW" label="unverified" />}</Td>
+              </tr>
+            ))}
+          </Table>
+          {hasRole(session, 'HVAC_ENGINEER', 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR') && (
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer font-medium">Record a value from the nameplate or OEM document</summary>
+              <div className="mt-3 grid gap-4 md:grid-cols-2">
+                {a.specifications.filter((s) => s.value === null).slice(0, 6).map((s) => (
+                  <ActionForm key={s.key} action={recordSpecification.bind(null, id, s.dataType)} submitLabel="Record" className="space-y-2 rounded-lg border border-line p-3">
+                    <input type="hidden" name="fieldKey" value={s.key} />
+                    <input type="hidden" name="unit" value={s.unit ?? ''} />
+                    <Field label={`${s.label}${s.unit ? ` (${s.unit})` : ''}`}><input name="value" required className={inputCls} /></Field>
+                    <Field label="Source reference id"><input name="sourceReferenceId" className={inputCls} /></Field>
+                  </ActionForm>
+                ))}
+              </div>
+            </details>
+          )}
+        </Card>
+
+        <Card title="Components">
+          <ul className="grid grid-cols-2 gap-1 text-sm">{a.components.map((c) => <li key={c.id}>{c.label} <span className="text-xs text-slate-500">{c.type}</span></li>)}</ul>
+        </Card>
+        <Card title="Mandatory sensor slots">
+          <ul className="space-y-1 text-sm">{a.sensorSlots.filter((s) => s.classification === 'MANDATORY').map((s) => <li key={s.key}><span className="font-mono text-xs">{s.parameterKey}</span></li>)}</ul>
+        </Card>
+      </div>
+    </>
+  );
+}
