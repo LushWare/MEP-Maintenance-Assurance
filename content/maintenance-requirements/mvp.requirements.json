@@ -1,0 +1,101 @@
+[
+  {
+    "schema": "hvactor.assurance.maintenance-requirement/v1",
+    "requirementKey": "AHU.REQ.FILTER_INSPECT_REPLACE",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "title": "AHU filter inspection and condition-based replacement",
+    "equipmentTypes": ["AHU"],
+    "componentTypes": ["FILTER_BANK"],
+    "maintenanceCategory": "FILTER_MAINTENANCE",
+    "activity": "INSPECT_AND_REPLACE",
+    "objective": "Keep filter pressure drop within the approved limits (protecting airflow, fan energy and coil cleanliness) and prevent filter bypass.",
+    "triggers": [
+      { "kind": "RULE", "ruleKey": "AHU.FILTER_FINAL_DP_HIGH" },
+      { "kind": "RULE", "ruleKey": "AHU.FILTER_PREFILTER_DP_HIGH" },
+      { "kind": "TIME_BASED", "ruleKey": "AHU.FILTER_INSPECTION_DUE", "intervalSetting": "maintenance.filter_inspection.interval_days" },
+      { "kind": "MANUAL" }
+    ],
+    "competency": ["HVAC technician", "Site lockout/tagout authorised person"],
+    "procedureKey": "AHU.PROC.FILTER_INSPECT_REPLACE",
+    "verificationMethod": "Pre/post differential pressure comparison at comparable fan frequency, post value against the approved warning limit, and post-maintenance telemetry observation.",
+    "requiredEvidence": ["As-found filter photos", "As-left filter photo", "Technician signature"],
+    "references": [{ "referenceKey": "PENDING.OEM.FINAL_FILTER_DATASHEET" }, { "referenceKey": "PENDING.FACILITY.MAINTENANCE_STANDARD" }],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.maintenance-requirement/v1",
+    "requirementKey": "AHU.REQ.FAN_MOTOR_INSPECT",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "title": "AHU supply fan, drive and motor inspection",
+    "equipmentTypes": ["AHU"],
+    "componentTypes": ["FAN", "MOTOR", "BELT_DRIVE", "BEARING"],
+    "maintenanceCategory": "FAN_AND_DRIVE_MAINTENANCE",
+    "activity": "INSPECT_AND_ADJUST",
+    "objective": "Detect and correct mechanical and drive defects before failure; keep vibration and motor current within approved limits.",
+    "triggers": [
+      { "kind": "RULE", "ruleKey": "AHU.SUPPLY_FAN_CURRENT_OUT_OF_RANGE" },
+      { "kind": "RUNTIME_BASED", "ruleKey": "AHU.FAN_MOTOR_INSPECTION_RUNTIME_DUE", "intervalSetting": "maintenance.fan_motor_inspection.runtime_hours" },
+      { "kind": "TIME_BASED", "intervalSetting": "maintenance.fan_motor_inspection.interval_days" },
+      { "kind": "MANUAL" }
+    ],
+    "competency": ["HVAC technician", "Site lockout/tagout authorised person"],
+    "procedureKey": "AHU.PROC.FAN_MOTOR_INSPECT",
+    "verificationMethod": "Post-work vibration and current against approved limits; pre/post vibration comparison at comparable fan frequency; telemetry observation.",
+    "requiredEvidence": ["Fan wheel photo", "Belt and alignment photos (belt drive)", "Technician signature"],
+    "references": [{ "referenceKey": "PENDING.OEM.AHU_MANUAL" }],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.maintenance-requirement/v1",
+    "requirementKey": "CHWP.REQ.PUMP_BEARING_INSPECT",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "title": "Chilled-water pump mechanical and bearing inspection",
+    "equipmentTypes": ["CHW_PUMP"],
+    "componentTypes": ["BEARING_HOUSING", "BEARING", "COUPLING", "MECHANICAL_SEAL"],
+    "maintenanceCategory": "BEARING_AND_LUBRICATION",
+    "activity": "INSPECT_AND_ADJUST",
+    "objective": "Keep bearings, lubrication, coupling and alignment in a condition that holds vibration and bearing temperature within approved limits.",
+    "triggers": [
+      { "kind": "RULE", "ruleKey": "CHWP.VIBRATION_HIGH" },
+      { "kind": "RULE", "ruleKey": "CHWP.VIBRATION_RISING_TREND" },
+      { "kind": "RUNTIME_BASED", "ruleKey": "CHWP.BEARING_INSPECTION_RUNTIME_DUE", "intervalSetting": "maintenance.bearing_inspection.runtime_hours" },
+      { "kind": "TIME_BASED", "intervalSetting": "maintenance.bearing_inspection.interval_days" }
+    ],
+    "competency": ["Mechanical technician", "Site lockout/tagout authorised person"],
+    "procedureKey": "CHWP.PROC.PUMP_BEARING_INSPECT",
+    "verificationMethod": "Post-work vibration and bearing temperature against approved limits; vibration reduction for vibration-triggered work; telemetry observation.",
+    "requiredEvidence": ["Seal area photo", "Coupling photo", "Guard refitted photo", "Alignment readings", "Technician signature"],
+    "references": [{ "referenceKey": "PENDING.OEM.PUMP_MANUAL" }],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.maintenance-requirement/v1",
+    "requirementKey": "CHWP.REQ.PERFORMANCE_INSPECT",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "title": "Chilled-water pump hydraulic performance inspection",
+    "equipmentTypes": ["CHW_PUMP"],
+    "componentTypes": ["PUMP_CASING", "IMPELLER"],
+    "maintenanceCategory": "HYDRAULIC_PERFORMANCE",
+    "activity": "PERFORMANCE_CHECK",
+    "objective": "Confirm the pump delivers its approved hydraulic performance and that its pressure instrumentation is trustworthy.",
+    "triggers": [
+      { "kind": "RULE", "ruleKey": "CHWP.DP_OUT_OF_APPROVED_WINDOW" },
+      { "kind": "RULE", "ruleKey": "CHWP.SUCTION_PRESSURE_LOW" },
+      { "kind": "TIME_BASED", "intervalSetting": "maintenance.performance_inspection.interval_days" }
+    ],
+    "competency": ["HVAC / mechanical technician with hydronic system experience"],
+    "procedureKey": "CHWP.PROC.PERFORMANCE_INSPECT",
+    "verificationMethod": "Operating point against the approved window and the approved pump-curve reference point at the reference speed; transmitter cross-check; engineering review.",
+    "requiredEvidence": ["Transmitter cross-check results", "Technician signature"],
+    "references": [{ "referenceKey": "PENDING.OEM.PUMP_CURVE" }],
+    "approval": null
+  }
+]

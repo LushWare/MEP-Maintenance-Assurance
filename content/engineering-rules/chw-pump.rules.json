@@ -1,0 +1,141 @@
+[
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "CHWP.VIBRATION_HIGH",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Pump bearing vibration at or above approved warning limit",
+    "description": "Ten-minute average RMS vibration velocity at the pump bearing frame is at or above the approved warning limit while running. Limits must be set by a qualified engineer for this machine, for example from ISO 10816-7 / ISO 20816 guidance for the pump category and mounting, OEM acceptance values, or a commissioned baseline. HVACtor supplies no default vibration limits.",
+    "ruleType": "THRESHOLD",
+    "applicability": { "equipmentTypes": ["CHW_PUMP"], "componentTypes": ["BEARING_HOUSING"], "operatingModes": ["running"] },
+    "inputs": [
+      { "alias": "vib", "parameterKey": "chwp.vibration.pump_bearing", "aggregation": "AVG", "windowSeconds": 600, "minSamples": 5, "maxAgeSeconds": 300 }
+    ],
+    "condition": { "compare": { "left": { "input": "vib" }, "op": "gte", "right": { "limit": { "level": "warning_high" } } } },
+    "persistence": { "forSeconds": 900 },
+    "clearCondition": { "compare": { "left": { "input": "vib" }, "op": "lt", "right": { "limit": { "level": "expected_max" } } } },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "MECHANICAL_VIBRATION_HIGH",
+      "recommendedAction": "Carry out the pump and bearing inspection: check bearings, lubrication, coupling alignment, mounting and signs of cavitation.",
+      "recommendedRequirementKeys": ["CHWP.REQ.PUMP_BEARING_INSPECT"],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [
+      { "referenceKey": "PENDING.STANDARD.ISO_10816_7", "note": "Vibration evaluation for rotodynamic pumps; engineer selects category and zone boundaries. Verify current edition (ISO 20816 series)." },
+      { "referenceKey": "PENDING.COMMISSIONING.PUMP_BASELINE" }
+    ],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "CHWP.VIBRATION_RISING_TREND",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Pump bearing vibration rising faster than approved trend",
+    "description": "Least-squares slope of pump bearing vibration over the last 7 days of running data exceeds the approved maximum trend, even if the absolute value is still below the warning limit. Early warning of developing bearing or alignment faults.",
+    "ruleType": "TREND",
+    "applicability": { "equipmentTypes": ["CHW_PUMP"], "componentTypes": ["BEARING_HOUSING"], "operatingModes": ["running"] },
+    "inputs": [
+      { "alias": "vib", "parameterKey": "chwp.vibration.pump_bearing", "aggregation": "LATEST", "maxAgeSeconds": 3600 }
+    ],
+    "condition": {
+      "trend": { "input": "vib", "windowSeconds": 604800, "minSamples": 48, "op": "gt", "right": { "setting": "assessment.vibration.max_trend_per_hour" } }
+    },
+    "severity": "INFO",
+    "outcome": {
+      "anomalyType": "MECHANICAL_VIBRATION_TREND",
+      "recommendedAction": "Review vibration trend; plan a pump and bearing inspection at the next opportunity.",
+      "recommendedRequirementKeys": ["CHWP.REQ.PUMP_BEARING_INSPECT"],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.ENGINEERING.VIBRATION_TREND_POLICY" }],
+    "approval": null,
+    "notes": "Trend uses hourly aggregates (telemetry_rollups) for the window, restricted to running periods."
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "CHWP.DP_OUT_OF_APPROVED_WINDOW",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Pump differential pressure outside approved operating window",
+    "description": "Pump differential pressure (discharge minus suction) is outside the approved expected range while the drive runs at or above the approved assessment frequency. The window is derived by the HVAC engineer from the pump curve for the installed impeller at that speed and the system operating range. Low DP at speed can indicate impeller wear, air entrainment, recirculation or a blocked suction; high DP can indicate a closed or throttled valve downstream.",
+    "ruleType": "OPERATING_RANGE",
+    "applicability": {
+      "equipmentTypes": ["CHW_PUMP"],
+      "componentTypes": ["PUMP_CASING", "IMPELLER"],
+      "operatingModes": ["running"],
+      "configuration": [{ "option": "speed_control", "in": ["VFD"] }]
+    },
+    "inputs": [
+      { "alias": "dp", "parameterKey": "chwp.differential_pressure", "aggregation": "AVG", "windowSeconds": 600, "minSamples": 5, "maxAgeSeconds": 300 },
+      { "alias": "freq", "parameterKey": "chwp.output_frequency", "aggregation": "MIN", "windowSeconds": 600, "minSamples": 5, "maxAgeSeconds": 300 }
+    ],
+    "condition": {
+      "all": [
+        { "compare": { "left": { "input": "freq" }, "op": "gte", "right": { "setting": "assessment.performance.min_frequency" } } },
+        { "outsideRange": { "input": "dp", "low": { "limit": { "level": "expected_min" } }, "high": { "limit": { "level": "expected_max" } } } }
+      ]
+    },
+    "persistence": { "forSeconds": 1800 },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "HYDRAULIC_PERFORMANCE_DEVIATION",
+      "recommendedAction": "Carry out the pump performance inspection and compare against the approved pump curve point.",
+      "recommendedRequirementKeys": ["CHWP.REQ.PERFORMANCE_INSPECT"],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.OEM.PUMP_CURVE" }, { "referenceKey": "PENDING.COMMISSIONING.PUMP_BASELINE" }],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "CHWP.SUCTION_PRESSURE_LOW",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Pump suction pressure below approved minimum",
+    "description": "Suction gauge pressure is below the approved warning-low limit while running. Indicates loss of system fill pressure, expansion vessel problem, or a blocked suction strainer; sustained low suction pressure risks cavitation. The limit is set by the HVAC engineer from the system design pressure and the pump's NPSH requirement.",
+    "ruleType": "THRESHOLD",
+    "applicability": { "equipmentTypes": ["CHW_PUMP"], "operatingModes": ["running"] },
+    "inputs": [
+      { "alias": "ps", "parameterKey": "chwp.suction.pressure", "aggregation": "AVG", "windowSeconds": 300, "minSamples": 3, "maxAgeSeconds": 180 }
+    ],
+    "condition": { "compare": { "left": { "input": "ps" }, "op": "lt", "right": { "limit": { "level": "warning_low" } } } },
+    "persistence": { "forSeconds": 600 },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "SUCTION_CONDITION_ABNORMAL",
+      "recommendedAction": "Check system fill pressure and expansion vessel; inspect suction strainer; check for cavitation noise.",
+      "recommendedRequirementKeys": ["CHWP.REQ.PERFORMANCE_INSPECT"],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.DESIGN.CHW_SYSTEM_PRESSURE" }, { "referenceKey": "PENDING.OEM.PUMP_DATASHEET", "section": "NPSHr" }],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "CHWP.BEARING_INSPECTION_RUNTIME_DUE",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Pump and bearing inspection due by runtime",
+    "description": "Accumulated runtime since the last ASSURED pump and bearing inspection has reached the approved runtime interval (typically derived from the OEM relubrication interval).",
+    "ruleType": "RUNTIME_BASED",
+    "applicability": { "equipmentTypes": ["CHW_PUMP"], "componentTypes": ["BEARING_HOUSING"] },
+    "inputs": [],
+    "condition": { "runtimeSince": { "requirementKey": "CHWP.REQ.PUMP_BEARING_INSPECT", "op": "gte", "right": { "setting": "maintenance.bearing_inspection.runtime_hours" } } },
+    "severity": "INFO",
+    "outcome": {
+      "anomalyType": "MAINTENANCE_DUE",
+      "recommendedAction": "Schedule the pump and bearing inspection procedure.",
+      "recommendedRequirementKeys": ["CHWP.REQ.PUMP_BEARING_INSPECT"],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.OEM.PUMP_MANUAL", "section": "Lubrication schedule" }],
+    "approval": null
+  }
+]

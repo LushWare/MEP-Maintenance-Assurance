@@ -1,0 +1,175 @@
+{
+  "schema": "hvactor.assurance.maintenance-procedure/v1",
+  "procedureKey": "AHU.PROC.FAN_MOTOR_INSPECT",
+  "version": "0.1.0",
+  "status": "DRAFT",
+  "illustrative": true,
+  "title": "AHU supply fan and motor inspection",
+  "objective": "Confirm the supply fan, drive and motor are mechanically and electrically sound, correct any defects found, and demonstrate that vibration and motor current are within approved limits and not worse than before the work, at a comparable operating point.",
+  "equipmentTypes": ["AHU"],
+  "componentTypes": ["FAN", "MOTOR", "BELT_DRIVE", "BEARING"],
+  "requirementKeys": ["AHU.REQ.FAN_MOTOR_INSPECT"],
+  "triggers": [
+    { "kind": "RULE", "ruleKey": "AHU.SUPPLY_FAN_CURRENT_OUT_OF_RANGE", "description": "Motor current outside approved range" },
+    { "kind": "RUNTIME_BASED", "description": "Approved runtime interval reached (AHU.FAN_MOTOR_INSPECTION_RUNTIME_DUE)" },
+    { "kind": "TIME_BASED", "description": "Approved calendar interval reached" },
+    { "kind": "MANUAL", "description": "Noise or vibration reported" }
+  ],
+  "competency": ["HVAC technician", "Site lockout/tagout authorised person", "Licensed electrician for any measurement inside electrical enclosures"],
+  "estimatedDurationMinutes": null,
+  "tools": [
+    { "key": "vibration_meter", "label": "Handheld vibration meter (RMS velocity)", "calibrationRequired": true },
+    { "key": "ir_thermometer", "label": "Infrared thermometer", "calibrationRequired": true },
+    { "key": "tachometer", "label": "Optical tachometer", "calibrationRequired": true },
+    { "key": "belt_tension_gauge", "label": "Belt tension gauge appropriate to the method in the drive specification", "calibrationRequired": true, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "key": "alignment_tool", "label": "Pulley alignment tool (straightedge or laser)", "calibrationRequired": false, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "key": "grease_gun", "label": "Grease gun with the specified lubricant", "calibrationRequired": false, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "key": "loto_kit", "label": "Personal lockout/tagout kit", "calibrationRequired": false }
+  ],
+  "materials": [
+    { "key": "belts", "label": "Replacement belts (if required)", "specificationSource": "Asset specification: belt_type_and_count", "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "key": "lubricant", "label": "Bearing lubricant", "specificationSource": "Asset specification: fan_bearing_lubricant", "condition": { "option": "fan_drive", "in": ["BELT"] } }
+  ],
+  "safety": {
+    "isolationRequired": true,
+    "lockoutTagoutRequired": true,
+    "permitsRequired": ["Site work permit where required", "Electrical work authorisation for any work inside the VFD or motor terminal box"],
+    "hazards": ["Rotating fan, shafts, belts and pulleys", "Fan windmilling from duct pressure after stop", "Stored energy in VFD DC bus capacitors", "Live electrical conductors", "Hot motor and bearing surfaces", "Noise"],
+    "precautions": [
+      "Running measurements are taken from outside guards only; never remove a guard while the fan can rotate.",
+      "Stop, isolate and lock out the motor supply; verify zero energy; restrain the fan wheel if duct airflow can rotate it.",
+      "Do not open the VFD enclosure before the OEM-stated DC bus discharge time has elapsed and absence of voltage is verified by a qualified person.",
+      "Electrical measurements inside enclosures only by a licensed electrician following site electrical safety rules. Prefer drive-reported values."
+    ],
+    "ppe": ["Gloves", "Eye protection", "Hearing protection", "Electrical PPE as required by site rules for any electrical work"],
+    "siteRulesApply": true
+  },
+  "oemValuesRequired": [
+    { "key": "belt_tension_specification", "label": "Belt tension specification", "usedIn": ["insp.belt_tension"], "blocking": true, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "key": "pulley_alignment_tolerance", "label": "Pulley alignment tolerance", "usedIn": ["insp.alignment"], "blocking": true, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "key": "fan_bearing_lubricant", "label": "Fan bearing lubricant specification", "usedIn": ["insp.lubrication"], "blocking": true, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "key": "fan_bearing_relubrication_quantity", "label": "Fan bearing relubrication quantity", "usedIn": ["insp.lubrication"], "blocking": true, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "key": "vfd_dc_bus_discharge_time", "label": "VFD DC bus discharge wait time", "unit": "min", "usedIn": ["iso.loto"], "blocking": false, "condition": { "option": "fan_speed_control", "in": ["VFD"] } }
+  ],
+  "sections": [
+    {
+      "key": "prep", "title": "Preparation", "phase": "PREPARATION",
+      "steps": [
+        { "key": "prep.notify", "title": "Notify operator", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Confirm work authorisation and that the operator accepts the AHU being stopped." }
+      ]
+    },
+    {
+      "key": "pre", "title": "Running measurements before work (guards in place)", "phase": "PRE_MEASUREMENT",
+      "steps": [
+        { "key": "pre.fan_freq", "title": "Fan frequency", "stepType": "MEASUREMENT", "required": true, "instruction": "Record drive frequency in steady operation.", "measurement": { "measurementKey": "pre.fan_freq", "parameterKey": "ahu.supply_fan.output_frequency", "quantity": "frequency", "unit": "Hz", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "pre.fan_current", "title": "Motor current", "stepType": "MEASUREMENT", "required": true, "instruction": "Record motor current from the drive or telemetry.", "measurement": { "measurementKey": "pre.fan_current", "parameterKey": "ahu.supply_fan.motor_current", "quantity": "electric_current", "unit": "A", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "pre.vib_fan", "title": "Fan bearing vibration", "stepType": "MEASUREMENT", "required": true, "condition": { "option": "fan_drive", "in": ["BELT"] }, "instruction": "Record RMS vibration velocity at the fan bearing housing at the installed sensor location; confirm with a handheld meter at the same point.", "measurement": { "measurementKey": "pre.vib_fan", "parameterKey": "ahu.supply_fan.vibration.fan_bearing", "quantity": "vibration_velocity_rms", "unit": "mm/s", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "vibration_meter" } },
+        { "key": "pre.vib_motor", "title": "Motor vibration", "stepType": "MEASUREMENT", "required": true, "instruction": "Record RMS vibration velocity at the motor drive-end bearing housing.", "measurement": { "measurementKey": "pre.vib_motor", "parameterKey": "ahu.supply_fan.vibration.motor", "quantity": "vibration_velocity_rms", "unit": "mm/s", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "vibration_meter" } },
+        { "key": "pre.brg_temp", "title": "Fan bearing temperature", "stepType": "MEASUREMENT", "required": false, "condition": { "option": "fan_drive", "in": ["BELT"] }, "instruction": "Record fan bearing housing surface temperature.", "measurement": { "measurementKey": "pre.brg_temp", "parameterKey": "ahu.supply_fan.bearing_temperature", "quantity": "temperature", "unit": "degC", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "instrumentToolKey": "ir_thermometer" } },
+        { "key": "pre.noise", "title": "Running noise", "stepType": "SELECTION", "required": true, "instruction": "Listen at the fan and motor from outside the guards.", "options": [
+          { "value": "NORMAL", "label": "Normal", "defect": "NONE" },
+          { "value": "BEARING", "label": "Bearing noise (rumble, grinding)", "defect": "MAJOR" },
+          { "value": "BELT", "label": "Belt squeal or slap", "defect": "MINOR" },
+          { "value": "RUB", "label": "Rubbing or knocking", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" }
+      ]
+    },
+    {
+      "key": "iso", "title": "Stop and isolate", "phase": "PREPARATION",
+      "steps": [
+        { "key": "iso.loto", "title": "Stop, isolate, verify zero energy", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Stop the unit through the controls; lock out the motor supply per the site procedure; verify zero energy; restrain the fan wheel against windmilling. If the VFD enclosure must be opened, wait the OEM DC bus discharge time and have a qualified person verify absence of voltage.", "oemValueKeys": ["vfd_dc_bus_discharge_time"] }
+      ]
+    },
+    {
+      "key": "insp", "title": "Mechanical inspection (isolated)", "phase": "INSPECTION",
+      "steps": [
+        { "key": "insp.wheel", "title": "Fan wheel and housing", "stepType": "SELECTION", "required": true, "instruction": "Inspect fan wheel blades, hub and housing; check wheel is secure on the shaft.", "options": [
+          { "value": "OK", "label": "Clean and secure", "defect": "NONE" },
+          { "value": "DIRTY_CLEANED", "label": "Dirty, cleaned", "defect": "NONE" },
+          { "value": "DAMAGED", "label": "Damaged blade or loose hub", "defect": "CRITICAL" }
+        ], "onDefect": "STOP_AND_ESCALATE", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Fan wheel" }] },
+        { "key": "insp.bearings", "title": "Fan bearings (hand rotation)", "stepType": "SELECTION", "required": true, "condition": { "option": "fan_drive", "in": ["BELT"] }, "instruction": "Rotate the shaft by hand; check for roughness, tight spots and radial or axial play; check bearing mounting bolts.", "options": [
+          { "value": "OK", "label": "Smooth, no play", "defect": "NONE" },
+          { "value": "ROUGH", "label": "Rough or tight", "defect": "MAJOR" },
+          { "value": "PLAY", "label": "Excessive play", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.lubrication", "title": "Fan bearing lubrication", "stepType": "SELECTION", "required": true, "condition": { "option": "fan_drive", "in": ["BELT"] }, "instruction": "Lubricate only with the specified lubricant and quantity from the asset specification, and only if due per the OEM schedule. Over-greasing can cause overheating.", "oemValueKeys": ["fan_bearing_lubricant", "fan_bearing_relubrication_quantity"], "options": [
+          { "value": "RELUBRICATED", "label": "Relubricated per OEM specification", "defect": "NONE" },
+          { "value": "NOT_DUE", "label": "Not due", "defect": "NONE" },
+          { "value": "SEALED", "label": "Sealed-for-life bearings", "defect": "NONE" },
+          { "value": "CONTAMINATED", "label": "Lubricant contaminated or leaking", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.belts", "title": "Belt condition", "stepType": "SELECTION", "required": true, "condition": { "option": "fan_drive", "in": ["BELT"] }, "instruction": "Inspect belts for cracking, glazing, fraying and wear.", "options": [
+          { "value": "OK", "label": "Good condition", "defect": "NONE" },
+          { "value": "REPLACED", "label": "Worn, replaced (as a matched set where the drive manufacturer requires)", "defect": "NONE" },
+          { "value": "WORN_NOT_REPLACED", "label": "Worn, replacement not available", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Belts" }] },
+        { "key": "insp.belt_tension", "title": "Belt tension", "stepType": "SELECTION", "required": true, "condition": { "option": "fan_drive", "in": ["BELT"] }, "instruction": "Check belt tension using the method and value in the asset's belt tension specification.", "oemValueKeys": ["belt_tension_specification"], "options": [
+          { "value": "WITHIN_SPEC", "label": "Within specification", "defect": "NONE" },
+          { "value": "ADJUSTED", "label": "Adjusted to specification", "defect": "NONE" },
+          { "value": "CANNOT_ADJUST", "label": "Cannot be brought within specification", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.alignment", "title": "Pulley alignment", "stepType": "SELECTION", "required": true, "condition": { "option": "fan_drive", "in": ["BELT"] }, "instruction": "Check pulley alignment against the specified tolerance; check pulley set screws/bushings.", "oemValueKeys": ["pulley_alignment_tolerance"], "options": [
+          { "value": "WITHIN_TOLERANCE", "label": "Within tolerance", "defect": "NONE" },
+          { "value": "CORRECTED", "label": "Corrected to tolerance", "defect": "NONE" },
+          { "value": "OUT_OF_TOLERANCE", "label": "Out of tolerance, not correctable on this visit", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Alignment check" }] },
+        { "key": "insp.motor", "title": "Motor external condition", "stepType": "SELECTION", "required": true, "instruction": "Check motor mounting bolts, cooling fan cowl and fins clear, terminal box closed, no signs of overheating.", "options": [
+          { "value": "OK", "label": "Satisfactory", "defect": "NONE" },
+          { "value": "MINOR", "label": "Minor issue corrected", "defect": "NONE" },
+          { "value": "DEFECT", "label": "Defect requiring repair", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.isolators", "title": "Anti-vibration mounts and flexible connections", "stepType": "SELECTION", "required": true, "instruction": "Inspect fan anti-vibration mounts and duct flexible connections.", "options": [
+          { "value": "OK", "label": "Satisfactory", "defect": "NONE" },
+          { "value": "DEFECT", "label": "Damaged, bottomed out or torn", "defect": "MINOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.electrical_test", "title": "Insulation resistance test", "stepType": "SELECTION", "required": false, "instruction": "Only by a licensed electrician, using their test procedure and acceptance criteria. Record the result and attach the test record.", "options": [
+          { "value": "PASS", "label": "Performed - passed electrician's criteria", "defect": "NONE" },
+          { "value": "FAIL", "label": "Performed - failed", "defect": "CRITICAL" },
+          { "value": "NOT_PERFORMED", "label": "Not performed", "defect": "NONE" }
+        ], "onDefect": "STOP_AND_ESCALATE", "evidence": [{ "kind": "DOCUMENT", "minCount": 1, "label": "Electrician test record" }] }
+      ]
+    },
+    {
+      "key": "restore", "title": "Restore", "phase": "CLOSE_OUT",
+      "steps": [
+        { "key": "restore.guards", "title": "Guards refitted", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "All belt and shaft guards refitted and secure; tools and restraints removed; access doors closed." },
+        { "key": "restore.unlock", "title": "Remove lockout and restart", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Remove lockout/tagout per the site procedure, return to automatic control, confirm correct rotation and normal sound." }
+      ]
+    },
+    {
+      "key": "post", "title": "Running measurements after work", "phase": "POST_MEASUREMENT",
+      "steps": [
+        { "key": "post.fan_freq", "title": "Fan frequency", "stepType": "MEASUREMENT", "required": true, "instruction": "Record drive frequency once settled.", "measurement": { "measurementKey": "post.fan_freq", "parameterKey": "ahu.supply_fan.output_frequency", "quantity": "frequency", "unit": "Hz", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "post.fan_current", "title": "Motor current", "stepType": "MEASUREMENT", "required": true, "instruction": "Record motor current.", "measurement": { "measurementKey": "post.fan_current", "parameterKey": "ahu.supply_fan.motor_current", "quantity": "electric_current", "unit": "A", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "post.vib_fan", "title": "Fan bearing vibration", "stepType": "MEASUREMENT", "required": true, "condition": { "option": "fan_drive", "in": ["BELT"] }, "instruction": "Record vibration at the same point and comparable fan frequency as the pre-measurement.", "measurement": { "measurementKey": "post.vib_fan", "parameterKey": "ahu.supply_fan.vibration.fan_bearing", "quantity": "vibration_velocity_rms", "unit": "mm/s", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "vibration_meter" } },
+        { "key": "post.vib_motor", "title": "Motor vibration", "stepType": "MEASUREMENT", "required": true, "instruction": "Record motor drive-end vibration.", "measurement": { "measurementKey": "post.vib_motor", "parameterKey": "ahu.supply_fan.vibration.motor", "quantity": "vibration_velocity_rms", "unit": "mm/s", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "vibration_meter" } },
+        { "key": "post.brg_temp", "title": "Fan bearing temperature", "stepType": "MEASUREMENT", "required": false, "condition": { "option": "fan_drive", "in": ["BELT"] }, "instruction": "Record bearing temperature after the unit has run long enough to stabilise.", "measurement": { "measurementKey": "post.brg_temp", "parameterKey": "ahu.supply_fan.bearing_temperature", "quantity": "temperature", "unit": "degC", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "instrumentToolKey": "ir_thermometer" } }
+      ]
+    },
+    {
+      "key": "close", "title": "Close-out", "phase": "CLOSE_OUT",
+      "steps": [
+        { "key": "close.notes", "title": "Findings and notes", "stepType": "TEXT", "required": false, "instruction": "Record findings and follow-up." },
+        { "key": "close.signoff", "title": "Technician sign-off", "stepType": "SIGNOFF", "required": true, "instruction": "Confirm the procedure was carried out as recorded.", "evidence": [{ "kind": "SIGNATURE", "minCount": 1, "label": "Technician signature" }] }
+      ]
+    }
+  ],
+  "acceptanceCriteria": [
+    { "criterionKey": "fan_vib_within_limit", "label": "Fan bearing vibration below approved warning limit", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.vib_fan", "limit": { "parameterKey": "ahu.supply_fan.vibration.fan_bearing", "level": "warning_high", "op": "lt" }, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "criterionKey": "motor_vib_within_limit", "label": "Motor vibration below approved warning limit", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.vib_motor", "limit": { "parameterKey": "ahu.supply_fan.vibration.motor", "level": "warning_high", "op": "lt" } },
+    { "criterionKey": "fan_vib_not_worse", "label": "Fan bearing vibration not worse than before the work", "significance": "SECONDARY", "kind": "IMPROVEMENT", "preMeasurementKey": "pre.vib_fan", "postMeasurementKey": "post.vib_fan", "improvement": { "direction": "NOT_INCREASE" }, "condition": { "option": "fan_drive", "in": ["BELT"] }, "operatingPointCheck": { "measurementKey": "post.fan_freq", "referenceMeasurementKey": "pre.fan_freq", "toleranceSetting": "assessment.operating_point.frequency_tolerance" } },
+    { "criterionKey": "current_not_above_max", "label": "Motor current not above approved expected maximum", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.fan_current", "limit": { "parameterKey": "ahu.supply_fan.motor_current", "level": "expected_max", "op": "lte" } },
+    { "criterionKey": "current_not_below_min", "label": "Motor current not below approved expected minimum (belt slip / loss of load)", "significance": "SECONDARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.fan_current", "limit": { "parameterKey": "ahu.supply_fan.motor_current", "level": "expected_min", "op": "gte" } },
+    { "criterionKey": "current_vs_baseline", "label": "Motor current within approved tolerance of commissioned baseline", "significance": "SECONDARY", "kind": "BASELINE_TOLERANCE", "measurementKey": "post.fan_current", "baseline": { "parameterKey": "ahu.supply_fan.motor_current", "toleranceSetting": "verification.fan_current.baseline_tolerance_percent", "toleranceMode": "PERCENT" } },
+    { "criterionKey": "brg_temp_within_limit", "label": "Fan bearing temperature below approved warning limit", "significance": "SECONDARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.brg_temp", "limit": { "parameterKey": "ahu.supply_fan.bearing_temperature", "level": "warning_high", "op": "lt" }, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "criterionKey": "vib_stable", "label": "Vibration stays below warning limit through the observation window", "significance": "SECONDARY", "kind": "TELEMETRY_STABLE", "telemetry": { "parameterKey": "ahu.supply_fan.vibration.fan_bearing", "limitLevelHigh": "warning_high" }, "condition": { "option": "fan_drive", "in": ["BELT"] } },
+    { "criterionKey": "required_steps", "label": "Safety gates and inspection steps completed", "significance": "PRIMARY", "kind": "STEPS_COMPLETED", "stepKeys": ["prep.notify", "pre.noise", "iso.loto", "insp.wheel", "insp.bearings", "insp.lubrication", "insp.belts", "insp.belt_tension", "insp.alignment", "insp.motor", "insp.isolators", "restore.guards", "restore.unlock", "close.signoff"] },
+    { "criterionKey": "required_evidence", "label": "Required photos and signature present", "significance": "PRIMARY", "kind": "EVIDENCE_PRESENT", "stepKeys": ["insp.wheel", "insp.belts", "insp.alignment", "close.signoff"] },
+    { "criterionKey": "no_open_major_defect", "label": "No unresolved MAJOR or CRITICAL finding", "significance": "PRIMARY", "kind": "NO_OPEN_DEFECT" }
+  ],
+  "verification": { "supervisorReviewRequired": true, "engineeringReview": "ON_FAILURE_OR_INCONCLUSIVE", "postTelemetryWindowSetting": "verification.post_telemetry_window_seconds" },
+  "references": [{ "referenceKey": "PENDING.OEM.AHU_MANUAL" }, { "referenceKey": "PENDING.OEM.BELT_DRIVE_DATA" }, { "referenceKey": "PENDING.FACILITY.LOTO_PROCEDURE" }],
+  "fsmMapping": { "jobTitlePrefix": "Fan and motor inspection", "checklistFromSteps": true },
+  "approval": null
+}

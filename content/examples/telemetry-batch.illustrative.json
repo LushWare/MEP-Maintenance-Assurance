@@ -1,0 +1,29 @@
+{
+  "schema": "hvactor.telemetry.batch/v1",
+  "gatewayId": "GW-PILOT-0001",
+  "batchId": "6f1c2b8e-4a2d-4c51-9a77-2f3b8d0e5a11",
+  "sentAt": "2026-12-01T10:05:02.114Z",
+  "clockSync": { "source": "NTP", "synchronized": true, "offsetMs": 12 },
+  "buffered": false,
+  "readings": [
+    { "dataPointId": "AHU-001/final_filter_dp", "measuredAt": "2026-12-01T10:04:00.000Z", "value": 231.4, "unit": "Pa", "seq": 88412, "sourceQuality": "GOOD" },
+    { "dataPointId": "AHU-001/prefilter_dp", "measuredAt": "2026-12-01T10:04:00.000Z", "value": 98.2, "unit": "Pa", "seq": 88413, "sourceQuality": "GOOD" },
+    { "dataPointId": "AHU-001/supply_air_temp", "measuredAt": "2026-12-01T10:04:00.000Z", "value": 13.9, "unit": "degC", "seq": 88414, "sourceQuality": "GOOD" },
+    { "dataPointId": "AHU-001/vfd_output_frequency", "measuredAt": "2026-12-01T10:04:00.000Z", "value": 45.0, "unit": "Hz", "seq": 88415, "sourceQuality": "GOOD", "sourceStatus": "modbus:ok" },
+    { "dataPointId": "AHU-001/vfd_motor_current", "measuredAt": "2026-12-01T10:04:00.000Z", "value": 14.6, "unit": "A", "seq": 88416, "sourceQuality": "GOOD", "sourceStatus": "modbus:ok" },
+    { "dataPointId": "AHU-001/supply_fan_run_status", "measuredAt": "2026-12-01T10:04:00.000Z", "value": true, "seq": 88417, "sourceQuality": "GOOD" },
+    { "dataPointId": "CHWP-001/bearing_vibration_velocity", "measuredAt": "2026-12-01T10:04:00.000Z", "value": null, "unit": "mm/s", "seq": 51120, "sourceQuality": "BAD", "sourceStatus": "modbus:exception:0x0B gateway target failed to respond" }
+  ],
+  "gatewayHealth": {
+    "uptimeSeconds": 864211,
+    "bufferedReadings": 0,
+    "firmwareVersion": "illustrative-1.0.0",
+    "agentVersion": "0.1.0",
+    "diskFreePercent": 71.5,
+    "fieldbus": [
+      { "deviceRef": "rtu1/slave-11 (AHU-001 DP transmitters)", "status": "OK", "consecutiveFailures": 0, "lastSuccessAt": "2026-12-01T10:04:00.000Z" },
+      { "deviceRef": "tcp/10.20.0.31 (AHU-001 VFD)", "status": "OK", "consecutiveFailures": 0, "lastSuccessAt": "2026-12-01T10:04:00.000Z" },
+      { "deviceRef": "rtu1/slave-21 (CHWP-001 vibration transmitter)", "status": "TIMEOUT", "consecutiveFailures": 3, "lastSuccessAt": "2026-12-01T10:01:00.000Z" }
+    ]
+  }
+}

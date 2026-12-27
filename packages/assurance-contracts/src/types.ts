@@ -1,0 +1,359 @@
+/**
+ * TypeScript mirror of the JSON Schemas in ../schemas. The schemas are the
+ * authority (they are what the validators enforce); these types exist so the
+ * core library and services can be written against them. Keep in step:
+ * test/contracts.test.ts fails when content stops validating.
+ */
+
+export type ApprovalStatus = 'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'SUPERSEDED' | 'RETIRED' | 'REJECTED';
+
+export type LimitLevel =
+  | 'design'
+  | 'expected_min'
+  | 'expected_max'
+  | 'warning_low'
+  | 'warning_high'
+  | 'critical_low'
+  | 'critical_high';
+
+export const LIMIT_LEVELS: readonly LimitLevel[] = [
+  'design', 'expected_min', 'expected_max', 'warning_low', 'warning_high', 'critical_low', 'critical_high',
+];
+
+export type Quantity =
+  | 'temperature' | 'relative_humidity' | 'differential_pressure' | 'pressure' | 'electric_current'
+  | 'voltage' | 'power' | 'energy' | 'vibration_velocity_rms' | 'vibration_acceleration_rms'
+  | 'rotational_speed' | 'frequency' | 'volume_flow' | 'air_velocity' | 'position_percent'
+  | 'state' | 'runtime' | 'count' | 'dimensionless';
+
+export type DataSourceKind = 'SENSOR' | 'BMS' | 'VFD' | 'PLC' | 'MANUAL' | 'DERIVED';
+
+export interface SourceReference { referenceKey: string; section?: string; note?: string }
+
+export interface ConfigurationCondition { option: string; in: string[] }
+
+export interface Approval { approvedBy: string; approvedAt: string; approverRole?: string }
+
+// ---------------------------------------------------------------- templates
+
+export interface EquipmentTemplate {
+  schema: 'hvactor.assurance.equipment-template/v1';
+  templateKey: string;
+  version: string;
+  status: ApprovalStatus;
+  equipmentType: string;
+  title: string;
+  description?: string;
+  illustrative: boolean;
+  configurationOptions?: { key: string; label: string; values: string[]; default?: string; description?: string }[];
+  operatingModes: { key: string; label: string; description?: string }[];
+  components: TemplateComponent[];
+  specificationFields: TemplateSpecificationField[];
+  parameters: TemplateParameter[];
+  sensorSlots: TemplateSensorSlot[];
+  settings?: TemplateSetting[];
+  maintenanceCategories: string[];
+  inspectionCategories: string[];
+  procedureKeys?: string[];
+  ruleKeys?: string[];
+  sourceReferences?: SourceReference[];
+}
+
+export interface TemplateComponent {
+  key: string;
+  componentType: string;
+  label: string;
+  parentKey?: string;
+  condition?: ConfigurationCondition;
+  description?: string;
+}
+
+export interface TemplateSpecificationField {
+  key: string;
+  label: string;
+  group: 'identity' | 'performance' | 'electrical' | 'mechanical' | 'filtration' | 'thermal' | 'hydraulic' | 'controls' | 'limits_oem';
+  componentKey?: string;
+  dataType: 'number' | 'string' | 'boolean' | 'enum' | 'date';
+  unit?: string;
+  enumValues?: string[];
+  condition?: ConfigurationCondition;
+  required?: false;
+  helpText?: string;
+}
+
+export interface TemplateParameter {
+  key: string;
+  name: string;
+  quantity: Quantity;
+  unit: string;
+  componentKey?: string;
+  operatingModes?: string[];
+  expectedSources: DataSourceKind[];
+  derivation?: { operator: 'difference' | 'sum' | 'ratio'; operands: [string, string] };
+  limitsPolicy: 'REQUIRES_APPROVAL' | 'NONE';
+  condition?: ConfigurationCondition;
+  description?: string;
+}
+
+export interface TemplateSensorSlot {
+  key: string;
+  parameterKey: string;
+  classification: 'MANDATORY' | 'OPTIONAL' | 'FUTURE';
+  measurementPoint: string;
+  acceptableSources: Exclude<DataSourceKind, 'DERIVED'>[];
+  recommendedSignal?: string;
+  condition?: ConfigurationCondition;
+  rationale: string;
+}
+
+export interface TemplateSetting {
+  key: string;
+  label: string;
+  unit: string;
+  purpose: string;
+  requiresApproval: true;
+  typicalSource?: string;
+  condition?: ConfigurationCondition;
+}
+
+// ---------------------------------------------------------------- rules
+
+export type Comparator = 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'neq';
+
+export type Operand =
+  | { input: string }
+  | { limit: { parameterKey?: string; level: LimitLevel } }
+  | { setting: string }
+  | { constant: { value: number | string | boolean; unit?: string; rationale: string } };
+
+export type Condition =
+  | { all: Condition[] }
+  | { any: Condition[] }
+  | { not: Condition }
+  | { compare: { left: Operand; op: Comparator; right: Operand } }
+  | { outsideRange: { input: string; low: Operand; high: Operand } }
+  | { trend: { input: string; windowSeconds: number; minSamples: number; op: Comparator; right: Operand } }
+  | { elapsedSince: { requirementKey: string; unit: 'days' | 'hours'; op: Comparator; right: Operand } }
+  | { runtimeSince: { requirementKey: string; op: Comparator; right: Operand } }
+  | { state: { input: string; op: 'eq' | 'neq'; value: string | boolean | number } };
+
+export type RuleType =
+  | 'THRESHOLD' | 'OPERATING_RANGE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'CONDITION_BASED' | 'TREND' | 'MULTI_PARAMETER';
+
+export type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
+
+export type ContextAttribute =
+  | 'asset.criticality' | 'area.criticality' | 'area.profileType' | 'facility.facilityType' | 'schedule.occupancyState';
+
+export interface RuleInput {
+  alias: string;
+  parameterKey: string;
+  aggregation: 'LATEST' | 'AVG' | 'MIN' | 'MAX';
+  windowSeconds?: number;
+  maxAgeSeconds: number;
+  minSamples?: number;
+  acceptUncertainQuality?: boolean;
+}
+
+export interface EngineeringRule {
+  schema: 'hvactor.assurance.engineering-rule/v1';
+  ruleKey: string;
+  version: string;
+  status: ApprovalStatus;
+  name: string;
+  description: string;
+  illustrative: boolean;
+  ruleType: RuleType;
+  applicability: {
+    equipmentTypes: string[];
+    componentTypes?: string[];
+    operatingModes?: string[];
+    configuration?: ConfigurationCondition[];
+    context?: { attribute: ContextAttribute; in: string[] }[];
+  };
+  inputs: RuleInput[];
+  condition: Condition;
+  persistence?: { forSeconds: number };
+  clearCondition?: Condition;
+  severity: Severity;
+  outcome: {
+    anomalyType: string;
+    recommendedAction: string;
+    recommendedRequirementKeys?: string[];
+    createRecommendation?: 'AUTO_PROPOSE' | 'NONE';
+    explanationTemplate?: string;
+  };
+  sourceReferences: SourceReference[];
+  effectiveFrom?: string;
+  effectiveTo?: string;
+  approval?: Approval | null;
+  notes?: string;
+}
+
+// ---------------------------------------------------------------- procedures
+
+export type ProcedurePhase = 'PREPARATION' | 'PRE_MEASUREMENT' | 'INSPECTION' | 'EXECUTION' | 'POST_MEASUREMENT' | 'CLOSE_OUT';
+export type StepType = 'SAFETY_GATE' | 'INSTRUCTION' | 'CHECK' | 'SELECTION' | 'MEASUREMENT' | 'TEXT' | 'PHOTO' | 'SIGNOFF';
+export type DefectLevel = 'NONE' | 'MINOR' | 'MAJOR' | 'CRITICAL';
+export type MeasurementPhase = 'PRE' | 'DURING' | 'POST';
+export type MeasurementMethod = 'MANUAL_INSTRUMENT' | 'TELEMETRY_WINDOW' | 'BMS_READING' | 'VFD_READING';
+
+export interface ProcedureStep {
+  key: string;
+  title: string;
+  instruction: string;
+  stepType: StepType;
+  required: boolean;
+  safetyCritical?: boolean;
+  condition?: ConfigurationCondition;
+  options?: { value: string; label: string; defect?: DefectLevel }[];
+  measurement?: {
+    measurementKey: string;
+    parameterKey?: string;
+    quantity: Quantity;
+    unit: string;
+    phase: MeasurementPhase;
+    methods: MeasurementMethod[];
+    telemetryWindowSeconds?: number;
+    operatingCondition?: string;
+    instrumentToolKey?: string;
+  };
+  evidence?: { kind: 'PHOTO' | 'DOCUMENT' | 'SIGNATURE'; minCount: number; label: string }[];
+  onDefect?: 'STOP_AND_ESCALATE' | 'RAISE_FINDING' | 'CONTINUE';
+  oemValueKeys?: string[];
+}
+
+export type CriterionKind =
+  | 'WITHIN_LIMIT' | 'IMPROVEMENT' | 'BASELINE_TOLERANCE' | 'STEPS_COMPLETED' | 'EVIDENCE_PRESENT' | 'NO_OPEN_DEFECT' | 'TELEMETRY_STABLE';
+
+/** Procedural criteria decide procedure verification status; measurement criteria decide the outcome. */
+export const PROCEDURAL_CRITERION_KINDS: readonly CriterionKind[] = ['STEPS_COMPLETED', 'EVIDENCE_PRESENT', 'NO_OPEN_DEFECT'];
+
+export interface AcceptanceCriterion {
+  criterionKey: string;
+  label: string;
+  significance: 'PRIMARY' | 'SECONDARY';
+  kind: CriterionKind;
+  measurementKey?: string;
+  preMeasurementKey?: string;
+  postMeasurementKey?: string;
+  limit?: { parameterKey: string; level: LimitLevel; op: 'lt' | 'lte' | 'gt' | 'gte' };
+  improvement?: {
+    direction: 'DECREASE' | 'INCREASE' | 'NOT_INCREASE' | 'NOT_DECREASE';
+    minChangeSetting?: string;
+    minChangeMode?: 'ABSOLUTE' | 'PERCENT';
+  };
+  baseline?: { parameterKey: string; toleranceSetting: string; toleranceMode?: 'ABSOLUTE' | 'PERCENT' };
+  stepKeys?: string[];
+  telemetry?: { parameterKey: string; limitLevelHigh?: LimitLevel; limitLevelLow?: LimitLevel };
+  condition?: ConfigurationCondition;
+  appliesWhen?: { stepKey?: string; in?: string[]; triggerRuleKeys?: string[] };
+  operatingPointCheck?: {
+    measurementKey: string;
+    referenceMeasurementKey?: string;
+    referenceSetting?: string;
+    toleranceSetting: string;
+  };
+  explanation?: string;
+}
+
+export interface MaintenanceProcedure {
+  schema: 'hvactor.assurance.maintenance-procedure/v1';
+  procedureKey: string;
+  version: string;
+  status: ApprovalStatus;
+  title: string;
+  objective: string;
+  illustrative: boolean;
+  equipmentTypes: string[];
+  componentTypes?: string[];
+  requirementKeys: string[];
+  triggers?: { kind: 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'MANUAL' | 'CORRECTIVE'; ruleKey?: string; description: string }[];
+  competency: string[];
+  estimatedDurationMinutes?: number | null;
+  tools: { key: string; label: string; calibrationRequired: boolean; condition?: ConfigurationCondition }[];
+  materials?: { key: string; label: string; specificationSource: string; condition?: ConfigurationCondition }[];
+  safety: {
+    isolationRequired: boolean;
+    lockoutTagoutRequired?: boolean;
+    permitsRequired?: string[];
+    hazards: string[];
+    precautions: string[];
+    ppe: string[];
+    siteRulesApply?: boolean;
+  };
+  oemValuesRequired?: { key: string; label: string; unit?: string; usedIn: string[]; blocking?: boolean; condition?: ConfigurationCondition }[];
+  sections: { key: string; title: string; phase: ProcedurePhase; condition?: ConfigurationCondition; steps: ProcedureStep[] }[];
+  acceptanceCriteria: AcceptanceCriterion[];
+  verification: {
+    supervisorReviewRequired: boolean;
+    engineeringReview: 'ALWAYS' | 'ON_FAILURE_OR_INCONCLUSIVE' | 'NEVER';
+    postTelemetryWindowSetting?: string;
+  };
+  references: SourceReference[];
+  fsmMapping?: { jobTitlePrefix?: string; checklistFromSteps?: boolean };
+  approval?: Approval | null;
+}
+
+export interface MaintenanceRequirement {
+  schema: 'hvactor.assurance.maintenance-requirement/v1';
+  requirementKey: string;
+  version: string;
+  status: ApprovalStatus;
+  illustrative: boolean;
+  title: string;
+  equipmentTypes: string[];
+  componentTypes?: string[];
+  maintenanceCategory?: string;
+  activity: string;
+  objective: string;
+  triggers: { kind: 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'MANUAL' | 'CORRECTIVE'; ruleKey?: string; intervalSetting?: string; description?: string }[];
+  competency: string[];
+  procedureKey: string;
+  verificationMethod: string;
+  requiredEvidence: string[];
+  references: SourceReference[];
+  approval?: Approval | null;
+}
+
+// ---------------------------------------------------------------- telemetry
+
+export type SourceQuality = 'GOOD' | 'UNCERTAIN' | 'BAD';
+
+export interface TelemetryReading {
+  dataPointId: string;
+  measuredAt: string;
+  value: number | boolean | string | null;
+  unit?: string;
+  seq?: number;
+  sourceQuality?: SourceQuality;
+  sourceStatus?: string;
+}
+
+export interface TelemetryBatch {
+  schema: 'hvactor.telemetry.batch/v1';
+  gatewayId: string;
+  batchId: string;
+  sentAt: string;
+  clockSync?: { source?: 'NTP' | 'GPS' | 'PTP' | 'NONE'; synchronized?: boolean; offsetMs?: number };
+  buffered?: boolean;
+  readings: TelemetryReading[];
+  gatewayHealth?: Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------- statuses
+
+export type ExecutionStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+export type VerificationStatus = 'NOT_SUBMITTED' | 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED' | 'INCOMPLETE';
+export type OutcomeStatus = 'PENDING_MEASUREMENT' | 'SUCCESSFUL' | 'PARTIALLY_SUCCESSFUL' | 'UNSUCCESSFUL' | 'INCONCLUSIVE';
+/** Derived overall status shown to users. Never stored independently of the three above. */
+export type AssuranceStatus =
+  | 'OPEN'
+  | 'AWAITING_EXECUTION'
+  | 'AWAITING_VERIFICATION'
+  | 'AWAITING_OUTCOME'
+  | 'ASSURED'
+  | 'PARTIALLY_ASSURED'
+  | 'NOT_ASSURED'
+  | 'REQUIRES_ENGINEERING_REVIEW'
+  | 'CANCELLED';

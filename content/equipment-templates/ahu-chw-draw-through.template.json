@@ -1,0 +1,1300 @@
+{
+  "schema": "hvactor.assurance.equipment-template/v1",
+  "templateKey": "AHU.CHW.DRAW_THROUGH.SINGLE_FAN",
+  "version": "0.1.0",
+  "status": "DRAFT",
+  "equipmentType": "AHU",
+  "title": "Air Handling Unit - chilled water, draw-through, single supply fan",
+  "description": "Representative pilot AHU: mixing section with outdoor/return air dampers, two-stage filtration (pre-filter + final filter), chilled-water cooling coil with modulating two-way valve, condensate drain pan, optional heating coil, one supply fan (belt-driven centrifugal or direct-drive plenum/EC) with VFD or EC speed control, DDC controller connected to the BMS. No return fan and no energy-recovery wheel in the MVP template. Contains structure only: every operating limit and setting starts UNCONFIGURED and is populated per asset from OEM data, commissioning records or approved facility requirements.",
+  "illustrative": true,
+  "configurationOptions": [
+    {
+      "key": "fan_drive",
+      "label": "Supply fan drive",
+      "values": [
+        "BELT",
+        "DIRECT"
+      ],
+      "default": "BELT",
+      "description": "BELT: centrifugal fan with its own bearings, belts and pulleys. DIRECT: plenum or EC fan on the motor shaft."
+    },
+    {
+      "key": "fan_speed_control",
+      "label": "Fan speed control",
+      "values": [
+        "VFD",
+        "EC",
+        "FIXED"
+      ],
+      "default": "VFD"
+    },
+    {
+      "key": "heating",
+      "label": "Heating section",
+      "values": [
+        "NONE",
+        "HOT_WATER",
+        "ELECTRIC"
+      ],
+      "default": "NONE"
+    },
+    {
+      "key": "airflow_measurement",
+      "label": "Airflow measurement available",
+      "values": [
+        "NONE",
+        "FAN_INLET_RING",
+        "AIRFLOW_STATION",
+        "EC_FAN_REPORTED"
+      ],
+      "default": "NONE"
+    }
+  ],
+  "operatingModes": [
+    {
+      "key": "off",
+      "label": "Off",
+      "description": "Fan not running."
+    },
+    {
+      "key": "start_up",
+      "label": "Start-up transient",
+      "description": "From run command until the approved settle time has elapsed. Most rules are suppressed."
+    },
+    {
+      "key": "running_occupied",
+      "label": "Running - occupied",
+      "description": "Fan proven running and the served area's operating schedule is in an occupied period."
+    },
+    {
+      "key": "running_unoccupied",
+      "label": "Running - unoccupied / setback"
+    },
+    {
+      "key": "maintenance",
+      "label": "Maintenance / hand override",
+      "description": "Set by an open inspection or by BMS hand mode. Condition rules do not raise anomalies in this mode."
+    }
+  ],
+  "components": [
+    {
+      "key": "casing",
+      "componentType": "CASING",
+      "label": "Casing and access doors"
+    },
+    {
+      "key": "mixing_section",
+      "componentType": "MIXING_SECTION",
+      "label": "Mixing section"
+    },
+    {
+      "key": "oa_damper",
+      "componentType": "DAMPER",
+      "label": "Outdoor air damper and actuator",
+      "parentKey": "mixing_section"
+    },
+    {
+      "key": "ra_damper",
+      "componentType": "DAMPER",
+      "label": "Return air damper and actuator",
+      "parentKey": "mixing_section"
+    },
+    {
+      "key": "prefilter",
+      "componentType": "FILTER_BANK",
+      "label": "Pre-filter bank"
+    },
+    {
+      "key": "final_filter",
+      "componentType": "FILTER_BANK",
+      "label": "Final filter bank"
+    },
+    {
+      "key": "cooling_coil",
+      "componentType": "COOLING_COIL_CHW",
+      "label": "Chilled-water cooling coil"
+    },
+    {
+      "key": "chw_valve",
+      "componentType": "CONTROL_VALVE",
+      "label": "Chilled-water control valve and actuator",
+      "parentKey": "cooling_coil"
+    },
+    {
+      "key": "drain_pan",
+      "componentType": "CONDENSATE_DRAIN_PAN",
+      "label": "Condensate drain pan and trap",
+      "parentKey": "cooling_coil"
+    },
+    {
+      "key": "heating_coil",
+      "componentType": "HEATING_COIL",
+      "label": "Heating coil",
+      "condition": {
+        "option": "heating",
+        "in": [
+          "HOT_WATER",
+          "ELECTRIC"
+        ]
+      }
+    },
+    {
+      "key": "supply_fan",
+      "componentType": "FAN",
+      "label": "Supply fan"
+    },
+    {
+      "key": "fan_bearings",
+      "componentType": "BEARING",
+      "label": "Fan shaft bearings",
+      "parentKey": "supply_fan",
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      }
+    },
+    {
+      "key": "belt_drive",
+      "componentType": "BELT_DRIVE",
+      "label": "Belts and pulleys",
+      "parentKey": "supply_fan",
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      }
+    },
+    {
+      "key": "supply_fan_motor",
+      "componentType": "MOTOR",
+      "label": "Supply fan motor",
+      "parentKey": "supply_fan"
+    },
+    {
+      "key": "fan_vfd",
+      "componentType": "VFD",
+      "label": "Supply fan variable frequency drive",
+      "parentKey": "supply_fan",
+      "condition": {
+        "option": "fan_speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "controller",
+      "componentType": "CONTROLLER",
+      "label": "DDC unit controller"
+    }
+  ],
+  "specificationFields": [
+    {
+      "key": "design_supply_airflow",
+      "label": "Design supply airflow",
+      "group": "performance",
+      "dataType": "number",
+      "unit": "m3/s",
+      "required": false
+    },
+    {
+      "key": "design_external_static_pressure",
+      "label": "Design external static pressure",
+      "group": "performance",
+      "dataType": "number",
+      "unit": "Pa",
+      "required": false
+    },
+    {
+      "key": "design_total_static_pressure",
+      "label": "Design fan total static pressure",
+      "group": "performance",
+      "dataType": "number",
+      "unit": "Pa",
+      "required": false
+    },
+    {
+      "key": "fan_type",
+      "label": "Fan type",
+      "group": "mechanical",
+      "componentKey": "supply_fan",
+      "dataType": "enum",
+      "enumValues": [
+        "CENTRIFUGAL_FORWARD_CURVED",
+        "CENTRIFUGAL_BACKWARD_INCLINED",
+        "CENTRIFUGAL_AIRFOIL",
+        "PLENUM",
+        "EC_FAN_ARRAY"
+      ],
+      "required": false
+    },
+    {
+      "key": "fan_rated_speed",
+      "label": "Fan rated speed at design duty",
+      "group": "mechanical",
+      "componentKey": "supply_fan",
+      "dataType": "number",
+      "unit": "rpm",
+      "required": false
+    },
+    {
+      "key": "motor_rated_power",
+      "label": "Motor rated power",
+      "group": "electrical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "number",
+      "unit": "kW",
+      "required": false
+    },
+    {
+      "key": "motor_rated_voltage",
+      "label": "Motor rated voltage",
+      "group": "electrical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "number",
+      "unit": "V",
+      "required": false
+    },
+    {
+      "key": "motor_rated_current",
+      "label": "Motor rated (full-load) current",
+      "group": "electrical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "number",
+      "unit": "A",
+      "required": false,
+      "helpText": "From the motor nameplate."
+    },
+    {
+      "key": "motor_rated_frequency",
+      "label": "Motor rated frequency",
+      "group": "electrical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "number",
+      "unit": "Hz",
+      "required": false
+    },
+    {
+      "key": "motor_rated_speed",
+      "label": "Motor rated speed",
+      "group": "electrical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "number",
+      "unit": "rpm",
+      "required": false
+    },
+    {
+      "key": "motor_service_factor",
+      "label": "Motor service factor",
+      "group": "electrical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "number",
+      "unit": "",
+      "required": false
+    },
+    {
+      "key": "motor_efficiency_class",
+      "label": "Motor efficiency class",
+      "group": "electrical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "string",
+      "required": false,
+      "helpText": "e.g. IE3 / NEMA Premium as stated on the nameplate."
+    },
+    {
+      "key": "motor_frame",
+      "label": "Motor frame size",
+      "group": "mechanical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "motor_bearing_de",
+      "label": "Motor bearing designation, drive end",
+      "group": "mechanical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "motor_bearing_nde",
+      "label": "Motor bearing designation, non-drive end",
+      "group": "mechanical",
+      "componentKey": "supply_fan_motor",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "fan_bearing_designation",
+      "label": "Fan bearing designation",
+      "group": "mechanical",
+      "componentKey": "fan_bearings",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      }
+    },
+    {
+      "key": "fan_bearing_lubricant",
+      "label": "Fan bearing lubricant specification",
+      "group": "limits_oem",
+      "componentKey": "fan_bearings",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      }
+    },
+    {
+      "key": "fan_bearing_relubrication_quantity",
+      "label": "Fan bearing relubrication quantity",
+      "group": "limits_oem",
+      "componentKey": "fan_bearings",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      },
+      "helpText": "From the bearing or fan OEM. HVACtor does not supply lubrication quantities."
+    },
+    {
+      "key": "belt_type_and_count",
+      "label": "Belt section, length and quantity",
+      "group": "mechanical",
+      "componentKey": "belt_drive",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      }
+    },
+    {
+      "key": "belt_tension_specification",
+      "label": "Belt tension specification (method and value)",
+      "group": "limits_oem",
+      "componentKey": "belt_drive",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      },
+      "helpText": "From the belt or drive manufacturer. HVACtor does not supply tension values."
+    },
+    {
+      "key": "pulley_alignment_tolerance",
+      "label": "Pulley alignment tolerance",
+      "group": "limits_oem",
+      "componentKey": "belt_drive",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      }
+    },
+    {
+      "key": "prefilter_classification",
+      "label": "Pre-filter classification",
+      "group": "filtration",
+      "componentKey": "prefilter",
+      "dataType": "string",
+      "required": false,
+      "helpText": "As stated by the filter manufacturer, e.g. ISO 16890 group/efficiency, EN 779 class or MERV."
+    },
+    {
+      "key": "prefilter_arrangement",
+      "label": "Pre-filter arrangement (sizes and quantity)",
+      "group": "filtration",
+      "componentKey": "prefilter",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "prefilter_initial_dp",
+      "label": "Pre-filter initial pressure drop at rated airflow",
+      "group": "filtration",
+      "componentKey": "prefilter",
+      "dataType": "number",
+      "unit": "Pa",
+      "required": false
+    },
+    {
+      "key": "prefilter_recommended_final_dp",
+      "label": "Pre-filter recommended final pressure drop",
+      "group": "limits_oem",
+      "componentKey": "prefilter",
+      "dataType": "number",
+      "unit": "Pa",
+      "required": false
+    },
+    {
+      "key": "final_filter_classification",
+      "label": "Final filter classification",
+      "group": "filtration",
+      "componentKey": "final_filter",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "final_filter_arrangement",
+      "label": "Final filter arrangement (sizes and quantity)",
+      "group": "filtration",
+      "componentKey": "final_filter",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "final_filter_initial_dp",
+      "label": "Final filter initial pressure drop at rated airflow",
+      "group": "filtration",
+      "componentKey": "final_filter",
+      "dataType": "number",
+      "unit": "Pa",
+      "required": false
+    },
+    {
+      "key": "final_filter_recommended_final_dp",
+      "label": "Final filter recommended final pressure drop",
+      "group": "limits_oem",
+      "componentKey": "final_filter",
+      "dataType": "number",
+      "unit": "Pa",
+      "required": false
+    },
+    {
+      "key": "cooling_capacity_total",
+      "label": "Design total cooling capacity",
+      "group": "thermal",
+      "componentKey": "cooling_coil",
+      "dataType": "number",
+      "unit": "kW",
+      "required": false
+    },
+    {
+      "key": "cooling_capacity_sensible",
+      "label": "Design sensible cooling capacity",
+      "group": "thermal",
+      "componentKey": "cooling_coil",
+      "dataType": "number",
+      "unit": "kW",
+      "required": false
+    },
+    {
+      "key": "coil_rows_and_fin_spacing",
+      "label": "Coil rows and fin spacing",
+      "group": "thermal",
+      "componentKey": "cooling_coil",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "coil_design_air_dp",
+      "label": "Coil design air-side pressure drop",
+      "group": "thermal",
+      "componentKey": "cooling_coil",
+      "dataType": "number",
+      "unit": "Pa",
+      "required": false
+    },
+    {
+      "key": "coil_design_water_flow",
+      "label": "Coil design chilled-water flow",
+      "group": "hydraulic",
+      "componentKey": "cooling_coil",
+      "dataType": "number",
+      "unit": "L/s",
+      "required": false
+    },
+    {
+      "key": "coil_design_entering_water_temp",
+      "label": "Coil design entering water temperature",
+      "group": "thermal",
+      "componentKey": "cooling_coil",
+      "dataType": "number",
+      "unit": "degC",
+      "required": false
+    },
+    {
+      "key": "coil_design_leaving_water_temp",
+      "label": "Coil design leaving water temperature",
+      "group": "thermal",
+      "componentKey": "cooling_coil",
+      "dataType": "number",
+      "unit": "degC",
+      "required": false
+    },
+    {
+      "key": "coil_design_leaving_air_temp",
+      "label": "Coil design leaving air temperature",
+      "group": "thermal",
+      "componentKey": "cooling_coil",
+      "dataType": "number",
+      "unit": "degC",
+      "required": false
+    },
+    {
+      "key": "heating_capacity",
+      "label": "Design heating capacity",
+      "group": "thermal",
+      "componentKey": "heating_coil",
+      "dataType": "number",
+      "unit": "kW",
+      "required": false,
+      "condition": {
+        "option": "heating",
+        "in": [
+          "HOT_WATER",
+          "ELECTRIC"
+        ]
+      }
+    },
+    {
+      "key": "vfd_model",
+      "label": "VFD manufacturer and model",
+      "group": "controls",
+      "componentKey": "fan_vfd",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "fan_speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "vfd_dc_bus_discharge_time",
+      "label": "VFD DC bus discharge wait time before opening the enclosure",
+      "group": "limits_oem",
+      "componentKey": "fan_vfd",
+      "dataType": "number",
+      "unit": "min",
+      "required": false,
+      "condition": {
+        "option": "fan_speed_control",
+        "in": [
+          "VFD"
+        ]
+      },
+      "helpText": "As stated on the drive label / manual."
+    },
+    {
+      "key": "bms_protocol",
+      "label": "BMS integration protocol",
+      "group": "controls",
+      "componentKey": "controller",
+      "dataType": "enum",
+      "enumValues": [
+        "BACNET_IP",
+        "BACNET_MSTP",
+        "MODBUS_TCP",
+        "MODBUS_RTU",
+        "NONE"
+      ],
+      "required": false
+    },
+    {
+      "key": "bms_device_instance",
+      "label": "BMS device instance / address",
+      "group": "controls",
+      "componentKey": "controller",
+      "dataType": "string",
+      "required": false
+    }
+  ],
+  "parameters": [
+    {
+      "key": "ahu.supply_air.temperature",
+      "name": "Supply air temperature",
+      "quantity": "temperature",
+      "unit": "degC",
+      "expectedSources": [
+        "BMS",
+        "SENSOR"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "operatingModes": [
+        "running_occupied",
+        "running_unoccupied"
+      ]
+    },
+    {
+      "key": "ahu.supply_air.temperature_setpoint",
+      "name": "Supply air temperature setpoint (active)",
+      "quantity": "temperature",
+      "unit": "degC",
+      "expectedSources": [
+        "BMS"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "ahu.supply_air.temperature_deviation",
+      "name": "Supply air temperature deviation from active setpoint",
+      "quantity": "temperature",
+      "unit": "K",
+      "expectedSources": [
+        "DERIVED"
+      ],
+      "derivation": {
+        "operator": "difference",
+        "operands": [
+          "ahu.supply_air.temperature",
+          "ahu.supply_air.temperature_setpoint"
+        ]
+      },
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "operatingModes": [
+        "running_occupied"
+      ]
+    },
+    {
+      "key": "ahu.return_air.temperature",
+      "name": "Return air temperature",
+      "quantity": "temperature",
+      "unit": "degC",
+      "expectedSources": [
+        "BMS",
+        "SENSOR"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL"
+    },
+    {
+      "key": "ahu.air_temperature_differential",
+      "name": "Return minus supply air temperature",
+      "quantity": "temperature",
+      "unit": "K",
+      "expectedSources": [
+        "DERIVED"
+      ],
+      "derivation": {
+        "operator": "difference",
+        "operands": [
+          "ahu.return_air.temperature",
+          "ahu.supply_air.temperature"
+        ]
+      },
+      "limitsPolicy": "NONE",
+      "description": "Context for coil performance review; not alarmed in the MVP."
+    },
+    {
+      "key": "ahu.return_air.relative_humidity",
+      "name": "Return air relative humidity",
+      "quantity": "relative_humidity",
+      "unit": "%RH",
+      "expectedSources": [
+        "BMS",
+        "SENSOR"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL"
+    },
+    {
+      "key": "ahu.outdoor_air.temperature",
+      "name": "Outdoor air temperature",
+      "quantity": "temperature",
+      "unit": "degC",
+      "expectedSources": [
+        "BMS"
+      ],
+      "limitsPolicy": "NONE",
+      "description": "Context only."
+    },
+    {
+      "key": "ahu.prefilter.dp",
+      "name": "Pre-filter differential pressure",
+      "quantity": "differential_pressure",
+      "unit": "Pa",
+      "componentKey": "prefilter",
+      "expectedSources": [
+        "SENSOR",
+        "BMS"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL"
+    },
+    {
+      "key": "ahu.final_filter.dp",
+      "name": "Final filter differential pressure",
+      "quantity": "differential_pressure",
+      "unit": "Pa",
+      "componentKey": "final_filter",
+      "expectedSources": [
+        "SENSOR",
+        "BMS"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL"
+    },
+    {
+      "key": "ahu.supply_fan.command",
+      "name": "Supply fan run command",
+      "quantity": "state",
+      "unit": "bool",
+      "componentKey": "supply_fan",
+      "expectedSources": [
+        "BMS",
+        "VFD"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "ahu.supply_fan.run_status",
+      "name": "Supply fan proven running",
+      "quantity": "state",
+      "unit": "bool",
+      "componentKey": "supply_fan",
+      "expectedSources": [
+        "BMS",
+        "VFD",
+        "DERIVED"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "ahu.supply_fan.motor_current",
+      "name": "Supply fan motor current",
+      "quantity": "electric_current",
+      "unit": "A",
+      "componentKey": "supply_fan_motor",
+      "expectedSources": [
+        "VFD",
+        "SENSOR"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "operatingModes": [
+        "running_occupied",
+        "running_unoccupied"
+      ]
+    },
+    {
+      "key": "ahu.supply_fan.output_frequency",
+      "name": "Supply fan drive output frequency",
+      "quantity": "frequency",
+      "unit": "Hz",
+      "componentKey": "fan_vfd",
+      "expectedSources": [
+        "VFD",
+        "BMS"
+      ],
+      "limitsPolicy": "NONE",
+      "condition": {
+        "option": "fan_speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "ahu.supply_fan.speed",
+      "name": "Supply fan speed",
+      "quantity": "rotational_speed",
+      "unit": "rpm",
+      "componentKey": "supply_fan",
+      "expectedSources": [
+        "VFD",
+        "BMS",
+        "MANUAL"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "ahu.supply_fan.motor_power",
+      "name": "Supply fan motor input power",
+      "quantity": "power",
+      "unit": "kW",
+      "componentKey": "supply_fan_motor",
+      "expectedSources": [
+        "VFD"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "ahu.supply_fan.vibration.fan_bearing",
+      "name": "Fan bearing housing vibration velocity (RMS)",
+      "quantity": "vibration_velocity_rms",
+      "unit": "mm/s",
+      "componentKey": "fan_bearings",
+      "expectedSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      }
+    },
+    {
+      "key": "ahu.supply_fan.vibration.motor",
+      "name": "Fan motor vibration velocity (RMS)",
+      "quantity": "vibration_velocity_rms",
+      "unit": "mm/s",
+      "componentKey": "supply_fan_motor",
+      "expectedSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL"
+    },
+    {
+      "key": "ahu.supply_fan.bearing_temperature",
+      "name": "Fan bearing housing surface temperature",
+      "quantity": "temperature",
+      "unit": "degC",
+      "componentKey": "fan_bearings",
+      "expectedSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      }
+    },
+    {
+      "key": "ahu.supply_air.flow",
+      "name": "Supply airflow",
+      "quantity": "volume_flow",
+      "unit": "m3/s",
+      "expectedSources": [
+        "SENSOR",
+        "BMS",
+        "VFD"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "condition": {
+        "option": "airflow_measurement",
+        "in": [
+          "FAN_INLET_RING",
+          "AIRFLOW_STATION",
+          "EC_FAN_REPORTED"
+        ]
+      }
+    },
+    {
+      "key": "ahu.cooling_coil.valve_position",
+      "name": "Chilled-water valve position / command",
+      "quantity": "position_percent",
+      "unit": "%",
+      "componentKey": "chw_valve",
+      "expectedSources": [
+        "BMS"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "ahu.supply_fan.runtime",
+      "name": "Supply fan accumulated runtime",
+      "quantity": "runtime",
+      "unit": "h",
+      "componentKey": "supply_fan",
+      "expectedSources": [
+        "VFD",
+        "BMS",
+        "DERIVED"
+      ],
+      "limitsPolicy": "NONE"
+    }
+  ],
+  "sensorSlots": [
+    {
+      "key": "sat",
+      "parameterKey": "ahu.supply_air.temperature",
+      "classification": "MANDATORY",
+      "measurementPoint": "Supply duct downstream of the fan and coils, at a well-mixed location per the sensor manufacturer's installation guidance",
+      "acceptableSources": [
+        "BMS",
+        "SENSOR"
+      ],
+      "recommendedSignal": "BACnet point from BMS; otherwise duct RTD/thermistor transmitter 4-20 mA or Modbus RTU",
+      "rationale": "Primary outcome of the unit's conditioning function; needed for supply-air rules and for before/after comparison of coil and fan maintenance."
+    },
+    {
+      "key": "sat_sp",
+      "parameterKey": "ahu.supply_air.temperature_setpoint",
+      "classification": "MANDATORY",
+      "measurementPoint": "BMS active setpoint point",
+      "acceptableSources": [
+        "BMS"
+      ],
+      "rationale": "Supply air temperature can only be judged against the setpoint the controls are actually pursuing; a fixed absolute limit would misjudge reset strategies."
+    },
+    {
+      "key": "rat",
+      "parameterKey": "ahu.return_air.temperature",
+      "classification": "MANDATORY",
+      "measurementPoint": "Return duct upstream of the mixing section",
+      "acceptableSources": [
+        "BMS",
+        "SENSOR"
+      ],
+      "recommendedSignal": "BACnet point from BMS; otherwise duct temperature transmitter",
+      "rationale": "Gives the air-side temperature differential and load context; usually available from the BMS at no hardware cost."
+    },
+    {
+      "key": "rh",
+      "parameterKey": "ahu.return_air.relative_humidity",
+      "classification": "OPTIONAL",
+      "measurementPoint": "Return duct",
+      "acceptableSources": [
+        "BMS",
+        "SENSOR"
+      ],
+      "rationale": "Relevant to coil dehumidification and to areas with humidity requirements (warehouses, cleanrooms). Not needed for the four MVP procedures; mandatory only where an area context profile has humidity requirements."
+    },
+    {
+      "key": "pf_dp",
+      "parameterKey": "ahu.prefilter.dp",
+      "classification": "MANDATORY",
+      "measurementPoint": "Across the pre-filter bank, static tappings immediately upstream and downstream of the bank",
+      "acceptableSources": [
+        "SENSOR",
+        "BMS"
+      ],
+      "recommendedSignal": "Differential pressure transmitter 4-20 mA / Modbus RTU, or existing BMS DP point",
+      "rationale": "Directly drives the filter inspection and replacement decision and provides the before/after verification measurement."
+    },
+    {
+      "key": "ff_dp",
+      "parameterKey": "ahu.final_filter.dp",
+      "classification": "MANDATORY",
+      "measurementPoint": "Across the final filter bank, static tappings immediately upstream and downstream of the bank",
+      "acceptableSources": [
+        "SENSOR",
+        "BMS"
+      ],
+      "recommendedSignal": "Differential pressure transmitter 4-20 mA / Modbus RTU, or existing BMS DP point",
+      "rationale": "Same as pre-filter; final filters are the costlier element and the main contributor to fan energy as they load."
+    },
+    {
+      "key": "fan_cmd",
+      "parameterKey": "ahu.supply_fan.command",
+      "classification": "MANDATORY",
+      "measurementPoint": "BMS or VFD run command",
+      "acceptableSources": [
+        "BMS",
+        "VFD"
+      ],
+      "rationale": "Needed to determine operating mode and to suppress rules while the unit is off or starting."
+    },
+    {
+      "key": "fan_status",
+      "parameterKey": "ahu.supply_fan.run_status",
+      "classification": "MANDATORY",
+      "measurementPoint": "BMS proof-of-flow / VFD running status",
+      "acceptableSources": [
+        "BMS",
+        "VFD"
+      ],
+      "rationale": "Operating mode determination; a command without proven running is itself a condition-based anomaly."
+    },
+    {
+      "key": "fan_current",
+      "parameterKey": "ahu.supply_fan.motor_current",
+      "classification": "MANDATORY",
+      "measurementPoint": "VFD output current parameter; otherwise split-core current transformer on one motor phase in the starter/VFD output, installed by a licensed electrician",
+      "acceptableSources": [
+        "VFD",
+        "SENSOR"
+      ],
+      "recommendedSignal": "Modbus TCP/RTU read of the VFD; or CT with 4-20 mA transmitter",
+      "rationale": "Electrical condition of the motor and a proxy for fan load; pre/post comparison for fan, belt and filter work. Reading the existing VFD needs no new sensor."
+    },
+    {
+      "key": "fan_freq",
+      "parameterKey": "ahu.supply_fan.output_frequency",
+      "classification": "MANDATORY",
+      "measurementPoint": "VFD output frequency parameter",
+      "acceptableSources": [
+        "VFD"
+      ],
+      "condition": {
+        "option": "fan_speed_control",
+        "in": [
+          "VFD"
+        ]
+      },
+      "rationale": "Filter pressure drop, current and vibration all depend on fan speed; comparisons are only valid at a comparable operating point."
+    },
+    {
+      "key": "fan_speed",
+      "parameterKey": "ahu.supply_fan.speed",
+      "classification": "OPTIONAL",
+      "measurementPoint": "VFD estimated speed, EC fan feedback, or handheld tachometer during inspection",
+      "acceptableSources": [
+        "VFD",
+        "BMS",
+        "MANUAL"
+      ],
+      "rationale": "Fan shaft speed differs from motor speed on belt drives; a handheld reading during inspection is sufficient for the MVP."
+    },
+    {
+      "key": "fan_power",
+      "parameterKey": "ahu.supply_fan.motor_power",
+      "classification": "OPTIONAL",
+      "measurementPoint": "VFD power parameter",
+      "acceptableSources": [
+        "VFD"
+      ],
+      "rationale": "Useful energy indicator for filter and belt outcomes; free when a VFD is present."
+    },
+    {
+      "key": "fan_vib",
+      "parameterKey": "ahu.supply_fan.vibration.fan_bearing",
+      "classification": "MANDATORY",
+      "measurementPoint": "Fan bearing housing (drive side), radial direction, on a rigid flat surface; stud or adhesive mounting per sensor manufacturer",
+      "acceptableSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "recommendedSignal": "Industrial vibration transmitter (RMS velocity) Modbus RTU or 4-20 mA",
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      },
+      "rationale": "Bearing, imbalance and belt problems on belt-driven fans show first as vibration at the fan bearing; this is the measurable outcome of fan and motor maintenance."
+    },
+    {
+      "key": "motor_vib",
+      "parameterKey": "ahu.supply_fan.vibration.motor",
+      "classification": "OPTIONAL",
+      "measurementPoint": "Motor drive-end bearing housing, radial direction",
+      "acceptableSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      },
+      "rationale": "On belt drives the fan bearing is the primary point; a handheld motor reading during inspection is adequate for the MVP."
+    },
+    {
+      "key": "motor_vib_dd",
+      "parameterKey": "ahu.supply_fan.vibration.motor",
+      "classification": "MANDATORY",
+      "measurementPoint": "Motor drive-end bearing housing, radial direction (fan wheel side)",
+      "acceptableSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "recommendedSignal": "Industrial vibration transmitter (RMS velocity) Modbus RTU or 4-20 mA",
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "DIRECT"
+        ]
+      },
+      "rationale": "On direct-drive fans the motor bearings carry the fan wheel, so this is the only mechanical condition point."
+    },
+    {
+      "key": "fan_brg_temp",
+      "parameterKey": "ahu.supply_fan.bearing_temperature",
+      "classification": "OPTIONAL",
+      "measurementPoint": "Fan bearing housing surface",
+      "acceptableSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "condition": {
+        "option": "fan_drive",
+        "in": [
+          "BELT"
+        ]
+      },
+      "rationale": "Often provided by the same vibration transmitter at no extra cost; supports lubrication-related findings."
+    },
+    {
+      "key": "airflow",
+      "parameterKey": "ahu.supply_air.flow",
+      "classification": "FUTURE",
+      "measurementPoint": "Fan inlet piezometer ring, airflow measuring station or EC fan reported flow",
+      "acceptableSources": [
+        "SENSOR",
+        "BMS",
+        "VFD"
+      ],
+      "rationale": "Accurate airflow measurement in AHUs needs suitable straight runs or factory fan-inlet rings and field calibration; retrofitting it is costly. Use where the unit already provides it; otherwise defer and rely on fan speed as the operating-point reference."
+    },
+    {
+      "key": "chw_valve",
+      "parameterKey": "ahu.cooling_coil.valve_position",
+      "classification": "MANDATORY",
+      "measurementPoint": "BMS valve command/feedback",
+      "acceptableSources": [
+        "BMS"
+      ],
+      "rationale": "Distinguishes a control problem from a capacity problem when supply air temperature deviates."
+    },
+    {
+      "key": "oat",
+      "parameterKey": "ahu.outdoor_air.temperature",
+      "classification": "OPTIONAL",
+      "measurementPoint": "BMS outdoor air sensor",
+      "acceptableSources": [
+        "BMS"
+      ],
+      "rationale": "Load context for interpreting coil performance."
+    },
+    {
+      "key": "runtime",
+      "parameterKey": "ahu.supply_fan.runtime",
+      "classification": "OPTIONAL",
+      "measurementPoint": "VFD/BMS runtime counter; else derived from run status",
+      "acceptableSources": [
+        "VFD",
+        "BMS"
+      ],
+      "rationale": "Runtime-based maintenance triggers; derivable from run status when no counter exists."
+    }
+  ],
+  "settings": [
+    {
+      "key": "assessment.start_up_settle_seconds",
+      "label": "Start-up settle time",
+      "unit": "s",
+      "purpose": "Time after start during which condition rules are suppressed.",
+      "requiresApproval": true,
+      "typicalSource": "Commissioning / controls sequence"
+    },
+    {
+      "key": "assessment.filter_dp.min_fan_frequency",
+      "label": "Minimum fan frequency for filter DP assessment",
+      "unit": "Hz",
+      "purpose": "Filter pressure drop varies roughly with the square of airflow; DP is only compared against limits when the fan runs at or above this frequency.",
+      "requiresApproval": true,
+      "typicalSource": "Commissioning data / HVAC engineer",
+      "condition": {
+        "option": "fan_speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "assessment.sat.valve_saturation_percent",
+      "label": "CHW valve position treated as saturated",
+      "unit": "%",
+      "purpose": "SAT deviation is a capacity anomaly only while the valve is at or above this position.",
+      "requiresApproval": true,
+      "typicalSource": "Controls sequence / HVAC engineer"
+    },
+    {
+      "key": "assessment.operating_point.frequency_tolerance",
+      "label": "Fan frequency tolerance for pre/post comparison",
+      "unit": "Hz",
+      "purpose": "Pre/post readings (filter DP, current, vibration) are comparable only within this frequency band.",
+      "requiresApproval": true
+    },
+    {
+      "key": "maintenance.filter_inspection.interval_days",
+      "label": "Filter inspection interval",
+      "unit": "d",
+      "purpose": "Time-based filter inspection trigger.",
+      "requiresApproval": true,
+      "typicalSource": "Facility maintenance standard / service agreement"
+    },
+    {
+      "key": "maintenance.fan_motor_inspection.interval_days",
+      "label": "Fan and motor inspection interval",
+      "unit": "d",
+      "purpose": "Time-based fan and motor inspection trigger.",
+      "requiresApproval": true,
+      "typicalSource": "OEM manual / facility maintenance standard"
+    },
+    {
+      "key": "maintenance.fan_motor_inspection.runtime_hours",
+      "label": "Fan and motor inspection runtime interval",
+      "unit": "h",
+      "purpose": "Runtime-based fan and motor inspection trigger (alternative to calendar interval).",
+      "requiresApproval": true,
+      "typicalSource": "OEM manual"
+    },
+    {
+      "key": "verification.filter_dp.min_reduction_percent",
+      "label": "Minimum filter DP reduction after replacement",
+      "unit": "%",
+      "purpose": "Acceptance criterion for filter replacement at a comparable operating point.",
+      "requiresApproval": true,
+      "typicalSource": "HVAC engineer, informed by filter initial vs final pressure drop data"
+    },
+    {
+      "key": "verification.fan_current.baseline_tolerance_percent",
+      "label": "Fan current tolerance against commissioned baseline",
+      "unit": "%",
+      "purpose": "Acceptance criterion after fan and motor work.",
+      "requiresApproval": true
+    },
+    {
+      "key": "verification.post_telemetry_window_seconds",
+      "label": "Post-maintenance observation window",
+      "unit": "s",
+      "purpose": "How long telemetry is observed after the work order closes before the outcome is final.",
+      "requiresApproval": true
+    }
+  ],
+  "maintenanceCategories": [
+    "FILTER_MAINTENANCE",
+    "FAN_AND_DRIVE_MAINTENANCE",
+    "MOTOR_MAINTENANCE",
+    "COIL_MAINTENANCE",
+    "CONDENSATE_MAINTENANCE",
+    "DAMPER_AND_ACTUATOR_MAINTENANCE",
+    "CONTROLS_AND_SENSORS",
+    "CASING_AND_HYGIENE"
+  ],
+  "inspectionCategories": [
+    "FILTER_CONDITION",
+    "FAN_MECHANICAL",
+    "BELT_DRIVE",
+    "MOTOR_ELECTRICAL",
+    "VIBRATION",
+    "COIL_CONDITION",
+    "DRAIN_PAN_HYGIENE",
+    "DAMPER_OPERATION",
+    "SENSOR_VERIFICATION"
+  ],
+  "procedureKeys": [
+    "AHU.PROC.FILTER_INSPECT_REPLACE",
+    "AHU.PROC.FAN_MOTOR_INSPECT"
+  ],
+  "ruleKeys": [
+    "AHU.FILTER_FINAL_DP_HIGH",
+    "AHU.FILTER_PREFILTER_DP_HIGH",
+    "AHU.SUPPLY_FAN_CURRENT_OUT_OF_RANGE",
+    "AHU.SAT_DEVIATION_CAPACITY",
+    "AHU.FAN_COMMANDED_NOT_PROVEN",
+    "AHU.FILTER_INSPECTION_DUE",
+    "AHU.FAN_MOTOR_INSPECTION_RUNTIME_DUE"
+  ],
+  "sourceReferences": []
+}

@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/maintenance-procedure.schema.json",
+  "title": "Maintenance Procedure (one immutable version)",
+  "description": "Machine-readable procedure from which the digital inspection form is generated. A procedure version is also the inspection template version. Any value that must come from the OEM or an approved engineering source is declared in oemValuesRequired and resolved per asset; it is never written into the procedure.",
+  "type": "object",
+  "required": ["schema", "procedureKey", "version", "status", "title", "objective", "equipmentTypes", "requirementKeys", "illustrative", "competency", "tools", "safety", "sections", "acceptanceCriteria", "verification", "references"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.assurance.maintenance-procedure/v1" },
+    "procedureKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+    "version": { "$ref": "common.schema.json#/$defs/semver" },
+    "status": { "$ref": "common.schema.json#/$defs/approvalStatus" },
+    "title": { "type": "string", "minLength": 5 },
+    "objective": { "type": "string", "minLength": 10 },
+    "illustrative": { "type": "boolean" },
+    "equipmentTypes": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/equipmentType" } },
+    "componentTypes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+    "requirementKeys": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+    "triggers": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["kind", "description"], "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "MANUAL", "CORRECTIVE"] },
+          "ruleKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "competency": {
+      "type": "array", "minItems": 1,
+      "items": { "type": "string" }
+    },
+    "estimatedDurationMinutes": { "type": ["integer", "null"], "minimum": 1 },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["key", "label", "calibrationRequired"], "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "label": { "type": "string" },
+          "calibrationRequired": { "type": "boolean" },
+          "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" }
+        }
+      }
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["key", "label", "specificationSource"], "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "label": { "type": "string" },
+          "specificationSource": {
+            "description": "Where the exact part/grade comes from, e.g. asset specification field or OEM manual.",
+            "type": "string"
+          },
+          "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" }
+        }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "required": ["isolationRequired", "hazards", "precautions", "ppe"],
+      "additionalProperties": false,
+      "properties": {
+        "isolationRequired": { "type": "boolean" },
+        "lockoutTagoutRequired": { "type": "boolean" },
+        "permitsRequired": { "type": "array", "items": { "type": "string" } },
+        "hazards": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "precautions": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "ppe": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "siteRulesApply": { "type": "boolean" }
+      }
+    },
+    "oemValuesRequired": {
+      "description": "Values that must be supplied per asset from OEM documentation or approved engineering sources before the procedure can be issued for that asset.",
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["key", "label", "usedIn"], "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "label": { "type": "string" },
+          "unit": { "type": "string" },
+          "usedIn": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "blocking": {
+            "description": "true: procedure cannot be issued for an asset until the value is configured and approved.",
+            "type": "boolean"
+          },
+          "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" }
+        }
+      }
+    },
+    "sections": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["key", "title", "phase", "steps"], "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "title": { "type": "string" },
+          "phase": { "enum": ["PREPARATION", "PRE_MEASUREMENT", "INSPECTION", "EXECUTION", "POST_MEASUREMENT", "CLOSE_OUT"] },
+          "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
+          "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
+        }
+      }
+    },
+    "acceptanceCriteria": {
+      "type": "array", "minItems": 1,
+      "items": { "$ref": "#/$defs/criterion" }
+    },
+    "verification": {
+      "type": "object",
+      "required": ["supervisorReviewRequired", "engineeringReview"],
+      "additionalProperties": false,
+      "properties": {
+        "supervisorReviewRequired": { "type": "boolean" },
+        "engineeringReview": { "enum": ["ALWAYS", "ON_FAILURE_OR_INCONCLUSIVE", "NEVER"] },
+        "postTelemetryWindowSetting": {
+          "description": "Approved asset setting key giving how long post-maintenance telemetry is observed before the outcome is final.",
+          "$ref": "common.schema.json#/$defs/key"
+        }
+      }
+    },
+    "references": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sourceReference" } },
+    "fsmMapping": {
+      "description": "How this procedure surfaces in the existing FSM checklist (jobs.job_template_tasks) while full digital inspection is not yet in the technician app.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "jobTitlePrefix": { "type": "string" },
+        "checklistFromSteps": { "type": "boolean" }
+      }
+    },
+    "approval": {
+      "type": ["object", "null"],
+      "required": ["approvedBy", "approvedAt"],
+      "additionalProperties": false,
+      "properties": {
+        "approvedBy": { "type": "string" },
+        "approvedAt": { "$ref": "common.schema.json#/$defs/isoDateTime" },
+        "approverRole": { "type": "string" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "APPROVED" } } },
+      "then": { "required": ["approval"], "properties": { "approval": { "type": "object" }, "references": { "type": "array", "minItems": 1 } } }
+    }
+  ],
+  "$defs": {
+    "step": {
+      "type": "object",
+      "required": ["key", "title", "stepType", "required", "instruction"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "common.schema.json#/$defs/key" },
+        "title": { "type": "string" },
+        "instruction": { "type": "string" },
+        "stepType": { "enum": ["SAFETY_GATE", "INSTRUCTION", "CHECK", "SELECTION", "MEASUREMENT", "TEXT", "PHOTO", "SIGNOFF"] },
+        "required": { "type": "boolean" },
+        "safetyCritical": { "type": "boolean" },
+        "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["value", "label"], "additionalProperties": false,
+            "properties": {
+              "value": { "type": "string" },
+              "label": { "type": "string" },
+              "defect": { "enum": ["NONE", "MINOR", "MAJOR", "CRITICAL"] }
+            }
+          }
+        },
+        "measurement": {
+          "type": "object",
+          "required": ["measurementKey", "quantity", "unit", "phase", "methods"],
+          "additionalProperties": false,
+          "properties": {
+            "measurementKey": { "$ref": "common.schema.json#/$defs/key" },
+            "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
+            "quantity": { "$ref": "common.schema.json#/$defs/quantity" },
+            "unit": { "type": "string" },
+            "phase": { "enum": ["PRE", "DURING", "POST"] },
+            "methods": { "type": "array", "minItems": 1, "items": { "enum": ["MANUAL_INSTRUMENT", "TELEMETRY_WINDOW", "BMS_READING", "VFD_READING"] } },
+            "telemetryWindowSeconds": { "type": "integer", "minimum": 30 },
+            "operatingCondition": { "type": "string" },
+            "instrumentToolKey": { "$ref": "common.schema.json#/$defs/key" }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["kind", "minCount", "label"], "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["PHOTO", "DOCUMENT", "SIGNATURE"] },
+              "minCount": { "type": "integer", "minimum": 1 },
+              "label": { "type": "string" }
+            }
+          }
+        },
+        "onDefect": { "enum": ["STOP_AND_ESCALATE", "RAISE_FINDING", "CONTINUE"] },
+        "oemValueKeys": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/key" } }
+      },
+      "allOf": [
+        { "if": { "properties": { "stepType": { "const": "MEASUREMENT" } } }, "then": { "required": ["measurement"] } },
+        { "if": { "properties": { "stepType": { "const": "SELECTION" } } }, "then": { "required": ["options"] } }
+      ]
+    },
+    "criterion": {
+      "type": "object",
+      "required": ["criterionKey", "label", "kind", "significance"],
+      "additionalProperties": false,
+      "properties": {
+        "criterionKey": { "$ref": "common.schema.json#/$defs/key" },
+        "label": { "type": "string" },
+        "significance": {
+          "description": "PRIMARY criteria define the engineering objective. SECONDARY criteria are supporting checks.",
+          "enum": ["PRIMARY", "SECONDARY"]
+        },
+        "kind": {
+          "enum": ["WITHIN_LIMIT", "IMPROVEMENT", "BASELINE_TOLERANCE", "STEPS_COMPLETED", "EVIDENCE_PRESENT", "NO_OPEN_DEFECT", "TELEMETRY_STABLE"]
+        },
+        "measurementKey": { "$ref": "common.schema.json#/$defs/key" },
+        "preMeasurementKey": { "$ref": "common.schema.json#/$defs/key" },
+        "postMeasurementKey": { "$ref": "common.schema.json#/$defs/key" },
+        "limit": {
+          "type": "object", "required": ["parameterKey", "level", "op"], "additionalProperties": false,
+          "properties": {
+            "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
+            "level": { "$ref": "common.schema.json#/$defs/limitLevel" },
+            "op": { "enum": ["lt", "lte", "gt", "gte"] }
+          }
+        },
+        "improvement": {
+          "type": "object", "required": ["direction"], "additionalProperties": false,
+          "properties": {
+            "direction": {
+              "description": "DECREASE/INCREASE: post must move beyond measurement uncertainty (and minChange when set). NOT_INCREASE/NOT_DECREASE: post must not be worse than pre beyond measurement uncertainty.",
+              "enum": ["DECREASE", "INCREASE", "NOT_INCREASE", "NOT_DECREASE"]
+            },
+            "minChangeSetting": {
+              "description": "Approved asset setting with the minimum required change. Absent = any change in the required direction beyond measurement uncertainty.",
+              "$ref": "common.schema.json#/$defs/key"
+            },
+            "minChangeMode": { "enum": ["ABSOLUTE", "PERCENT"] }
+          }
+        },
+        "baseline": {
+          "type": "object", "required": ["parameterKey", "toleranceSetting"], "additionalProperties": false,
+          "properties": {
+            "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
+            "toleranceSetting": { "$ref": "common.schema.json#/$defs/key" },
+            "toleranceMode": { "enum": ["ABSOLUTE", "PERCENT"] }
+          }
+        },
+        "stepKeys": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/key" } },
+        "telemetry": {
+          "type": "object", "required": ["parameterKey"], "additionalProperties": false,
+          "properties": {
+            "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
+            "limitLevelHigh": { "$ref": "common.schema.json#/$defs/limitLevel" },
+            "limitLevelLow": { "$ref": "common.schema.json#/$defs/limitLevel" }
+          }
+        },
+        "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
+        "appliesWhen": {
+          "description": "Criterion applies only when a SELECTION step has one of the given values, and/or the cycle was triggered by one of the given rules. Otherwise NOT_APPLICABLE.",
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "stepKey": { "$ref": "common.schema.json#/$defs/key" },
+            "in": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "triggerRuleKeys": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/upperKey" } }
+          },
+          "dependentRequired": { "stepKey": ["in"], "in": ["stepKey"] }
+        },
+        "operatingPointCheck": {
+          "description": "The criterion is NOT_EVALUABLE unless the operating point of the measurement is comparable: measurementKey must be within toleranceSetting of the reference measurement or reference setting.",
+          "type": "object", "required": ["measurementKey", "toleranceSetting"], "additionalProperties": false,
+          "properties": {
+            "measurementKey": { "$ref": "common.schema.json#/$defs/key" },
+            "referenceMeasurementKey": { "$ref": "common.schema.json#/$defs/key" },
+            "referenceSetting": { "$ref": "common.schema.json#/$defs/key" },
+            "toleranceSetting": { "$ref": "common.schema.json#/$defs/key" }
+          },
+          "oneOf": [ { "required": ["referenceMeasurementKey"] }, { "required": ["referenceSetting"] } ]
+        },
+        "explanation": { "type": "string" }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "WITHIN_LIMIT" } } }, "then": { "required": ["measurementKey", "limit"] } },
+        { "if": { "properties": { "kind": { "const": "IMPROVEMENT" } } }, "then": { "required": ["preMeasurementKey", "postMeasurementKey", "improvement"] } },
+        { "if": { "properties": { "kind": { "const": "BASELINE_TOLERANCE" } } }, "then": { "required": ["measurementKey", "baseline"] } },
+        { "if": { "properties": { "kind": { "enum": ["STEPS_COMPLETED", "EVIDENCE_PRESENT"] } } }, "then": { "required": ["stepKeys"] } },
+        { "if": { "properties": { "kind": { "const": "TELEMETRY_STABLE" } } }, "then": { "required": ["telemetry"] } }
+      ]
+    }
+  }
+}

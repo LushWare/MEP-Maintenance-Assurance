@@ -1,0 +1,1020 @@
+{
+  "schema": "hvactor.assurance.equipment-template/v1",
+  "templateKey": "CHW_PUMP.END_SUCTION.FRAME_MOUNTED",
+  "version": "0.1.0",
+  "status": "DRAFT",
+  "equipmentType": "CHW_PUMP",
+  "title": "Chilled-water pump - horizontal end-suction, frame-mounted, flexibly coupled",
+  "description": "Representative pilot pump: single-stage horizontal end-suction centrifugal pump on a bearing frame, flexible (spacer) coupling to a TEFC three-phase induction motor on a common baseplate, single mechanical seal, rolling-element bearings, suction isolation valve and strainer, discharge non-return valve and isolation valve, variable speed via VFD or fixed speed. Typically installed as a duty/standby pair on a chilled-water loop. Contains structure only: every operating limit and setting starts UNCONFIGURED and is populated per asset from the pump curve and data sheet, the OEM manual, commissioning records or approved facility requirements.",
+  "illustrative": true,
+  "configurationOptions": [
+    {
+      "key": "speed_control",
+      "label": "Speed control",
+      "values": [
+        "VFD",
+        "FIXED"
+      ],
+      "default": "VFD"
+    },
+    {
+      "key": "bearing_lubrication",
+      "label": "Pump bearing lubrication",
+      "values": [
+        "GREASE",
+        "OIL",
+        "SEALED_FOR_LIFE"
+      ],
+      "default": "GREASE"
+    },
+    {
+      "key": "suction_fitting",
+      "label": "Suction fitting",
+      "values": [
+        "STRAINER",
+        "SUCTION_DIFFUSER",
+        "NONE"
+      ],
+      "default": "STRAINER"
+    },
+    {
+      "key": "flow_measurement",
+      "label": "Flow measurement available",
+      "values": [
+        "NONE",
+        "BMS_FLOW_METER",
+        "CLAMP_ON_ULTRASONIC"
+      ],
+      "default": "NONE"
+    }
+  ],
+  "operatingModes": [
+    {
+      "key": "off",
+      "label": "Off / standby"
+    },
+    {
+      "key": "start_up",
+      "label": "Start-up transient"
+    },
+    {
+      "key": "running",
+      "label": "Running"
+    },
+    {
+      "key": "maintenance",
+      "label": "Maintenance / hand override"
+    }
+  ],
+  "components": [
+    {
+      "key": "pump_casing",
+      "componentType": "PUMP_CASING",
+      "label": "Volute casing"
+    },
+    {
+      "key": "impeller",
+      "componentType": "IMPELLER",
+      "label": "Impeller",
+      "parentKey": "pump_casing"
+    },
+    {
+      "key": "mechanical_seal",
+      "componentType": "MECHANICAL_SEAL",
+      "label": "Mechanical seal"
+    },
+    {
+      "key": "bearing_frame",
+      "componentType": "BEARING_HOUSING",
+      "label": "Pump bearing frame"
+    },
+    {
+      "key": "pump_bearing_inboard",
+      "componentType": "BEARING",
+      "label": "Pump bearing, inboard (impeller side)",
+      "parentKey": "bearing_frame"
+    },
+    {
+      "key": "pump_bearing_outboard",
+      "componentType": "BEARING",
+      "label": "Pump bearing, outboard (coupling side)",
+      "parentKey": "bearing_frame"
+    },
+    {
+      "key": "coupling",
+      "componentType": "COUPLING",
+      "label": "Flexible coupling"
+    },
+    {
+      "key": "coupling_guard",
+      "componentType": "GUARD",
+      "label": "Coupling guard",
+      "parentKey": "coupling"
+    },
+    {
+      "key": "motor",
+      "componentType": "MOTOR",
+      "label": "Pump motor"
+    },
+    {
+      "key": "motor_bearing_de",
+      "componentType": "BEARING",
+      "label": "Motor bearing, drive end",
+      "parentKey": "motor"
+    },
+    {
+      "key": "motor_bearing_nde",
+      "componentType": "BEARING",
+      "label": "Motor bearing, non-drive end",
+      "parentKey": "motor"
+    },
+    {
+      "key": "vfd",
+      "componentType": "VFD",
+      "label": "Variable frequency drive",
+      "condition": {
+        "option": "speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "baseplate",
+      "componentType": "BASEPLATE",
+      "label": "Baseplate, grouting and anti-vibration mounts"
+    },
+    {
+      "key": "suction_valve",
+      "componentType": "ISOLATION_VALVE",
+      "label": "Suction isolation valve"
+    },
+    {
+      "key": "suction_strainer",
+      "componentType": "STRAINER",
+      "label": "Suction strainer / suction diffuser",
+      "condition": {
+        "option": "suction_fitting",
+        "in": [
+          "STRAINER",
+          "SUCTION_DIFFUSER"
+        ]
+      }
+    },
+    {
+      "key": "discharge_check_valve",
+      "componentType": "CHECK_VALVE",
+      "label": "Discharge non-return valve"
+    },
+    {
+      "key": "discharge_valve",
+      "componentType": "ISOLATION_VALVE",
+      "label": "Discharge isolation / balancing valve"
+    }
+  ],
+  "specificationFields": [
+    {
+      "key": "pump_type",
+      "label": "Pump type",
+      "group": "hydraulic",
+      "dataType": "enum",
+      "enumValues": [
+        "END_SUCTION_FRAME_MOUNTED",
+        "END_SUCTION_CLOSE_COUPLED",
+        "INLINE",
+        "SPLIT_CASE"
+      ],
+      "required": false
+    },
+    {
+      "key": "rated_flow",
+      "label": "Rated (design duty) flow",
+      "group": "hydraulic",
+      "dataType": "number",
+      "unit": "L/s",
+      "required": false
+    },
+    {
+      "key": "rated_head",
+      "label": "Rated (design duty) head",
+      "group": "hydraulic",
+      "dataType": "number",
+      "unit": "m",
+      "required": false
+    },
+    {
+      "key": "pump_efficiency_at_duty",
+      "label": "Pump efficiency at duty point",
+      "group": "hydraulic",
+      "dataType": "number",
+      "unit": "%",
+      "required": false
+    },
+    {
+      "key": "npsh_required_at_duty",
+      "label": "NPSH required at duty point",
+      "group": "limits_oem",
+      "dataType": "number",
+      "unit": "m",
+      "required": false
+    },
+    {
+      "key": "pump_curve_reference",
+      "label": "Pump curve document reference",
+      "group": "hydraulic",
+      "dataType": "string",
+      "required": false,
+      "helpText": "Engineering reference key of the certified or catalogue pump curve for the installed impeller diameter."
+    },
+    {
+      "key": "impeller_diameter",
+      "label": "Impeller diameter (installed / trimmed)",
+      "group": "hydraulic",
+      "componentKey": "impeller",
+      "dataType": "number",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "key": "impeller_material",
+      "label": "Impeller material",
+      "group": "mechanical",
+      "componentKey": "impeller",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "min_continuous_flow",
+      "label": "Manufacturer minimum continuous stable flow",
+      "group": "limits_oem",
+      "dataType": "number",
+      "unit": "L/s",
+      "required": false
+    },
+    {
+      "key": "max_working_pressure",
+      "label": "Maximum allowable working pressure",
+      "group": "limits_oem",
+      "componentKey": "pump_casing",
+      "dataType": "number",
+      "unit": "kPa",
+      "required": false
+    },
+    {
+      "key": "max_fluid_temperature",
+      "label": "Maximum fluid temperature",
+      "group": "limits_oem",
+      "dataType": "number",
+      "unit": "degC",
+      "required": false
+    },
+    {
+      "key": "seal_type",
+      "label": "Mechanical seal type and arrangement",
+      "group": "mechanical",
+      "componentKey": "mechanical_seal",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "seal_face_materials",
+      "label": "Seal face / elastomer materials",
+      "group": "mechanical",
+      "componentKey": "mechanical_seal",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "pump_bearing_designations",
+      "label": "Pump bearing designations (inboard / outboard)",
+      "group": "mechanical",
+      "componentKey": "bearing_frame",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "pump_bearing_lubricant",
+      "label": "Pump bearing lubricant specification",
+      "group": "limits_oem",
+      "componentKey": "bearing_frame",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "bearing_lubrication",
+        "in": [
+          "GREASE",
+          "OIL"
+        ]
+      }
+    },
+    {
+      "key": "pump_bearing_lubrication_quantity",
+      "label": "Lubricant quantity per bearing",
+      "group": "limits_oem",
+      "componentKey": "bearing_frame",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "bearing_lubrication",
+        "in": [
+          "GREASE",
+          "OIL"
+        ]
+      },
+      "helpText": "From the OEM manual. HVACtor does not supply lubrication quantities."
+    },
+    {
+      "key": "post_relubrication_run_in_period",
+      "label": "Run-in period before final bearing temperature reading after relubrication",
+      "group": "limits_oem",
+      "componentKey": "bearing_frame",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "bearing_lubrication",
+        "in": [
+          "GREASE",
+          "OIL"
+        ]
+      }
+    },
+    {
+      "key": "coupling_type",
+      "label": "Coupling type and size",
+      "group": "mechanical",
+      "componentKey": "coupling",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "coupling_alignment_tolerance",
+      "label": "Shaft alignment tolerance (offset / angularity)",
+      "group": "limits_oem",
+      "componentKey": "coupling",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "motor_rated_power",
+      "label": "Motor rated power",
+      "group": "electrical",
+      "componentKey": "motor",
+      "dataType": "number",
+      "unit": "kW",
+      "required": false
+    },
+    {
+      "key": "motor_rated_voltage",
+      "label": "Motor rated voltage",
+      "group": "electrical",
+      "componentKey": "motor",
+      "dataType": "number",
+      "unit": "V",
+      "required": false
+    },
+    {
+      "key": "motor_rated_current",
+      "label": "Motor rated (full-load) current",
+      "group": "electrical",
+      "componentKey": "motor",
+      "dataType": "number",
+      "unit": "A",
+      "required": false
+    },
+    {
+      "key": "motor_rated_frequency",
+      "label": "Motor rated frequency",
+      "group": "electrical",
+      "componentKey": "motor",
+      "dataType": "number",
+      "unit": "Hz",
+      "required": false
+    },
+    {
+      "key": "motor_rated_speed",
+      "label": "Motor rated speed",
+      "group": "electrical",
+      "componentKey": "motor",
+      "dataType": "number",
+      "unit": "rpm",
+      "required": false
+    },
+    {
+      "key": "motor_efficiency_class",
+      "label": "Motor efficiency class",
+      "group": "electrical",
+      "componentKey": "motor",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "motor_bearing_designations",
+      "label": "Motor bearing designations (DE / NDE)",
+      "group": "mechanical",
+      "componentKey": "motor",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "vfd_model",
+      "label": "VFD manufacturer and model",
+      "group": "controls",
+      "componentKey": "vfd",
+      "dataType": "string",
+      "required": false,
+      "condition": {
+        "option": "speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "vfd_dc_bus_discharge_time",
+      "label": "VFD DC bus discharge wait time before opening the enclosure",
+      "group": "limits_oem",
+      "componentKey": "vfd",
+      "dataType": "number",
+      "unit": "min",
+      "required": false,
+      "condition": {
+        "option": "speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "seal_permitted_leakage",
+      "label": "Mechanical seal permitted leakage (OEM statement)",
+      "group": "limits_oem",
+      "componentKey": "mechanical_seal",
+      "dataType": "string",
+      "required": false
+    },
+    {
+      "key": "control_mode",
+      "label": "Pump control mode",
+      "group": "controls",
+      "dataType": "enum",
+      "enumValues": [
+        "CONSTANT_SPEED",
+        "CONSTANT_DIFFERENTIAL_PRESSURE",
+        "PROPORTIONAL_PRESSURE",
+        "REMOTE_DP_SETPOINT",
+        "FLOW_CONTROL"
+      ],
+      "required": false
+    },
+    {
+      "key": "duty_arrangement",
+      "label": "Duty arrangement",
+      "group": "controls",
+      "dataType": "enum",
+      "enumValues": [
+        "SINGLE",
+        "DUTY_STANDBY",
+        "DUTY_ASSIST"
+      ],
+      "required": false
+    }
+  ],
+  "parameters": [
+    {
+      "key": "chwp.suction.pressure",
+      "name": "Suction pressure (gauge)",
+      "quantity": "pressure",
+      "unit": "kPa",
+      "expectedSources": [
+        "SENSOR",
+        "BMS"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL"
+    },
+    {
+      "key": "chwp.discharge.pressure",
+      "name": "Discharge pressure (gauge)",
+      "quantity": "pressure",
+      "unit": "kPa",
+      "expectedSources": [
+        "SENSOR",
+        "BMS"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL"
+    },
+    {
+      "key": "chwp.differential_pressure",
+      "name": "Pump differential pressure",
+      "quantity": "differential_pressure",
+      "unit": "kPa",
+      "expectedSources": [
+        "DERIVED",
+        "SENSOR"
+      ],
+      "derivation": {
+        "operator": "difference",
+        "operands": [
+          "chwp.discharge.pressure",
+          "chwp.suction.pressure"
+        ]
+      },
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "operatingModes": [
+        "running"
+      ],
+      "description": "Head in metres = differential pressure / (fluid density x g); conversion uses the approved fluid density setting."
+    },
+    {
+      "key": "chwp.flow",
+      "name": "Pump flow",
+      "quantity": "volume_flow",
+      "unit": "L/s",
+      "expectedSources": [
+        "BMS",
+        "SENSOR",
+        "MANUAL"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "condition": {
+        "option": "flow_measurement",
+        "in": [
+          "BMS_FLOW_METER",
+          "CLAMP_ON_ULTRASONIC"
+        ]
+      }
+    },
+    {
+      "key": "chwp.motor.current",
+      "name": "Motor current",
+      "quantity": "electric_current",
+      "unit": "A",
+      "componentKey": "motor",
+      "expectedSources": [
+        "VFD",
+        "SENSOR"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "operatingModes": [
+        "running"
+      ]
+    },
+    {
+      "key": "chwp.motor.power",
+      "name": "Motor input power",
+      "quantity": "power",
+      "unit": "kW",
+      "componentKey": "motor",
+      "expectedSources": [
+        "VFD"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "chwp.output_frequency",
+      "name": "Drive output frequency",
+      "quantity": "frequency",
+      "unit": "Hz",
+      "componentKey": "vfd",
+      "expectedSources": [
+        "VFD"
+      ],
+      "limitsPolicy": "NONE",
+      "condition": {
+        "option": "speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "chwp.speed",
+      "name": "Pump / motor speed",
+      "quantity": "rotational_speed",
+      "unit": "rpm",
+      "componentKey": "motor",
+      "expectedSources": [
+        "VFD",
+        "MANUAL"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "chwp.command",
+      "name": "Pump run command",
+      "quantity": "state",
+      "unit": "bool",
+      "expectedSources": [
+        "BMS",
+        "VFD"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "chwp.run_status",
+      "name": "Pump proven running",
+      "quantity": "state",
+      "unit": "bool",
+      "expectedSources": [
+        "BMS",
+        "VFD",
+        "DERIVED"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "chwp.vibration.pump_bearing",
+      "name": "Pump bearing frame vibration velocity (RMS)",
+      "quantity": "vibration_velocity_rms",
+      "unit": "mm/s",
+      "componentKey": "bearing_frame",
+      "expectedSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "operatingModes": [
+        "running"
+      ]
+    },
+    {
+      "key": "chwp.vibration.motor_de",
+      "name": "Motor drive-end vibration velocity (RMS)",
+      "quantity": "vibration_velocity_rms",
+      "unit": "mm/s",
+      "componentKey": "motor_bearing_de",
+      "expectedSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL",
+      "operatingModes": [
+        "running"
+      ]
+    },
+    {
+      "key": "chwp.bearing_temperature.pump",
+      "name": "Pump bearing housing surface temperature",
+      "quantity": "temperature",
+      "unit": "degC",
+      "componentKey": "bearing_frame",
+      "expectedSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "limitsPolicy": "REQUIRES_APPROVAL"
+    },
+    {
+      "key": "chwp.water.supply_temperature",
+      "name": "Chilled-water supply temperature",
+      "quantity": "temperature",
+      "unit": "degC",
+      "expectedSources": [
+        "BMS",
+        "SENSOR"
+      ],
+      "limitsPolicy": "NONE",
+      "description": "Hydraulic system context; owned by the chiller plant, not alarmed against the pump."
+    },
+    {
+      "key": "chwp.water.return_temperature",
+      "name": "Chilled-water return temperature",
+      "quantity": "temperature",
+      "unit": "degC",
+      "expectedSources": [
+        "BMS",
+        "SENSOR"
+      ],
+      "limitsPolicy": "NONE"
+    },
+    {
+      "key": "chwp.runtime",
+      "name": "Accumulated runtime",
+      "quantity": "runtime",
+      "unit": "h",
+      "expectedSources": [
+        "VFD",
+        "BMS",
+        "DERIVED"
+      ],
+      "limitsPolicy": "NONE"
+    }
+  ],
+  "sensorSlots": [
+    {
+      "key": "vib_pump",
+      "parameterKey": "chwp.vibration.pump_bearing",
+      "classification": "MANDATORY",
+      "measurementPoint": "Pump bearing frame at the inboard bearing, radial (horizontal) direction, on a machined flat or mounting pad",
+      "acceptableSources": [
+        "SENSOR"
+      ],
+      "recommendedSignal": "Industrial vibration transmitter (RMS velocity, with surface temperature) Modbus RTU or 4-20 mA",
+      "rationale": "Bearing wear, misalignment, imbalance and cavitation all show as vibration change; it is the primary verification measurement for bearing and alignment work."
+    },
+    {
+      "key": "vib_motor",
+      "parameterKey": "chwp.vibration.motor_de",
+      "classification": "OPTIONAL",
+      "measurementPoint": "Motor drive-end bearing housing, radial direction",
+      "acceptableSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "rationale": "Separates motor faults from pump faults and confirms alignment across the coupling; a handheld reading during inspection is sufficient for the MVP."
+    },
+    {
+      "key": "current",
+      "parameterKey": "chwp.motor.current",
+      "classification": "MANDATORY",
+      "measurementPoint": "VFD output current parameter; for fixed-speed pumps a split-core CT on one motor phase installed by a licensed electrician",
+      "acceptableSources": [
+        "VFD",
+        "SENSOR"
+      ],
+      "recommendedSignal": "Modbus read of the VFD, or CT with 4-20 mA transmitter",
+      "rationale": "Electrical condition and hydraulic load indicator; together with speed and differential pressure it locates the operating point."
+    },
+    {
+      "key": "p_suction",
+      "parameterKey": "chwp.suction.pressure",
+      "classification": "MANDATORY",
+      "measurementPoint": "Suction gauge tapping between strainer and pump suction flange (downstream of the strainer)",
+      "acceptableSources": [
+        "SENSOR",
+        "BMS"
+      ],
+      "recommendedSignal": "Gauge pressure transmitter 4-20 mA, range selected to cover static fill pressure and transients",
+      "rationale": "Detects loss of system pressure, strainer blockage (with a second tapping upstream) and cavitation risk; needed for differential pressure."
+    },
+    {
+      "key": "p_discharge",
+      "parameterKey": "chwp.discharge.pressure",
+      "classification": "MANDATORY",
+      "measurementPoint": "Discharge gauge tapping between pump discharge flange and non-return valve",
+      "acceptableSources": [
+        "SENSOR",
+        "BMS"
+      ],
+      "recommendedSignal": "Gauge pressure transmitter 4-20 mA",
+      "rationale": "With suction pressure, gives pump differential pressure, the basis of performance comparison against the approved pump curve."
+    },
+    {
+      "key": "speed_vfd",
+      "parameterKey": "chwp.output_frequency",
+      "classification": "MANDATORY",
+      "measurementPoint": "VFD output frequency parameter",
+      "acceptableSources": [
+        "VFD"
+      ],
+      "condition": {
+        "option": "speed_control",
+        "in": [
+          "VFD"
+        ]
+      },
+      "rationale": "Pump differential pressure, flow and current scale with speed (affinity laws); comparisons are invalid without the operating speed. Read from the VFD, no new sensor."
+    },
+    {
+      "key": "speed_rpm",
+      "parameterKey": "chwp.speed",
+      "classification": "OPTIONAL",
+      "measurementPoint": "VFD estimated speed or handheld tachometer during inspection",
+      "acceptableSources": [
+        "VFD",
+        "MANUAL"
+      ],
+      "rationale": "Fixed-speed pumps run near nameplate speed; a handheld reading during the performance inspection is sufficient."
+    },
+    {
+      "key": "brg_temp",
+      "parameterKey": "chwp.bearing_temperature.pump",
+      "classification": "OPTIONAL",
+      "measurementPoint": "Pump bearing frame surface, at the vibration sensor location",
+      "acceptableSources": [
+        "SENSOR",
+        "MANUAL"
+      ],
+      "rationale": "Lubrication and bearing distress indicator; usually provided by the vibration transmitter at no extra cost, so in practice it comes with the mandatory vibration sensor."
+    },
+    {
+      "key": "chws_temp",
+      "parameterKey": "chwp.water.supply_temperature",
+      "classification": "OPTIONAL",
+      "measurementPoint": "BMS chilled-water supply sensor",
+      "acceptableSources": [
+        "BMS"
+      ],
+      "rationale": "Hydraulic context only; normally available from the BMS."
+    },
+    {
+      "key": "chwr_temp",
+      "parameterKey": "chwp.water.return_temperature",
+      "classification": "OPTIONAL",
+      "measurementPoint": "BMS chilled-water return sensor",
+      "acceptableSources": [
+        "BMS"
+      ],
+      "rationale": "Hydraulic context only."
+    },
+    {
+      "key": "flow",
+      "parameterKey": "chwp.flow",
+      "classification": "OPTIONAL",
+      "measurementPoint": "Existing BMS flow meter on the pump branch, or temporary clamp-on ultrasonic meter during inspection",
+      "acceptableSources": [
+        "BMS",
+        "SENSOR",
+        "MANUAL"
+      ],
+      "rationale": "Pins the operating point on the pump curve; permanent retrofitting needs suitable straight pipe runs and is deferred unless a meter already exists."
+    },
+    {
+      "key": "cmd",
+      "parameterKey": "chwp.command",
+      "classification": "MANDATORY",
+      "measurementPoint": "BMS or VFD run command",
+      "acceptableSources": [
+        "BMS",
+        "VFD"
+      ],
+      "rationale": "Operating mode determination; identifies duty/standby state."
+    },
+    {
+      "key": "status",
+      "parameterKey": "chwp.run_status",
+      "classification": "MANDATORY",
+      "measurementPoint": "BMS proof of flow / VFD running status",
+      "acceptableSources": [
+        "BMS",
+        "VFD"
+      ],
+      "rationale": "Operating mode determination and command/status mismatch detection."
+    },
+    {
+      "key": "runtime",
+      "parameterKey": "chwp.runtime",
+      "classification": "OPTIONAL",
+      "measurementPoint": "VFD/BMS runtime counter; else derived from run status",
+      "acceptableSources": [
+        "VFD",
+        "BMS"
+      ],
+      "rationale": "Runtime-based bearing inspection trigger."
+    }
+  ],
+  "settings": [
+    {
+      "key": "assessment.start_up_settle_seconds",
+      "label": "Start-up settle time",
+      "unit": "s",
+      "purpose": "Time after start during which condition rules are suppressed.",
+      "requiresApproval": true
+    },
+    {
+      "key": "assessment.performance.min_frequency",
+      "label": "Minimum drive frequency for performance assessment",
+      "unit": "Hz",
+      "purpose": "Differential pressure is compared against the approved window only at or above this frequency.",
+      "requiresApproval": true,
+      "condition": {
+        "option": "speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "assessment.performance.frequency_tolerance",
+      "label": "Frequency tolerance for pre/post performance comparison",
+      "unit": "Hz",
+      "purpose": "Pre- and post-maintenance readings are comparable only within this band.",
+      "requiresApproval": true,
+      "condition": {
+        "option": "speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "assessment.performance.reference_frequency",
+      "label": "Reference drive frequency of the approved curve point",
+      "unit": "Hz",
+      "purpose": "The approved reference differential pressure (design value) applies at this frequency.",
+      "requiresApproval": true,
+      "condition": {
+        "option": "speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "assessment.vibration.frequency_tolerance",
+      "label": "Drive frequency tolerance for vibration comparison",
+      "unit": "Hz",
+      "purpose": "Pre/post vibration readings are comparable only within this band.",
+      "requiresApproval": true,
+      "condition": {
+        "option": "speed_control",
+        "in": [
+          "VFD"
+        ]
+      }
+    },
+    {
+      "key": "assessment.vibration.max_trend_per_hour",
+      "label": "Maximum acceptable vibration trend",
+      "unit": "mm/s/h",
+      "purpose": "Trend rule threshold for rising vibration.",
+      "requiresApproval": true,
+      "typicalSource": "Vibration analyst / HVAC engineer"
+    },
+    {
+      "key": "fluid.density",
+      "label": "Circulated fluid density",
+      "unit": "kg/m3",
+      "purpose": "Converts differential pressure to head; glycol mixtures differ from water.",
+      "requiresApproval": true,
+      "typicalSource": "Water treatment / glycol records"
+    },
+    {
+      "key": "maintenance.bearing_inspection.interval_days",
+      "label": "Pump and bearing inspection interval",
+      "unit": "d",
+      "purpose": "Time-based inspection trigger.",
+      "requiresApproval": true,
+      "typicalSource": "OEM manual / facility maintenance standard"
+    },
+    {
+      "key": "maintenance.bearing_inspection.runtime_hours",
+      "label": "Pump and bearing inspection runtime interval",
+      "unit": "h",
+      "purpose": "Runtime-based inspection trigger.",
+      "requiresApproval": true,
+      "typicalSource": "OEM manual / lubrication schedule"
+    },
+    {
+      "key": "maintenance.performance_inspection.interval_days",
+      "label": "Performance inspection interval",
+      "unit": "d",
+      "purpose": "Time-based performance inspection trigger.",
+      "requiresApproval": true
+    },
+    {
+      "key": "verification.vibration.min_reduction_percent",
+      "label": "Minimum vibration reduction after corrective work",
+      "unit": "%",
+      "purpose": "Acceptance criterion where work was triggered by high vibration.",
+      "requiresApproval": true
+    },
+    {
+      "key": "verification.performance.dp_tolerance_percent",
+      "label": "Differential pressure tolerance against approved curve point",
+      "unit": "%",
+      "purpose": "Acceptance criterion for the performance inspection.",
+      "requiresApproval": true
+    },
+    {
+      "key": "verification.post_telemetry_window_seconds",
+      "label": "Post-maintenance observation window",
+      "unit": "s",
+      "purpose": "How long telemetry is observed after the work order closes before the outcome is final.",
+      "requiresApproval": true
+    }
+  ],
+  "maintenanceCategories": [
+    "BEARING_AND_LUBRICATION",
+    "ALIGNMENT_AND_COUPLING",
+    "MECHANICAL_SEAL",
+    "HYDRAULIC_PERFORMANCE",
+    "MOTOR_MAINTENANCE",
+    "STRAINER_MAINTENANCE",
+    "VALVES_AND_ACCESSORIES",
+    "CONTROLS_AND_SENSORS"
+  ],
+  "inspectionCategories": [
+    "VIBRATION",
+    "BEARING_CONDITION",
+    "LUBRICATION",
+    "SEAL_LEAKAGE",
+    "COUPLING_AND_GUARD",
+    "NOISE",
+    "HYDRAULIC_PERFORMANCE",
+    "MOTOR_ELECTRICAL",
+    "MOUNTING_AND_BASEPLATE",
+    "SENSOR_VERIFICATION"
+  ],
+  "procedureKeys": [
+    "CHWP.PROC.PUMP_BEARING_INSPECT",
+    "CHWP.PROC.PERFORMANCE_INSPECT"
+  ],
+  "ruleKeys": [
+    "CHWP.VIBRATION_HIGH",
+    "CHWP.VIBRATION_RISING_TREND",
+    "CHWP.DP_OUT_OF_APPROVED_WINDOW",
+    "CHWP.SUCTION_PRESSURE_LOW",
+    "CHWP.BEARING_INSPECTION_RUNTIME_DUE"
+  ],
+  "sourceReferences": []
+}

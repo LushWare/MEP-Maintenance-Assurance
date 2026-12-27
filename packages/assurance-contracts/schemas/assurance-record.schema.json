@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/assurance-record.schema.json",
+  "title": "Maintenance Assurance Record (sealed snapshot)",
+  "description": "The standardised, self-contained record produced when an assurance cycle is finalised. Stored in assurance.assurance_records.final_snapshot with its SHA-256 (canonical JSON). Every decision in it references the exact versions and values used, so it can be explained without consulting live configuration.",
+  "type": "object",
+  "required": ["schema", "recordId", "recordNumber", "companyId", "equipment", "requirement", "trigger", "workOrder", "procedure", "execution", "measurements", "evidence", "verification", "outcome", "statuses", "approvals", "sealedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.assurance.record/v1" },
+    "recordId": { "type": "string" },
+    "recordNumber": { "type": "string", "pattern": "^MAR-[0-9]{4}-[0-9]{5,}$" },
+    "companyId": { "type": "string" },
+    "illustrative": { "type": "boolean" },
+    "equipment": {
+      "type": "object", "required": ["assetId", "assetTag", "equipmentType", "fsmEquipmentId"], "additionalProperties": false,
+      "properties": {
+        "assetId": { "type": "string" }, "assetTag": { "type": "string" }, "equipmentType": { "type": "string" },
+        "fsmEquipmentId": { "type": "string" },
+        "manufacturer": { "type": ["string", "null"] }, "model": { "type": ["string", "null"] }, "serialNumber": { "type": ["string", "null"] },
+        "facility": { "type": ["string", "null"] }, "building": { "type": ["string", "null"] }, "areasServed": { "type": "array", "items": { "type": "string" } },
+        "criticality": { "type": ["string", "null"] },
+        "templateVersion": { "type": ["string", "null"] }
+      }
+    },
+    "requirement": {
+      "type": "object", "required": ["requirementKey", "version", "versionId", "title"], "additionalProperties": false,
+      "properties": { "requirementKey": { "type": "string" }, "version": { "type": "string" }, "versionId": { "type": "string" }, "title": { "type": "string" } }
+    },
+    "trigger": {
+      "type": "object", "required": ["kind"], "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "MANUAL", "CORRECTIVE"] },
+        "anomalyId": { "type": ["string", "null"] },
+        "rule": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "properties": { "ruleKey": { "type": "string" }, "version": { "type": "string" }, "versionId": { "type": "string" } }
+        },
+        "triggeringCondition": { "type": ["string", "null"] },
+        "observedValues": { "type": "object" },
+        "limitsUsed": { "type": "object" },
+        "recommendationId": { "type": ["string", "null"] },
+        "recommendationApprovedBy": { "type": ["string", "null"] }
+      }
+    },
+    "workOrder": {
+      "type": "object", "required": ["fsm", "jobId"], "additionalProperties": false,
+      "properties": {
+        "fsm": { "enum": ["HVACTOR", "EXTERNAL"] },
+        "jobId": { "type": "string" }, "jobNumber": { "type": ["string", "null"] },
+        "workOrderId": { "type": ["string", "null"] }, "workOrderNumber": { "type": ["string", "null"] },
+        "technicians": {
+          "type": "array",
+          "items": { "type": "object", "required": ["userId", "name"], "additionalProperties": false, "properties": { "userId": { "type": "string" }, "name": { "type": "string" }, "role": { "enum": ["LEAD", "CREW"] } } }
+        }
+      }
+    },
+    "procedure": {
+      "type": "object", "required": ["procedureKey", "version", "versionId"], "additionalProperties": false,
+      "properties": {
+        "procedureKey": { "type": "string" }, "version": { "type": "string" }, "versionId": { "type": "string" },
+        "oemValuesUsed": { "type": "object" }
+      }
+    },
+    "execution": {
+      "type": "object", "required": ["status"], "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
+        "startedAt": { "type": ["string", "null"], "format": "date-time" },
+        "completedAt": { "type": ["string", "null"], "format": "date-time" },
+        "missingRequiredSteps": { "type": "array", "items": { "type": "string" } },
+        "findings": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "measurements": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["measurementKey", "phase", "value", "unit", "method", "measuredAt"], "additionalProperties": false,
+        "properties": {
+          "measurementKey": { "type": "string" }, "phase": { "enum": ["PRE", "DURING", "POST"] },
+          "value": { "type": ["number", "string", "boolean", "null"] }, "unit": { "type": "string" },
+          "method": { "enum": ["MANUAL_INSTRUMENT", "TELEMETRY_WINDOW", "BMS_READING", "VFD_READING"] },
+          "measuredAt": { "type": "string", "format": "date-time" },
+          "instrument": { "type": ["object", "null"] },
+          "telemetryWindow": { "type": ["object", "null"] },
+          "operatingConditionConfirmed": { "type": ["boolean", "null"] }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["evidenceId", "kind", "sha256", "capturedAt"], "additionalProperties": false,
+        "properties": {
+          "evidenceId": { "type": "string" }, "kind": { "enum": ["PHOTO", "DOCUMENT", "SIGNATURE"] },
+          "stepKey": { "type": ["string", "null"] }, "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "capturedAt": { "type": "string", "format": "date-time" }, "capturedBy": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "verification": {
+      "type": "object", "required": ["criteria"], "additionalProperties": false,
+      "properties": {
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["criterionKey", "significance", "result", "explanation"], "additionalProperties": false,
+            "properties": {
+              "criterionKey": { "type": "string" }, "label": { "type": "string" },
+              "significance": { "enum": ["PRIMARY", "SECONDARY"] },
+              "result": { "enum": ["PASS", "FAIL", "NOT_EVALUABLE", "PENDING", "NOT_APPLICABLE"] },
+              "preValue": { "type": ["number", "null"] }, "postValue": { "type": ["number", "null"] },
+              "limitValue": { "type": ["number", "null"] }, "limitSource": { "type": ["object", "null"] },
+              "explanation": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "outcome": {
+      "type": "object", "required": ["status", "explanation"], "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["PENDING_MEASUREMENT", "SUCCESSFUL", "PARTIALLY_SUCCESSFUL", "UNSUCCESSFUL", "INCONCLUSIVE"] },
+        "explanation": { "type": "string" },
+        "caveats": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "statuses": {
+      "type": "object", "required": ["execution", "verification", "outcome", "assurance"], "additionalProperties": false,
+      "properties": {
+        "execution": { "type": "string" }, "verification": { "type": "string" },
+        "outcome": { "type": "string" }, "assurance": { "type": "string" }
+      }
+    },
+    "approvals": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "supervisor": { "$ref": "#/$defs/signoff" },
+        "engineering": { "$ref": "#/$defs/signoff" }
+      }
+    },
+    "sealedAt": { "type": "string", "format": "date-time" },
+    "sealedBy": { "type": "string" }
+  },
+  "$defs": {
+    "signoff": {
+      "type": ["object", "null"], "required": ["userId", "name", "decision", "at"], "additionalProperties": false,
+      "properties": {
+        "userId": { "type": "string" }, "name": { "type": "string" }, "role": { "type": "string" },
+        "decision": { "enum": ["APPROVED", "REJECTED"] }, "comment": { "type": ["string", "null"] },
+        "at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

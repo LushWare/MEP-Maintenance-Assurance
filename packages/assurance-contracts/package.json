@@ -1,0 +1,23 @@
+{
+  "name": "@tscrm/assurance-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JSON Schemas, TypeScript types and validators for Maintenance Assurance content, telemetry and events.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "jest",
+    "validate:content": "jest test/content.test.ts"
+  },
+  "dependencies": {
+    "ajv": "^8.12.0",
+    "ajv-formats": "^3.0.1"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": ["<rootDir>/test"]
+  }
+}

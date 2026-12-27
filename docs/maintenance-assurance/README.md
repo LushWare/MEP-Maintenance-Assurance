@@ -1,0 +1,26 @@
+# Maintenance Assurance: Phase 1 documentation
+
+Start with the [completion report](18-phase-1-completion-report.md).
+
+| # | Document |
+|---|---|
+| 01 | [Existing system assessment](01-existing-system-assessment.md) |
+| 02 | [MVP equipment scope](02-mvp-equipment-scope.md) |
+| 03 | [IoT hardware architecture](03-iot-hardware-architecture.md) |
+| 04 | [Equipment intelligence data model](04-equipment-intelligence-data-model.md) |
+| 05 | [Engineering knowledge architecture](05-engineering-knowledge-architecture.md) |
+| 06 | [Initial maintenance procedures](06-initial-maintenance-procedures.md) |
+| 07 | [Telemetry and event architecture](07-telemetry-and-event-architecture.md) |
+| 08 | [Maintenance assurance engine design](08-maintenance-assurance-engine-design.md) |
+| 09 | [Database architecture](09-database-architecture.md) |
+| 10 | [FSM integration API specification](10-fsm-integration-api-specification.md) |
+| 11 | [Context awareness data model](11-context-awareness-data-model.md) |
+| 12 | [Overall system architecture](12-overall-system-architecture.md) |
+| 13 | [UI/UX specification](13-ui-ux-specification.md) |
+| 14 | [Security and governance](14-security-and-governance.md) |
+| 15 | [MVP pilot plan](15-mvp-pilot-plan.md) |
+| 16 | [Development roadmap](16-development-roadmap.md) |
+| 17 | [Technical decisions](17-technical-decisions.md) |
+| 18 | [Phase 1 completion report](18-phase-1-completion-report.md) |
+
+Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

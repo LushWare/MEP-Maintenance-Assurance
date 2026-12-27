@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/engineering-rule.schema.json",
+  "title": "Engineering Rule (one immutable version)",
+  "description": "Deterministic, declarative rule. Numeric thresholds are never literals in the rule: they are resolved per asset from APPROVED parameter limit sets or approved asset settings. An unresolvable limit makes the rule NOT_EVALUABLE; it never falls back to a default.",
+  "type": "object",
+  "required": ["schema", "ruleKey", "version", "status", "name", "description", "ruleType", "applicability", "inputs", "condition", "severity", "outcome", "sourceReferences", "illustrative"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.assurance.engineering-rule/v1" },
+    "ruleKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+    "version": { "$ref": "common.schema.json#/$defs/semver" },
+    "status": { "$ref": "common.schema.json#/$defs/approvalStatus" },
+    "name": { "type": "string", "minLength": 3 },
+    "description": { "type": "string", "minLength": 10 },
+    "illustrative": { "type": "boolean" },
+    "ruleType": {
+      "description": "Primary classification for the UI and reporting. Context dependence is expressed through applicability.context on any rule type.",
+      "enum": ["THRESHOLD", "OPERATING_RANGE", "TIME_BASED", "RUNTIME_BASED", "CONDITION_BASED", "TREND", "MULTI_PARAMETER"]
+    },
+    "applicability": {
+      "type": "object",
+      "required": ["equipmentTypes"],
+      "additionalProperties": false,
+      "properties": {
+        "equipmentTypes": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/equipmentType" } },
+        "componentTypes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+        "operatingModes": {
+          "description": "Rule is evaluated only while the asset is in one of these modes. Absent = all modes.",
+          "type": "array", "items": { "$ref": "common.schema.json#/$defs/key" }
+        },
+        "configuration": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/configurationCondition" } },
+        "context": {
+          "description": "Context-dependent applicability, e.g. only for areas whose criticality is HIGH or whose profile is CLEANROOM.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["attribute", "in"],
+            "additionalProperties": false,
+            "properties": {
+              "attribute": { "enum": ["asset.criticality", "area.criticality", "area.profileType", "facility.facilityType", "schedule.occupancyState"] },
+              "in": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["alias", "parameterKey", "aggregation", "maxAgeSeconds"],
+        "additionalProperties": false,
+        "properties": {
+          "alias": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]*$" },
+          "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
+          "aggregation": { "enum": ["LATEST", "AVG", "MIN", "MAX"] },
+          "windowSeconds": { "type": "integer", "minimum": 1 },
+          "maxAgeSeconds": {
+            "description": "Newest usable sample must be at most this old, otherwise the input is STALE and the rule is NOT_EVALUABLE.",
+            "type": "integer", "minimum": 1
+          },
+          "minSamples": { "type": "integer", "minimum": 1 },
+          "acceptUncertainQuality": { "type": "boolean", "default": false }
+        },
+        "allOf": [
+          { "if": { "properties": { "aggregation": { "enum": ["AVG", "MIN", "MAX"] } } }, "then": { "required": ["windowSeconds"] } }
+        ]
+      }
+    },
+    "condition": { "$ref": "#/$defs/condition" },
+    "persistence": {
+      "description": "Debounce: the condition must hold continuously for this long before the rule triggers.",
+      "type": "object",
+      "required": ["forSeconds"],
+      "additionalProperties": false,
+      "properties": { "forSeconds": { "type": "integer", "minimum": 0 } }
+    },
+    "clearCondition": {
+      "description": "Optional hysteresis: when present the anomaly clears only when this holds (instead of when condition stops holding).",
+      "$ref": "#/$defs/condition"
+    },
+    "severity": { "enum": ["INFO", "WARNING", "CRITICAL"] },
+    "outcome": {
+      "type": "object",
+      "required": ["anomalyType", "recommendedAction"],
+      "additionalProperties": false,
+      "properties": {
+        "anomalyType": { "$ref": "common.schema.json#/$defs/upperKey" },
+        "recommendedAction": { "type": "string" },
+        "recommendedRequirementKeys": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+        "createRecommendation": {
+          "description": "AUTO_PROPOSE: create a PROPOSED recommendation for human approval. NONE: alert only. Work orders are never created without the approval configured for the tenant.",
+          "enum": ["AUTO_PROPOSE", "NONE"]
+        },
+        "explanationTemplate": { "type": "string" }
+      }
+    },
+    "sourceReferences": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sourceReference" } },
+    "effectiveFrom": { "$ref": "common.schema.json#/$defs/isoDateTime" },
+    "effectiveTo": { "$ref": "common.schema.json#/$defs/isoDateTime" },
+    "approval": {
+      "type": ["object", "null"],
+      "required": ["approvedBy", "approvedAt"],
+      "additionalProperties": false,
+      "properties": {
+        "approvedBy": { "type": "string" },
+        "approvedAt": { "$ref": "common.schema.json#/$defs/isoDateTime" },
+        "approverRole": { "type": "string" }
+      }
+    },
+    "notes": { "type": "string" }
+  },
+  "allOf": [
+    {
+      "description": "An APPROVED rule must cite at least one source and carry an approval.",
+      "if": { "properties": { "status": { "const": "APPROVED" } } },
+      "then": {
+        "properties": {
+          "sourceReferences": { "type": "array", "minItems": 1 },
+          "approval": { "type": "object" }
+        },
+        "required": ["approval", "effectiveFrom"]
+      }
+    }
+  ],
+  "$defs": {
+    "operand": {
+      "oneOf": [
+        {
+          "type": "object", "required": ["input"], "additionalProperties": false,
+          "properties": { "input": { "type": "string" } }
+        },
+        {
+          "type": "object", "required": ["limit"], "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "type": "object", "required": ["level"], "additionalProperties": false,
+              "properties": {
+                "parameterKey": {
+                  "description": "Defaults to the parameter of the input on the other side of the comparison.",
+                  "$ref": "common.schema.json#/$defs/key"
+                },
+                "level": { "$ref": "common.schema.json#/$defs/limitLevel" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["setting"], "additionalProperties": false,
+          "properties": {
+            "setting": {
+              "description": "An approved per-asset setting, e.g. maintenance.filter_replacement.interval_days.",
+              "$ref": "common.schema.json#/$defs/key"
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["constant"], "additionalProperties": false,
+          "properties": {
+            "constant": {
+              "description": "Only for values that are not engineering limits (zero, a boolean state, a unit factor). Must state why.",
+              "type": "object", "required": ["value", "rationale"], "additionalProperties": false,
+              "properties": {
+                "value": { "type": ["number", "string", "boolean"] },
+                "unit": { "type": "string" },
+                "rationale": { "type": "string", "minLength": 10 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "comparator": { "enum": ["gt", "gte", "lt", "lte", "eq", "neq"] },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object", "required": ["all"], "additionalProperties": false,
+          "properties": { "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } } }
+        },
+        {
+          "type": "object", "required": ["any"], "additionalProperties": false,
+          "properties": { "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } } }
+        },
+        {
+          "type": "object", "required": ["not"], "additionalProperties": false,
+          "properties": { "not": { "$ref": "#/$defs/condition" } }
+        },
+        {
+          "type": "object", "required": ["compare"], "additionalProperties": false,
+          "properties": {
+            "compare": {
+              "type": "object", "required": ["left", "op", "right"], "additionalProperties": false,
+              "properties": {
+                "left": { "$ref": "#/$defs/operand" },
+                "op": { "$ref": "#/$defs/comparator" },
+                "right": { "$ref": "#/$defs/operand" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["outsideRange"], "additionalProperties": false,
+          "properties": {
+            "outsideRange": {
+              "type": "object", "required": ["input", "low", "high"], "additionalProperties": false,
+              "properties": {
+                "input": { "type": "string" },
+                "low": { "$ref": "#/$defs/operand" },
+                "high": { "$ref": "#/$defs/operand" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["trend"], "additionalProperties": false,
+          "properties": {
+            "trend": {
+              "description": "Least-squares slope of the input over the window, in input units per hour.",
+              "type": "object", "required": ["input", "windowSeconds", "minSamples", "op", "right"], "additionalProperties": false,
+              "properties": {
+                "input": { "type": "string" },
+                "windowSeconds": { "type": "integer", "minimum": 60 },
+                "minSamples": { "type": "integer", "minimum": 3 },
+                "op": { "$ref": "#/$defs/comparator" },
+                "right": { "$ref": "#/$defs/operand" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["elapsedSince"], "additionalProperties": false,
+          "properties": {
+            "elapsedSince": {
+              "description": "Time-based: calendar time since the last ASSURED completion of a maintenance requirement (or commissioning when none).",
+              "type": "object", "required": ["requirementKey", "unit", "op", "right"], "additionalProperties": false,
+              "properties": {
+                "requirementKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+                "unit": { "enum": ["days", "hours"] },
+                "op": { "$ref": "#/$defs/comparator" },
+                "right": { "$ref": "#/$defs/operand" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["runtimeSince"], "additionalProperties": false,
+          "properties": {
+            "runtimeSince": {
+              "description": "Runtime-based: accumulated running hours since the last ASSURED completion of a maintenance requirement.",
+              "type": "object", "required": ["requirementKey", "op", "right"], "additionalProperties": false,
+              "properties": {
+                "requirementKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+                "op": { "$ref": "#/$defs/comparator" },
+                "right": { "$ref": "#/$defs/operand" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["state"], "additionalProperties": false,
+          "properties": {
+            "state": {
+              "description": "Condition-based: a discrete state input (e.g. run status, alarm flag) equals or differs from a value.",
+              "type": "object", "required": ["input", "op", "value"], "additionalProperties": false,
+              "properties": {
+                "input": { "type": "string" },
+                "op": { "enum": ["eq", "neq"] },
+                "value": { "type": ["string", "boolean", "number"] }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

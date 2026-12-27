@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/maintenance-requirement.schema.json",
+  "title": "Maintenance Requirement (one immutable version)",
+  "description": "What maintenance an equipment type needs, why, when, and how it is verified. The how is delegated to a procedure; the frequency is an approved per-asset setting, never a literal here.",
+  "type": "object",
+  "required": ["schema", "requirementKey", "version", "status", "title", "equipmentTypes", "activity", "objective", "triggers", "competency", "procedureKey", "verificationMethod", "requiredEvidence", "references", "illustrative"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.assurance.maintenance-requirement/v1" },
+    "requirementKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+    "version": { "$ref": "common.schema.json#/$defs/semver" },
+    "status": { "$ref": "common.schema.json#/$defs/approvalStatus" },
+    "illustrative": { "type": "boolean" },
+    "title": { "type": "string" },
+    "equipmentTypes": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/equipmentType" } },
+    "componentTypes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+    "maintenanceCategory": { "$ref": "common.schema.json#/$defs/upperKey" },
+    "activity": { "enum": ["INSPECT", "INSPECT_AND_REPLACE", "INSPECT_AND_ADJUST", "CLEAN", "LUBRICATE", "TEST", "PERFORMANCE_CHECK", "REPAIR"] },
+    "objective": { "type": "string", "minLength": 10 },
+    "triggers": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["kind"], "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "MANUAL", "CORRECTIVE"] },
+          "ruleKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+          "intervalSetting": { "$ref": "common.schema.json#/$defs/key" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "competency": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "procedureKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+    "verificationMethod": { "type": "string" },
+    "requiredEvidence": { "type": "array", "items": { "type": "string" } },
+    "references": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sourceReference" } },
+    "approval": {
+      "type": ["object", "null"],
+      "required": ["approvedBy", "approvedAt"],
+      "additionalProperties": false,
+      "properties": { "approvedBy": { "type": "string" }, "approvedAt": { "type": "string", "format": "date-time" }, "approverRole": { "type": "string" } }
+    }
+  }
+}

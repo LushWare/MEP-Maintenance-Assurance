@@ -1,0 +1,321 @@
+import type { Comparator, Condition, EngineeringRule, LimitLevel, Operand, RuleInput } from '@tscrm/assurance-contracts';
+import { configurationMatches, EngineeringContext, resolveLimit, resolveSetting } from './engineering-context';
+import { aggregate, Sample, slopePerHour } from './telemetry';
+
+/**
+ * Deterministic rule evaluation with three-valued (Kleene) logic:
+ *   TRUE / FALSE / UNKNOWN.  UNKNOWN arises from missing, stale or bad data and from
+ *   unconfigured or unapproved limits/settings. A rule whose condition is UNKNOWN is
+ *   NOT_EVALUABLE: it neither raises nor clears an anomaly, and the reasons are reported.
+ *
+ * The function is pure: the service layer prefetches the samples and maintenance
+ * history the rule needs (see requiredData) and passes them in.
+ */
+
+export type Truth = 'TRUE' | 'FALSE' | 'UNKNOWN';
+export type RuleOutcome = 'TRIGGERED' | 'NOT_TRIGGERED' | 'NOT_EVALUABLE' | 'NOT_APPLICABLE';
+
+export interface MaintenanceHistoryEntry {
+  /** Last time this requirement was completed with an ASSURED (or PARTIALLY_ASSURED) record. */
+  lastAssuredAt?: string | null;
+  /** Running hours accumulated since lastAssuredAt (or since commissioning). */
+  runtimeHoursSince?: number | null;
+}
+
+export interface RuleEvaluationInput {
+  now: string;
+  operatingMode: string;
+  /** Samples per parameter key covering at least the rule's windows. */
+  samples: Record<string, Sample[]>;
+  maintenanceHistory?: Record<string, MaintenanceHistoryEntry>;
+  /** Used as the time-based reference when a requirement has never been assured. */
+  commissionedAt?: string | null;
+}
+
+export interface EvaluationOptions {
+  /** Allow DRAFT/IN_REVIEW rules (simulation and engineering test benches only). Results are flagged. */
+  allowUnapprovedRule?: boolean;
+}
+
+export interface RuleEvaluation {
+  ruleKey: string;
+  ruleVersion: string;
+  outcome: RuleOutcome;
+  simulation: boolean;
+  evaluatedAt: string;
+  reasons: string[];
+  observed: Record<string, { value: number | boolean | string; parameterKey: string; sampleCount: number; newestAt: string }>;
+  limitsUsed: Record<string, { value: number; unit: string; limitSetId: string; version: number }>;
+  settingsUsed: Record<string, { value: number; unit: string; settingId: string; version: number }>;
+  trace: string[];
+  explanation: string;
+}
+
+type Val = { truth: 'VALUE'; value: number | boolean | string } | { truth: 'UNKNOWN' };
+
+class Evaluator {
+  readonly reasons: string[] = [];
+  readonly trace: string[] = [];
+  readonly observed: RuleEvaluation['observed'] = {};
+  readonly limitsUsed: RuleEvaluation['limitsUsed'] = {};
+  readonly settingsUsed: RuleEvaluation['settingsUsed'] = {};
+  private readonly inputs: Map<string, RuleInput>;
+
+  constructor(private readonly rule: EngineeringRule, private readonly ctx: EngineeringContext, private readonly input: RuleEvaluationInput) {
+    this.inputs = new Map(rule.inputs.map((i) => [i.alias, i]));
+  }
+
+  private inputValue(alias: string): Val {
+    const def = this.inputs.get(alias);
+    if (!def) { this.reasons.push(`Unknown input alias ${alias}`); return { truth: 'UNKNOWN' }; }
+    if (this.observed[alias]) return { truth: 'VALUE', value: this.observed[alias]!.value };
+    const res = aggregate(this.input.samples[def.parameterKey] ?? [], def, this.input.now);
+    if (!res.ok) {
+      this.reasons.push(`${alias} (${def.parameterKey}): ${res.reason} - ${res.detail}`);
+      return { truth: 'UNKNOWN' };
+    }
+    this.observed[alias] = { value: res.value, parameterKey: def.parameterKey, sampleCount: res.sampleCount, newestAt: res.newestAt };
+    return { truth: 'VALUE', value: res.value };
+  }
+
+  private limitValue(parameterKey: string | undefined, level: LimitLevel): Val {
+    if (!parameterKey) { this.reasons.push(`Limit ${level} has no parameter to resolve against`); return { truth: 'UNKNOWN' }; }
+    const r = resolveLimit(this.ctx, parameterKey, level, this.input.now, this.input.operatingMode);
+    if (!r.ok) { this.reasons.push(`${parameterKey}.${level}: ${r.reason} - ${r.detail}`); return { truth: 'UNKNOWN' }; }
+    this.limitsUsed[`${parameterKey}.${level}`] = { value: r.value, unit: r.unit, limitSetId: r.limitSetId, version: r.version };
+    return { truth: 'VALUE', value: r.value };
+  }
+
+  private settingValue(key: string): Val {
+    const r = resolveSetting(this.ctx, key);
+    if (!r.ok) { this.reasons.push(`setting ${key}: ${r.reason} - ${r.detail}`); return { truth: 'UNKNOWN' }; }
+    this.settingsUsed[key] = { value: r.value, unit: r.unit, settingId: r.settingId, version: r.version };
+    return { truth: 'VALUE', value: r.value };
+  }
+
+  /** siblingAlias: the input on the other side of a comparison, used when a limit omits parameterKey. */
+  private operand(op: Operand, siblingAlias?: string): Val {
+    if ('input' in op) return this.inputValue(op.input);
+    if ('setting' in op) return this.settingValue(op.setting);
+    if ('constant' in op) return { truth: 'VALUE', value: op.constant.value };
+    const pk = op.limit.parameterKey ?? (siblingAlias ? this.inputs.get(siblingAlias)?.parameterKey : undefined);
+    return this.limitValue(pk, op.limit.level);
+  }
+
+  private compare(a: Val, op: Comparator, b: Val, label: string): Truth {
+    if (a.truth === 'UNKNOWN' || b.truth === 'UNKNOWN') { this.trace.push(`${label}: UNKNOWN`); return 'UNKNOWN'; }
+    const x = a.value;
+    const y = b.value;
+    let r: boolean;
+    if (op === 'eq') r = x === y;
+    else if (op === 'neq') r = x !== y;
+    else {
+      if (typeof x !== 'number' || typeof y !== 'number') { this.reasons.push(`${label}: ${op} needs numbers`); return 'UNKNOWN'; }
+      r = op === 'gt' ? x > y : op === 'gte' ? x >= y : op === 'lt' ? x < y : x <= y;
+    }
+    this.trace.push(`${label}: ${String(x)} ${op} ${String(y)} -> ${r}`);
+    return r ? 'TRUE' : 'FALSE';
+  }
+
+  evaluate(c: Condition): Truth {
+    if ('all' in c) {
+      const rs = c.all.map((x) => this.evaluate(x));
+      return rs.includes('FALSE') ? 'FALSE' : rs.includes('UNKNOWN') ? 'UNKNOWN' : 'TRUE';
+    }
+    if ('any' in c) {
+      const rs = c.any.map((x) => this.evaluate(x));
+      return rs.includes('TRUE') ? 'TRUE' : rs.includes('UNKNOWN') ? 'UNKNOWN' : 'FALSE';
+    }
+    if ('not' in c) {
+      const r = this.evaluate(c.not);
+      return r === 'UNKNOWN' ? 'UNKNOWN' : r === 'TRUE' ? 'FALSE' : 'TRUE';
+    }
+    if ('compare' in c) {
+      const l = 'input' in c.compare.left ? c.compare.left.input : undefined;
+      const r = 'input' in c.compare.right ? c.compare.right.input : undefined;
+      const a = this.operand(c.compare.left, r);
+      const b = this.operand(c.compare.right, l);
+      return this.compare(a, c.compare.op, b, `compare(${l ?? 'operand'})`);
+    }
+    if ('outsideRange' in c) {
+      const v = this.inputValue(c.outsideRange.input);
+      const lo = this.operand(c.outsideRange.low, c.outsideRange.input);
+      const hi = this.operand(c.outsideRange.high, c.outsideRange.input);
+      const below = this.compare(v, 'lt', lo, `${c.outsideRange.input} below low`);
+      const above = this.compare(v, 'gt', hi, `${c.outsideRange.input} above high`);
+      if (below === 'TRUE' || above === 'TRUE') return 'TRUE';
+      if (below === 'UNKNOWN' || above === 'UNKNOWN') return 'UNKNOWN';
+      return 'FALSE';
+    }
+    if ('trend' in c) {
+      const def = this.inputs.get(c.trend.input);
+      if (!def) { this.reasons.push(`Unknown input alias ${c.trend.input}`); return 'UNKNOWN'; }
+      const since = Date.parse(this.input.now) - c.trend.windowSeconds * 1000;
+      const pts = (this.input.samples[def.parameterKey] ?? [])
+        .filter((s) => (s.quality === 'GOOD' || (def.acceptUncertainQuality && s.quality === 'UNCERTAIN')) && typeof s.value === 'number' && Date.parse(s.measuredAt) >= since)
+        .map((s) => ({ measuredAt: s.measuredAt, value: s.value as number }))
+        .sort((a, b) => Date.parse(a.measuredAt) - Date.parse(b.measuredAt));
+      if (pts.length < c.trend.minSamples) {
+        this.reasons.push(`${c.trend.input}: INSUFFICIENT_SAMPLES - ${pts.length} usable samples for trend, ${c.trend.minSamples} required`);
+        return 'UNKNOWN';
+      }
+      const slope = slopePerHour(pts);
+      if (slope === null) { this.reasons.push(`${c.trend.input}: trend undefined`); return 'UNKNOWN'; }
+      this.observed[`${c.trend.input}.slopePerHour`] = { value: slope, parameterKey: def.parameterKey, sampleCount: pts.length, newestAt: pts[pts.length - 1]!.measuredAt };
+      return this.compare({ truth: 'VALUE', value: slope }, c.trend.op, this.operand(c.trend.right, c.trend.input), `${c.trend.input} slope/h`);
+    }
+    if ('elapsedSince' in c) {
+      const h = this.input.maintenanceHistory?.[c.elapsedSince.requirementKey];
+      const ref = h?.lastAssuredAt ?? this.input.commissionedAt ?? null;
+      if (!ref) { this.reasons.push(`${c.elapsedSince.requirementKey}: no assured completion and no commissioning date`); return 'UNKNOWN'; }
+      const divisor = c.elapsedSince.unit === 'days' ? 86_400_000 : 3_600_000;
+      const elapsed = (Date.parse(this.input.now) - Date.parse(ref)) / divisor;
+      this.observed[`elapsed.${c.elapsedSince.requirementKey}`] = { value: elapsed, parameterKey: c.elapsedSince.requirementKey, sampleCount: 1, newestAt: ref };
+      return this.compare({ truth: 'VALUE', value: elapsed }, c.elapsedSince.op, this.operand(c.elapsedSince.right), `elapsed ${c.elapsedSince.unit}`);
+    }
+    if ('runtimeSince' in c) {
+      const h = this.input.maintenanceHistory?.[c.runtimeSince.requirementKey];
+      const hours = h?.runtimeHoursSince;
+      if (hours === null || hours === undefined || !Number.isFinite(hours)) {
+        this.reasons.push(`${c.runtimeSince.requirementKey}: runtime since last assured completion unknown`);
+        return 'UNKNOWN';
+      }
+      this.observed[`runtime.${c.runtimeSince.requirementKey}`] = { value: hours, parameterKey: c.runtimeSince.requirementKey, sampleCount: 1, newestAt: this.input.now };
+      return this.compare({ truth: 'VALUE', value: hours }, c.runtimeSince.op, this.operand(c.runtimeSince.right), 'runtime hours');
+    }
+    // state
+    const v = this.inputValue(c.state.input);
+    return this.compare(v, c.state.op, { truth: 'VALUE', value: c.state.value }, `state ${c.state.input}`);
+  }
+}
+
+/** Is the rule applicable to this asset right now? Returns the reason when not. */
+export function ruleApplicability(rule: EngineeringRule, ctx: EngineeringContext, input: RuleEvaluationInput): string | null {
+  const a = rule.applicability;
+  if (!a.equipmentTypes.includes(ctx.equipmentType)) return `equipment type ${ctx.equipmentType} not in ${a.equipmentTypes.join(',')}`;
+  for (const c of a.configuration ?? []) {
+    if (!configurationMatches(ctx.configuration, c)) return `configuration ${c.option}=${ctx.configuration[c.option] ?? '(unset)'} not in ${c.in.join(',')}`;
+  }
+  if (a.operatingModes && !a.operatingModes.includes(input.operatingMode)) return `operating mode ${input.operatingMode} not in ${a.operatingModes.join(',')}`;
+  for (const c of a.context ?? []) {
+    const v = c.attribute === 'asset.criticality' ? ctx.criticality ?? undefined : ctx.contextAttributes?.[c.attribute];
+    if (v === undefined || !c.in.includes(v)) return `context ${c.attribute}=${v ?? '(unknown)'} not in ${c.in.join(',')}`;
+  }
+  if (rule.effectiveFrom && Date.parse(rule.effectiveFrom) > Date.parse(input.now)) return `rule not effective until ${rule.effectiveFrom}`;
+  if (rule.effectiveTo && Date.parse(rule.effectiveTo) <= Date.parse(input.now)) return `rule expired ${rule.effectiveTo}`;
+  return null;
+}
+
+function renderExplanation(rule: EngineeringRule, ev: Evaluator, outcome: RuleOutcome): string {
+  const obs = Object.entries(ev.observed).map(([k, v]) => `${k}=${typeof v.value === 'number' ? +v.value.toFixed(4) : String(v.value)}`).join(', ');
+  const lim = Object.entries(ev.limitsUsed).map(([k, v]) => `${k}=${v.value} ${v.unit} (limit set v${v.version})`).join(', ');
+  const set = Object.entries(ev.settingsUsed).map(([k, v]) => `${k}=${v.value} ${v.unit} (v${v.version})`).join(', ');
+  const parts = [`${rule.name} [${rule.ruleKey} v${rule.version}]: ${outcome}.`];
+  if (obs) parts.push(`Observed: ${obs}.`);
+  if (lim) parts.push(`Approved limits: ${lim}.`);
+  if (set) parts.push(`Approved settings: ${set}.`);
+  if (outcome === 'NOT_EVALUABLE' && ev.reasons.length) parts.push(`Not evaluable because: ${ev.reasons.join('; ')}.`);
+  return parts.join(' ');
+}
+
+export function evaluateRule(rule: EngineeringRule, ctx: EngineeringContext, input: RuleEvaluationInput, opts: EvaluationOptions = {}): RuleEvaluation {
+  const base = { ruleKey: rule.ruleKey, ruleVersion: rule.version, evaluatedAt: input.now, simulation: rule.status !== 'APPROVED' };
+  const empty = { observed: {}, limitsUsed: {}, settingsUsed: {}, trace: [] as string[] };
+
+  if (rule.status !== 'APPROVED' && !opts.allowUnapprovedRule) {
+    return { ...base, ...empty, outcome: 'NOT_EVALUABLE', reasons: [`Rule status is ${rule.status}; only APPROVED rules drive decisions`], explanation: `${rule.ruleKey} v${rule.version} is ${rule.status} and was not evaluated.` };
+  }
+  const na = ruleApplicability(rule, ctx, input);
+  if (na) return { ...base, ...empty, outcome: 'NOT_APPLICABLE', reasons: [na], explanation: `${rule.ruleKey} not applicable: ${na}.` };
+
+  const ev = new Evaluator(rule, ctx, input);
+  const truth = ev.evaluate(rule.condition);
+  const outcome: RuleOutcome = truth === 'TRUE' ? 'TRIGGERED' : truth === 'FALSE' ? 'NOT_TRIGGERED' : 'NOT_EVALUABLE';
+  return {
+    ...base,
+    outcome,
+    reasons: outcome === 'NOT_EVALUABLE' ? ev.reasons : [],
+    observed: ev.observed,
+    limitsUsed: ev.limitsUsed,
+    settingsUsed: ev.settingsUsed,
+    trace: ev.trace,
+    explanation: renderExplanation(rule, ev, outcome),
+  };
+}
+
+/** Evaluate the rule's clearCondition (hysteresis). Returns UNKNOWN-safe truth. */
+export function evaluateClearCondition(rule: EngineeringRule, ctx: EngineeringContext, input: RuleEvaluationInput): Truth | null {
+  if (!rule.clearCondition) return null;
+  return new Evaluator(rule, ctx, input).evaluate(rule.clearCondition);
+}
+
+/** Which parameters and look-back windows the service must fetch before evaluating this rule. */
+export function requiredData(rule: EngineeringRule): { parameterKey: string; lookbackSeconds: number }[] {
+  const out = new Map<string, number>();
+  const bump = (k: string, s: number): void => { out.set(k, Math.max(out.get(k) ?? 0, s)); };
+  for (const i of rule.inputs) bump(i.parameterKey, Math.max(i.windowSeconds ?? 0, i.maxAgeSeconds));
+  const visit = (c: Condition): void => {
+    if ('all' in c) c.all.forEach(visit);
+    else if ('any' in c) c.any.forEach(visit);
+    else if ('not' in c) visit(c.not);
+    else if ('trend' in c) {
+      const def = rule.inputs.find((i) => i.alias === c.trend.input);
+      if (def) bump(def.parameterKey, c.trend.windowSeconds);
+    }
+  };
+  visit(rule.condition);
+  if (rule.clearCondition) visit(rule.clearCondition);
+  return [...out.entries()].map(([parameterKey, lookbackSeconds]) => ({ parameterKey, lookbackSeconds }));
+}
+
+// ---------------------------------------------------------------- anomaly state (persistence / debounce)
+
+export type AnomalyPhase = 'CLEAR' | 'PENDING' | 'ACTIVE';
+
+export interface AnomalyState {
+  phase: AnomalyPhase;
+  /** When the condition was first seen TRUE in the current episode. */
+  conditionSince: string | null;
+  /** When data became unknowable, if it is now. Active anomalies are NOT cleared by missing data. */
+  unknownSince: string | null;
+}
+
+export type AnomalyTransition = 'NONE' | 'RAISED' | 'CLEARED' | 'PENDING_STARTED' | 'PENDING_ABANDONED';
+
+export const INITIAL_ANOMALY_STATE: AnomalyState = { phase: 'CLEAR', conditionSince: null, unknownSince: null };
+
+/**
+ * Advance the per-(asset, rule) anomaly state.
+ * - TRIGGERED: CLEAR -> PENDING; PENDING -> ACTIVE once persistence.forSeconds elapsed.
+ * - NOT_TRIGGERED: PENDING -> CLEAR; ACTIVE -> CLEAR unless a clearCondition exists and is not TRUE.
+ * - NOT_EVALUABLE / NOT_APPLICABLE: state is held (an alarm is never cleared because data went missing;
+ *   a pending episode does not progress without data).
+ */
+export function advanceAnomalyState(
+  prev: AnomalyState,
+  evaluation: Pick<RuleEvaluation, 'outcome' | 'evaluatedAt'>,
+  rule: Pick<EngineeringRule, 'persistence' | 'clearCondition'>,
+  clearTruth: Truth | null = null,
+): { state: AnomalyState; transition: AnomalyTransition } {
+  const now = evaluation.evaluatedAt;
+  const persistMs = (rule.persistence?.forSeconds ?? 0) * 1000;
+
+  if (evaluation.outcome === 'NOT_EVALUABLE' || evaluation.outcome === 'NOT_APPLICABLE') {
+    return { state: { ...prev, unknownSince: prev.unknownSince ?? now }, transition: 'NONE' };
+  }
+  if (evaluation.outcome === 'TRIGGERED') {
+    if (prev.phase === 'ACTIVE') return { state: { ...prev, unknownSince: null }, transition: 'NONE' };
+    const since = prev.phase === 'PENDING' && prev.conditionSince ? prev.conditionSince : now;
+    if (Date.parse(now) - Date.parse(since) >= persistMs) {
+      return { state: { phase: 'ACTIVE', conditionSince: since, unknownSince: null }, transition: 'RAISED' };
+    }
+    return { state: { phase: 'PENDING', conditionSince: since, unknownSince: null }, transition: prev.phase === 'PENDING' ? 'NONE' : 'PENDING_STARTED' };
+  }
+  // NOT_TRIGGERED
+  if (prev.phase === 'PENDING') return { state: INITIAL_ANOMALY_STATE, transition: 'PENDING_ABANDONED' };
+  if (prev.phase === 'ACTIVE') {
+    if (rule.clearCondition && clearTruth !== 'TRUE') return { state: { ...prev, unknownSince: null }, transition: 'NONE' };
+    return { state: INITIAL_ANOMALY_STATE, transition: 'CLEARED' };
+  }
+  return { state: INITIAL_ANOMALY_STATE, transition: 'NONE' };
+}

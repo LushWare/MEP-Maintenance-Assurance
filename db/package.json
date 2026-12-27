@@ -1,0 +1,18 @@
+{
+  "name": "@tscrm/assurance-db",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prisma schema and SQL migrations for the `assurance` Postgres schema.",
+  "scripts": {
+    "validate": "node scripts/prisma.mjs validate --schema prisma/schema.prisma",
+    "verify": "node scripts/verify-migrations.mjs",
+    "doc": "node scripts/generate-data-dictionary.mjs",
+    "test": "node scripts/verify-migrations.mjs",
+    "type-check": "node -e \"process.exit(0)\"",
+    "migration:diff": "node scripts/prisma.mjs migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "prisma": "^5.22.0"
+  }
+}

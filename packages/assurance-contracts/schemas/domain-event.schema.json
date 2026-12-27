@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/domain-event.schema.json",
+  "title": "Maintenance Assurance domain event",
+  "description": "CloudEvents 1.0 shaped envelope. Events are written to assurance.outbox_events in the same transaction as the state change, then relayed to BullMQ (queue: assurance-events). Consumers must be idempotent on id.",
+  "type": "object",
+  "required": ["specversion", "id", "type", "source", "time", "companyid", "subject", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "type": {
+      "enum": [
+        "hvactor.assurance.TelemetryReceived.v1",
+        "hvactor.assurance.SensorDisconnected.v1",
+        "hvactor.assurance.EquipmentConditionChanged.v1",
+        "hvactor.assurance.AnomalyDetected.v1",
+        "hvactor.assurance.AnomalyCleared.v1",
+        "hvactor.assurance.MaintenanceRecommended.v1",
+        "hvactor.assurance.WorkOrderCreated.v1",
+        "hvactor.assurance.InspectionCompleted.v1",
+        "hvactor.assurance.MaintenanceVerified.v1",
+        "hvactor.assurance.AssuranceOutcomeGenerated.v1"
+      ]
+    },
+    "source": { "description": "Emitting module, e.g. assurance-service/condition-monitoring", "type": "string" },
+    "time": { "$ref": "common.schema.json#/$defs/isoDateTime" },
+    "companyid": { "description": "Tenant (crm.companies.id). Extension attribute; every event is single-tenant.", "type": "string", "minLength": 1 },
+    "subject": { "description": "Primary entity id the event is about (asset, anomaly, record...).", "type": "string" },
+    "correlationid": { "description": "Ties together all events of one assurance cycle (assurance record id once known).", "type": "string" },
+    "causationid": { "description": "id of the event that caused this one.", "type": "string" },
+    "dataschema": { "type": "string" },
+    "data": { "type": "object" }
+  },
+  "allOf": [
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.TelemetryReceived.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/TelemetryReceived" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.SensorDisconnected.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/SensorDisconnected" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.EquipmentConditionChanged.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/EquipmentConditionChanged" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AnomalyDetected.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AnomalyDetected" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AnomalyCleared.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AnomalyCleared" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommended.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommended" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.WorkOrderCreated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/WorkOrderCreated" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.InspectionCompleted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/InspectionCompleted" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceVerified.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceVerified" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AssuranceOutcomeGenerated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssuranceOutcomeGenerated" } } } }
+  ],
+  "$defs": {
+    "TelemetryReceived": {
+      "description": "Per accepted batch, not per reading (per-reading events would flood the queue).",
+      "type": "object", "required": ["gatewayId", "batchId", "accepted", "rejected", "duplicates", "assetIds", "maxMeasuredAt"], "additionalProperties": false,
+      "properties": {
+        "gatewayId": { "type": "string" }, "batchId": { "type": "string" },
+        "accepted": { "type": "integer" }, "rejected": { "type": "integer" }, "duplicates": { "type": "integer" },
+        "assetIds": { "type": "array", "items": { "type": "string" } },
+        "maxMeasuredAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "SensorDisconnected": {
+      "type": "object", "required": ["dataPointId", "assetId", "lastSeenAt", "reason"], "additionalProperties": false,
+      "properties": {
+        "dataPointId": { "type": "string" }, "assetId": { "type": ["string", "null"] }, "gatewayId": { "type": ["string", "null"] },
+        "lastSeenAt": { "type": ["string", "null"], "format": "date-time" },
+        "reason": { "enum": ["STALE", "GATEWAY_OFFLINE", "FIELDBUS_ERROR", "BAD_QUALITY_PERSISTENT"] }
+      }
+    },
+    "EquipmentConditionChanged": {
+      "type": "object", "required": ["assetId", "from", "to", "drivers"], "additionalProperties": false,
+      "properties": {
+        "assetId": { "type": "string" },
+        "from": { "$ref": "#/$defs/conditionState" },
+        "to": { "$ref": "#/$defs/conditionState" },
+        "drivers": { "type": "array", "items": { "type": "string" }, "description": "anomaly ids driving the new state" }
+      }
+    },
+    "conditionState": { "enum": ["NORMAL", "WATCH", "WARNING", "CRITICAL", "UNKNOWN", "NOT_MONITORED"] },
+    "AnomalyDetected": {
+      "type": "object", "required": ["anomalyId", "assetId", "ruleKey", "ruleVersion", "ruleVersionId", "severity", "anomalyType", "observed", "explanation"], "additionalProperties": false,
+      "properties": {
+        "anomalyId": { "type": "string" }, "assetId": { "type": "string" }, "componentId": { "type": ["string", "null"] },
+        "ruleKey": { "type": "string" }, "ruleVersion": { "type": "string" }, "ruleVersionId": { "type": "string" },
+        "severity": { "enum": ["INFO", "WARNING", "CRITICAL"] }, "anomalyType": { "type": "string" },
+        "observed": { "type": "object", "description": "alias -> {value, unit, measuredAt}" },
+        "limitsUsed": { "type": "object", "description": "limit reference -> {value, unit, limitSetVersionId}" },
+        "explanation": { "type": "string" }
+      }
+    },
+    "AnomalyCleared": {
+      "type": "object", "required": ["anomalyId", "assetId", "clearedAt", "clearedBy"], "additionalProperties": false,
+      "properties": {
+        "anomalyId": { "type": "string" }, "assetId": { "type": "string" },
+        "clearedAt": { "type": "string", "format": "date-time" },
+        "clearedBy": { "enum": ["RULE", "MAINTENANCE_VERIFIED", "USER"] }
+      }
+    },
+    "MaintenanceRecommended": {
+      "type": "object", "required": ["recommendationId", "assetId", "requirementKey", "requirementVersionId", "priority", "triggerKind", "explanation"], "additionalProperties": false,
+      "properties": {
+        "recommendationId": { "type": "string" }, "assetId": { "type": "string" },
+        "requirementKey": { "type": "string" }, "requirementVersionId": { "type": "string" },
+        "anomalyId": { "type": ["string", "null"] },
+        "priority": { "enum": ["LOW", "NORMAL", "HIGH", "EMERGENCY"] },
+        "triggerKind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "MANUAL"] },
+        "explanation": { "type": "string" }
+      }
+    },
+    "WorkOrderCreated": {
+      "type": "object", "required": ["recommendationId", "assuranceRecordId", "fsm", "fsmJobId"], "additionalProperties": false,
+      "properties": {
+        "recommendationId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
+        "fsm": { "enum": ["HVACTOR", "EXTERNAL"] },
+        "fsmJobId": { "type": "string" }, "fsmJobNumber": { "type": ["string", "null"] },
+        "fsmWorkOrderId": { "type": ["string", "null"] }
+      }
+    },
+    "InspectionCompleted": {
+      "type": "object", "required": ["inspectionId", "assuranceRecordId", "procedureVersionId", "submittedBy", "submittedAt", "missingRequiredSteps"], "additionalProperties": false,
+      "properties": {
+        "inspectionId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
+        "procedureVersionId": { "type": "string" }, "submittedBy": { "type": "string" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "missingRequiredSteps": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "MaintenanceVerified": {
+      "type": "object", "required": ["assuranceRecordId", "verificationStatus", "reviewedBy", "reviewedAt"], "additionalProperties": false,
+      "properties": {
+        "assuranceRecordId": { "type": "string" },
+        "verificationStatus": { "enum": ["VERIFIED", "REJECTED", "INCOMPLETE"] },
+        "reviewedBy": { "type": "string" }, "reviewedAt": { "type": "string", "format": "date-time" },
+        "comment": { "type": ["string", "null"] }
+      }
+    },
+    "AssuranceOutcomeGenerated": {
+      "type": "object", "required": ["assuranceRecordId", "assetId", "executionStatus", "verificationStatus", "outcomeStatus", "assuranceStatus", "criteria"], "additionalProperties": false,
+      "properties": {
+        "assuranceRecordId": { "type": "string" }, "assetId": { "type": "string" },
+        "executionStatus": { "type": "string" }, "verificationStatus": { "type": "string" },
+        "outcomeStatus": { "type": "string" }, "assuranceStatus": { "type": "string" },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["criterionKey", "result"], "additionalProperties": true,
+            "properties": { "criterionKey": { "type": "string" }, "result": { "enum": ["PASS", "FAIL", "NOT_EVALUABLE", "PENDING", "NOT_APPLICABLE"] } }
+          }
+        },
+        "snapshotSha256": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

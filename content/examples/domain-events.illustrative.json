@@ -1,0 +1,64 @@
+[
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0001", "type": "hvactor.assurance.TelemetryReceived.v1",
+    "source": "assurance-service/telemetry-ingestion", "time": "2026-12-01T10:05:02.300Z", "companyid": "company-demo", "subject": "GW-PILOT-0001",
+    "data": { "gatewayId": "GW-PILOT-0001", "batchId": "6f1c2b8e-4a2d-4c51-9a77-2f3b8d0e5a11", "accepted": 6, "rejected": 0, "duplicates": 0, "assetIds": ["asset-ahu-001", "asset-chwp-001"], "maxMeasuredAt": "2026-12-01T10:04:00.000Z" }
+  },
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0002", "type": "hvactor.assurance.SensorDisconnected.v1",
+    "source": "assurance-service/telemetry-ingestion", "time": "2026-12-01T10:09:00.000Z", "companyid": "company-demo", "subject": "dp-chwp-001-vib",
+    "data": { "dataPointId": "dp-chwp-001-vib", "assetId": "asset-chwp-001", "gatewayId": "GW-PILOT-0001", "lastSeenAt": "2026-12-01T10:01:00.000Z", "reason": "FIELDBUS_ERROR" }
+  },
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0003", "type": "hvactor.assurance.AnomalyDetected.v1",
+    "source": "assurance-service/condition-monitoring", "time": "2026-12-01T10:35:00.000Z", "companyid": "company-demo", "subject": "anom-0001", "correlationid": "anom-0001",
+    "data": {
+      "anomalyId": "anom-0001", "assetId": "asset-ahu-001", "componentId": "comp-ahu-001-final-filter",
+      "ruleKey": "AHU.FILTER_FINAL_DP_HIGH", "ruleVersion": "1.0.0", "ruleVersionId": "rv-0001", "severity": "WARNING", "anomalyType": "FILTER_LOADING",
+      "observed": { "ffdp": { "value": 230.8, "unit": "Pa", "measuredAt": "2026-12-01T10:34:00.000Z" }, "freq": { "value": 45.0, "unit": "Hz", "measuredAt": "2026-12-01T10:34:00.000Z" } },
+      "limitsUsed": { "ahu.final_filter.dp.warning_high": { "value": 200, "unit": "Pa", "limitSetVersionId": "lsv-0001" } },
+      "explanation": "Final filter DP average 230.8 Pa over 15 min at fan output >= approved minimum frequency, at or above approved warning limit 200 Pa (limit set v1), for 30 min."
+    }
+  },
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0004", "type": "hvactor.assurance.MaintenanceRecommended.v1",
+    "source": "assurance-service/maintenance-planning", "time": "2026-12-01T10:35:01.000Z", "companyid": "company-demo", "subject": "rec-0001",
+    "correlationid": "anom-0001", "causationid": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0003",
+    "data": { "recommendationId": "rec-0001", "assetId": "asset-ahu-001", "requirementKey": "AHU.REQ.FILTER_INSPECT_REPLACE", "requirementVersionId": "reqv-0001", "anomalyId": "anom-0001", "priority": "NORMAL", "triggerKind": "RULE", "explanation": "Proposed by AHU.FILTER_FINAL_DP_HIGH v1.0.0. Awaiting approval by a maintenance supervisor before a work order is created." }
+  },
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0005", "type": "hvactor.assurance.WorkOrderCreated.v1",
+    "source": "assurance-service/fsm-integration", "time": "2026-12-01T11:02:10.000Z", "companyid": "company-demo", "subject": "mar-0001",
+    "correlationid": "mar-0001", "causationid": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0004",
+    "data": { "recommendationId": "rec-0001", "assuranceRecordId": "mar-0001", "fsm": "HVACTOR", "fsmJobId": "job-demo-0001", "fsmJobNumber": "J-DEMO-0001", "fsmWorkOrderId": null }
+  },
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0006", "type": "hvactor.assurance.InspectionCompleted.v1",
+    "source": "assurance-service/inspections", "time": "2026-12-03T09:48:00.000Z", "companyid": "company-demo", "subject": "insp-0001", "correlationid": "mar-0001",
+    "data": { "inspectionId": "insp-0001", "assuranceRecordId": "mar-0001", "procedureVersionId": "pv-0001", "submittedBy": "user-tech-demo", "submittedAt": "2026-12-03T09:47:30.000Z", "missingRequiredSteps": [] }
+  },
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0007", "type": "hvactor.assurance.MaintenanceVerified.v1",
+    "source": "assurance-service/verification", "time": "2026-12-03T14:10:00.000Z", "companyid": "company-demo", "subject": "mar-0001", "correlationid": "mar-0001",
+    "data": { "assuranceRecordId": "mar-0001", "verificationStatus": "VERIFIED", "reviewedBy": "user-supervisor-demo", "reviewedAt": "2026-12-03T14:09:40.000Z", "comment": "Photos and measurements reviewed." }
+  },
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0008", "type": "hvactor.assurance.AnomalyCleared.v1",
+    "source": "assurance-service/condition-monitoring", "time": "2026-12-04T09:50:00.000Z", "companyid": "company-demo", "subject": "anom-0001", "correlationid": "mar-0001",
+    "data": { "anomalyId": "anom-0001", "assetId": "asset-ahu-001", "clearedAt": "2026-12-04T09:50:00.000Z", "clearedBy": "RULE" }
+  },
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0009", "type": "hvactor.assurance.AssuranceOutcomeGenerated.v1",
+    "source": "assurance-service/verification", "time": "2026-12-04T09:50:05.000Z", "companyid": "company-demo", "subject": "mar-0001", "correlationid": "mar-0001",
+    "data": {
+      "assuranceRecordId": "mar-0001", "assetId": "asset-ahu-001", "executionStatus": "COMPLETED", "verificationStatus": "VERIFIED", "outcomeStatus": "SUCCESSFUL", "assuranceStatus": "ASSURED",
+      "criteria": [{ "criterionKey": "ff_dp_reduced", "result": "PASS" }, { "criterionKey": "ff_dp_below_warning", "result": "PASS" }, { "criterionKey": "ff_dp_stable", "result": "PASS" }],
+      "snapshotSha256": null
+    }
+  },
+  {
+    "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0010", "type": "hvactor.assurance.EquipmentConditionChanged.v1",
+    "source": "assurance-service/condition-monitoring", "time": "2026-12-04T09:50:06.000Z", "companyid": "company-demo", "subject": "asset-ahu-001",
+    "data": { "assetId": "asset-ahu-001", "from": "WARNING", "to": "NORMAL", "drivers": [] }
+  }
+]

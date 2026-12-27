@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/equipment-template.schema.json",
+  "title": "Equipment Template",
+  "description": "Reusable definition from which an equipment asset's components, specification fields, parameters, sensor slots and maintenance categories are generated. Templates carry NO operating limits: limits are configured per asset from approved sources.",
+  "type": "object",
+  "required": ["schema", "templateKey", "version", "status", "equipmentType", "title", "illustrative", "components", "specificationFields", "parameters", "sensorSlots", "operatingModes", "maintenanceCategories", "inspectionCategories"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.assurance.equipment-template/v1" },
+    "templateKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+    "version": { "$ref": "common.schema.json#/$defs/semver" },
+    "status": { "$ref": "common.schema.json#/$defs/approvalStatus" },
+    "equipmentType": { "$ref": "common.schema.json#/$defs/equipmentType" },
+    "title": { "type": "string", "minLength": 3 },
+    "description": { "type": "string" },
+    "illustrative": {
+      "description": "true = development/demonstration content not yet engineering-approved for a real site.",
+      "type": "boolean"
+    },
+    "configurationOptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "label", "values"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "label": { "type": "string" },
+          "values": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
+          "default": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "operatingModes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["key", "label"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "label": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["key", "componentType", "label"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "componentType": { "$ref": "common.schema.json#/$defs/upperKey" },
+          "label": { "type": "string" },
+          "parentKey": { "$ref": "common.schema.json#/$defs/key" },
+          "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "specificationFields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "label", "dataType", "group"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "label": { "type": "string" },
+          "group": { "enum": ["identity", "performance", "electrical", "mechanical", "filtration", "thermal", "hydraulic", "controls", "limits_oem"] },
+          "componentKey": { "$ref": "common.schema.json#/$defs/key" },
+          "dataType": { "enum": ["number", "string", "boolean", "enum", "date"] },
+          "unit": { "type": "string" },
+          "enumValues": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
+          "required": {
+            "description": "Always false in the MVP: specifications are captured when available and never block asset creation.",
+            "const": false
+          },
+          "helpText": { "type": "string" }
+        }
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["key", "name", "quantity", "unit", "expectedSources", "limitsPolicy"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "name": { "type": "string" },
+          "quantity": { "$ref": "common.schema.json#/$defs/quantity" },
+          "unit": { "type": "string" },
+          "componentKey": { "$ref": "common.schema.json#/$defs/key" },
+          "operatingModes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/key" } },
+          "expectedSources": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "enum": ["SENSOR", "BMS", "VFD", "PLC", "MANUAL", "DERIVED"] }
+          },
+          "derivation": {
+            "description": "For DERIVED parameters: arithmetic over other parameter keys, evaluated by the core library.",
+            "type": "object",
+            "required": ["operator", "operands"],
+            "additionalProperties": false,
+            "properties": {
+              "operator": { "enum": ["difference", "sum", "ratio"] },
+              "operands": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/key" }, "minItems": 2, "maxItems": 2 }
+            }
+          },
+          "limitsPolicy": {
+            "description": "REQUIRES_APPROVAL: limits start UNCONFIGURED and must be approved per asset. NONE: informational parameter, no limits.",
+            "enum": ["REQUIRES_APPROVAL", "NONE"]
+          },
+          "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "sensorSlots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "parameterKey", "classification", "measurementPoint", "acceptableSources", "rationale"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
+          "classification": { "enum": ["MANDATORY", "OPTIONAL", "FUTURE"] },
+          "measurementPoint": { "type": "string" },
+          "acceptableSources": { "type": "array", "minItems": 1, "items": { "enum": ["SENSOR", "BMS", "VFD", "PLC", "MANUAL"] } },
+          "recommendedSignal": { "type": "string" },
+          "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
+          "rationale": { "type": "string", "minLength": 10 }
+        }
+      }
+    },
+    "settings": {
+      "description": "Per-asset engineering settings that rules and procedures reference (intervals, assessment conditions, tolerances). Like limits, they start UNCONFIGURED and require approval; the template never supplies a value.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "label", "unit", "purpose", "requiresApproval"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "$ref": "common.schema.json#/$defs/key" },
+          "label": { "type": "string" },
+          "unit": { "type": "string" },
+          "purpose": { "type": "string" },
+          "requiresApproval": { "const": true },
+          "typicalSource": { "type": "string" },
+          "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" }
+        }
+      }
+    },
+    "maintenanceCategories": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "common.schema.json#/$defs/upperKey" }
+    },
+    "inspectionCategories": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "common.schema.json#/$defs/upperKey" }
+    },
+    "procedureKeys": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+    "ruleKeys": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+    "sourceReferences": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sourceReference" } }
+  }
+}

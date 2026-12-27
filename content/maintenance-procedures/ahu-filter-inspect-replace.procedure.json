@@ -1,0 +1,156 @@
+{
+  "schema": "hvactor.assurance.maintenance-procedure/v1",
+  "procedureKey": "AHU.PROC.FILTER_INSPECT_REPLACE",
+  "version": "0.1.0",
+  "status": "DRAFT",
+  "illustrative": true,
+  "title": "AHU filter inspection and replacement",
+  "objective": "Restore filter bank pressure drop to an approved condition without filter bypass, and demonstrate it by comparing pre- and post-maintenance differential pressure at a comparable fan operating point.",
+  "equipmentTypes": ["AHU"],
+  "componentTypes": ["FILTER_BANK"],
+  "requirementKeys": ["AHU.REQ.FILTER_INSPECT_REPLACE"],
+  "triggers": [
+    { "kind": "RULE", "ruleKey": "AHU.FILTER_FINAL_DP_HIGH", "description": "Final filter DP at or above approved warning limit" },
+    { "kind": "RULE", "ruleKey": "AHU.FILTER_PREFILTER_DP_HIGH", "description": "Pre-filter DP at or above approved warning limit" },
+    { "kind": "TIME_BASED", "description": "Approved filter inspection interval reached (AHU.FILTER_INSPECTION_DUE)" },
+    { "kind": "MANUAL", "description": "Requested by facility or supervisor" }
+  ],
+  "competency": ["HVAC technician", "Site lockout/tagout authorised person"],
+  "estimatedDurationMinutes": null,
+  "tools": [
+    { "key": "manometer", "label": "Digital manometer (differential pressure) for cross-checking the installed transmitter", "calibrationRequired": true },
+    { "key": "loto_kit", "label": "Personal lockout/tagout kit", "calibrationRequired": false },
+    { "key": "camera", "label": "Technician app camera", "calibrationRequired": false },
+    { "key": "waste_bags", "label": "Sealable bags for used filters", "calibrationRequired": false }
+  ],
+  "materials": [
+    { "key": "prefilters", "label": "Replacement pre-filters", "specificationSource": "Asset specification: prefilter_classification and prefilter_arrangement" },
+    { "key": "final_filters", "label": "Replacement final filters", "specificationSource": "Asset specification: final_filter_classification and final_filter_arrangement" }
+  ],
+  "safety": {
+    "isolationRequired": true,
+    "lockoutTagoutRequired": true,
+    "permitsRequired": ["Site work permit where the facility requires one"],
+    "hazards": ["Rotating fan and moving belts", "Fan run-down after stop", "Unexpected restart by BMS schedule", "Dust and biological contaminants on used filters", "Sharp filter frames and housing edges", "Working at height if the unit is elevated"],
+    "precautions": [
+      "Notify the facility operator before stopping the unit; review the areas served and their criticality shown on the asset page.",
+      "Stop the unit through the controls, then isolate and lock out the fan motor supply according to the site lockout/tagout procedure.",
+      "Verify zero energy (attempt a start; fan must not move) and wait until the fan has come to rest before opening access doors.",
+      "Bag used filters before removing them from the unit to limit dust release."
+    ],
+    "ppe": ["Gloves", "Eye protection", "Respiratory protection as required by the site risk assessment"],
+    "siteRulesApply": true
+  },
+  "oemValuesRequired": [
+    { "key": "final_filter_recommended_final_dp", "label": "Final filter recommended final pressure drop", "unit": "Pa", "usedIn": ["Approved warning limit for ahu.final_filter.dp"], "blocking": true },
+    { "key": "prefilter_recommended_final_dp", "label": "Pre-filter recommended final pressure drop", "unit": "Pa", "usedIn": ["Approved warning limit for ahu.prefilter.dp"], "blocking": true },
+    { "key": "final_filter_classification", "label": "Final filter classification", "usedIn": ["exec.filter_spec_check"], "blocking": true },
+    { "key": "prefilter_classification", "label": "Pre-filter classification", "usedIn": ["exec.filter_spec_check"], "blocking": true }
+  ],
+  "sections": [
+    {
+      "key": "prep", "title": "Preparation", "phase": "PREPARATION",
+      "steps": [
+        { "key": "prep.notify", "title": "Notify operator", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Confirm the site work authorisation and that the facility operator accepts the AHU being stopped for the duration of the work." },
+        { "key": "prep.materials", "title": "Confirm replacement filters", "stepType": "CHECK", "required": true, "instruction": "Confirm replacement filters on site match the asset's specified classification, sizes and quantity." }
+      ]
+    },
+    {
+      "key": "pre", "title": "Pre-maintenance measurements (unit running normally)", "phase": "PRE_MEASUREMENT",
+      "steps": [
+        { "key": "pre.fan_freq", "title": "Fan frequency before work", "stepType": "MEASUREMENT", "required": true, "instruction": "Record fan drive frequency with the unit in normal operation and steady.", "measurement": { "measurementKey": "pre.fan_freq", "parameterKey": "ahu.supply_fan.output_frequency", "quantity": "frequency", "unit": "Hz", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600, "operatingCondition": "Normal operation, outside start-up transient" } },
+        { "key": "pre.pf_dp", "title": "Pre-filter DP before work", "stepType": "MEASUREMENT", "required": true, "instruction": "Record pre-filter differential pressure. The app proposes the telemetry average over the last 10 minutes; confirm or enter a manometer reading.", "measurement": { "measurementKey": "pre.pf_dp", "parameterKey": "ahu.prefilter.dp", "quantity": "differential_pressure", "unit": "Pa", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "manometer" } },
+        { "key": "pre.ff_dp", "title": "Final filter DP before work", "stepType": "MEASUREMENT", "required": true, "instruction": "Record final filter differential pressure as above.", "measurement": { "measurementKey": "pre.ff_dp", "parameterKey": "ahu.final_filter.dp", "quantity": "differential_pressure", "unit": "Pa", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "manometer" } },
+        { "key": "pre.fan_current", "title": "Fan motor current before work", "stepType": "MEASUREMENT", "required": true, "instruction": "Record fan motor current from the drive or telemetry.", "measurement": { "measurementKey": "pre.fan_current", "parameterKey": "ahu.supply_fan.motor_current", "quantity": "electric_current", "unit": "A", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "pre.sensor_crosscheck", "title": "Cross-check DP transmitter", "stepType": "SELECTION", "required": true, "instruction": "Compare a manometer reading across the final filter tappings with the transmitter value.", "options": [
+          { "value": "AGREES", "label": "Agrees within instrument accuracy", "defect": "NONE" },
+          { "value": "DISAGREES", "label": "Disagrees - transmitter needs calibration check", "defect": "MINOR" },
+          { "value": "NOT_POSSIBLE", "label": "Cross-check not possible (no test points)", "defect": "NONE" }
+        ], "onDefect": "RAISE_FINDING" }
+      ]
+    },
+    {
+      "key": "iso", "title": "Stop and isolate", "phase": "PREPARATION",
+      "steps": [
+        { "key": "iso.loto", "title": "Stop, isolate and verify zero energy", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Stop the AHU through the controls. Apply lockout/tagout at the fan motor isolator per the site procedure. Attempt a start to verify zero energy. Wait until the fan is stationary before opening any access door." }
+      ]
+    },
+    {
+      "key": "insp", "title": "Inspection", "phase": "INSPECTION",
+      "steps": [
+        { "key": "insp.prefilter", "title": "Pre-filter condition", "stepType": "SELECTION", "required": true, "instruction": "Inspect the pre-filter bank.", "options": [
+          { "value": "CLEAN", "label": "Clean / lightly loaded", "defect": "NONE" },
+          { "value": "LOADED", "label": "Loaded", "defect": "NONE" },
+          { "value": "DAMAGED", "label": "Damaged or collapsed media", "defect": "MAJOR" },
+          { "value": "WET_OR_GROWTH", "label": "Wet media or visible microbial growth", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Pre-filter as found" }] },
+        { "key": "insp.final_filter", "title": "Final filter condition", "stepType": "SELECTION", "required": true, "instruction": "Inspect the final filter bank.", "options": [
+          { "value": "CLEAN", "label": "Clean / lightly loaded", "defect": "NONE" },
+          { "value": "LOADED", "label": "Loaded", "defect": "NONE" },
+          { "value": "DAMAGED", "label": "Damaged or torn media", "defect": "MAJOR" },
+          { "value": "WET_OR_GROWTH", "label": "Wet media or visible microbial growth", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Final filter as found" }] },
+        { "key": "insp.seals", "title": "Frames, clamps and seals", "stepType": "SELECTION", "required": true, "instruction": "Inspect filter frames, clamping mechanisms and seals for gaps that allow air to bypass the filters.", "options": [
+          { "value": "INTACT", "label": "Intact, no bypass", "defect": "NONE" },
+          { "value": "BYPASS_CORRECTED", "label": "Bypass found and corrected", "defect": "MINOR" },
+          { "value": "BYPASS_NOT_CORRECTED", "label": "Bypass found, cannot be corrected on this visit", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.housing", "title": "Filter section cleanliness", "stepType": "CHECK", "required": true, "instruction": "Confirm the filter section and the adjacent coil face are free of debris and standing water." }
+      ]
+    },
+    {
+      "key": "exec", "title": "Replacement", "phase": "EXECUTION",
+      "steps": [
+        { "key": "exec.decision", "title": "Replacement decision", "stepType": "SELECTION", "required": true, "instruction": "Select which filters are replaced. Replacement is decided from the inspection and the approved limits, not by date alone.", "options": [
+          { "value": "BOTH", "label": "Pre-filters and final filters replaced" },
+          { "value": "PRE_ONLY", "label": "Pre-filters only" },
+          { "value": "FINAL_ONLY", "label": "Final filters only" },
+          { "value": "NONE", "label": "No replacement required (state reason in notes)" }
+        ] },
+        { "key": "exec.filter_spec_check", "title": "Replacement matches specification", "stepType": "CHECK", "required": true, "instruction": "Confirm each replacement filter matches the specified classification and size before installation.", "oemValueKeys": ["final_filter_classification", "prefilter_classification"] },
+        { "key": "exec.install", "title": "Install filters", "stepType": "INSTRUCTION", "required": true, "instruction": "Install filters in the airflow direction marked by the manufacturer, fully seated, with all clamps engaged and no gaps." },
+        { "key": "exec.batch", "title": "Record filter details", "stepType": "TEXT", "required": false, "instruction": "Record filter manufacturer, product code and batch where shown." },
+        { "key": "exec.after_photo", "title": "Installed filters photo", "stepType": "PHOTO", "required": true, "instruction": "Photograph the installed filters with clamps engaged.", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Filters as left" }] },
+        { "key": "exec.disposal", "title": "Dispose of used filters", "stepType": "CHECK", "required": true, "instruction": "Used filters bagged and disposed of according to the site waste procedure." }
+      ]
+    },
+    {
+      "key": "restore", "title": "Restore", "phase": "CLOSE_OUT",
+      "steps": [
+        { "key": "restore.doors", "title": "Close access doors", "stepType": "CHECK", "required": true, "instruction": "All tools removed; access doors closed and latched." },
+        { "key": "restore.unlock", "title": "Remove lockout and restart", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Remove lockout/tagout per the site procedure, return the unit to automatic control and confirm it restarts and runs normally. Inform the operator." }
+      ]
+    },
+    {
+      "key": "post", "title": "Post-maintenance measurements (after settle time)", "phase": "POST_MEASUREMENT",
+      "steps": [
+        { "key": "post.fan_freq", "title": "Fan frequency after work", "stepType": "MEASUREMENT", "required": true, "instruction": "Record fan frequency once the unit has settled. Readings are compared with the pre-measurement only at a comparable frequency.", "measurement": { "measurementKey": "post.fan_freq", "parameterKey": "ahu.supply_fan.output_frequency", "quantity": "frequency", "unit": "Hz", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "post.pf_dp", "title": "Pre-filter DP after work", "stepType": "MEASUREMENT", "required": true, "instruction": "Record pre-filter differential pressure.", "measurement": { "measurementKey": "post.pf_dp", "parameterKey": "ahu.prefilter.dp", "quantity": "differential_pressure", "unit": "Pa", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "manometer" } },
+        { "key": "post.ff_dp", "title": "Final filter DP after work", "stepType": "MEASUREMENT", "required": true, "instruction": "Record final filter differential pressure.", "measurement": { "measurementKey": "post.ff_dp", "parameterKey": "ahu.final_filter.dp", "quantity": "differential_pressure", "unit": "Pa", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "manometer" } },
+        { "key": "post.fan_current", "title": "Fan motor current after work", "stepType": "MEASUREMENT", "required": true, "instruction": "Record fan motor current. Current normally rises slightly after filter replacement because airflow increases.", "measurement": { "measurementKey": "post.fan_current", "parameterKey": "ahu.supply_fan.motor_current", "quantity": "electric_current", "unit": "A", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } }
+      ]
+    },
+    {
+      "key": "close", "title": "Close-out", "phase": "CLOSE_OUT",
+      "steps": [
+        { "key": "close.notes", "title": "Findings and notes", "stepType": "TEXT", "required": false, "instruction": "Record any findings, deviations or follow-up needed." },
+        { "key": "close.signoff", "title": "Technician sign-off", "stepType": "SIGNOFF", "required": true, "instruction": "Confirm the procedure was carried out as recorded.", "evidence": [{ "kind": "SIGNATURE", "minCount": 1, "label": "Technician signature" }] }
+      ]
+    }
+  ],
+  "acceptanceCriteria": [
+    { "criterionKey": "ff_dp_reduced", "label": "Final filter DP reduced by at least the approved minimum", "significance": "PRIMARY", "kind": "IMPROVEMENT", "preMeasurementKey": "pre.ff_dp", "postMeasurementKey": "post.ff_dp", "improvement": { "direction": "DECREASE", "minChangeSetting": "verification.filter_dp.min_reduction_percent", "minChangeMode": "PERCENT" }, "appliesWhen": { "stepKey": "exec.decision", "in": ["BOTH", "FINAL_ONLY"] }, "operatingPointCheck": { "measurementKey": "post.fan_freq", "referenceMeasurementKey": "pre.fan_freq", "toleranceSetting": "assessment.operating_point.frequency_tolerance" } },
+    { "criterionKey": "pf_dp_reduced", "label": "Pre-filter DP reduced by at least the approved minimum", "significance": "PRIMARY", "kind": "IMPROVEMENT", "preMeasurementKey": "pre.pf_dp", "postMeasurementKey": "post.pf_dp", "improvement": { "direction": "DECREASE", "minChangeSetting": "verification.filter_dp.min_reduction_percent", "minChangeMode": "PERCENT" }, "appliesWhen": { "stepKey": "exec.decision", "in": ["BOTH", "PRE_ONLY"] }, "operatingPointCheck": { "measurementKey": "post.fan_freq", "referenceMeasurementKey": "pre.fan_freq", "toleranceSetting": "assessment.operating_point.frequency_tolerance" } },
+    { "criterionKey": "ff_dp_below_warning", "label": "Final filter DP below approved warning limit after the visit", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.ff_dp", "limit": { "parameterKey": "ahu.final_filter.dp", "level": "warning_high", "op": "lt" } },
+    { "criterionKey": "pf_dp_below_warning", "label": "Pre-filter DP below approved warning limit after the visit", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.pf_dp", "limit": { "parameterKey": "ahu.prefilter.dp", "level": "warning_high", "op": "lt" } },
+    { "criterionKey": "fan_current_not_above_max", "label": "Fan motor current not above approved expected maximum", "significance": "SECONDARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.fan_current", "limit": { "parameterKey": "ahu.supply_fan.motor_current", "level": "expected_max", "op": "lte" } },
+    { "criterionKey": "ff_dp_stable", "label": "Final filter DP remains below warning limit through the post-maintenance observation window", "significance": "SECONDARY", "kind": "TELEMETRY_STABLE", "telemetry": { "parameterKey": "ahu.final_filter.dp", "limitLevelHigh": "warning_high" } },
+    { "criterionKey": "required_steps", "label": "Safety gates, inspection and restoration steps completed", "significance": "PRIMARY", "kind": "STEPS_COMPLETED", "stepKeys": ["prep.notify", "iso.loto", "insp.prefilter", "insp.final_filter", "insp.seals", "exec.decision", "exec.filter_spec_check", "exec.install", "restore.doors", "restore.unlock", "close.signoff"] },
+    { "criterionKey": "required_evidence", "label": "As-found and as-left photos present", "significance": "PRIMARY", "kind": "EVIDENCE_PRESENT", "stepKeys": ["insp.prefilter", "insp.final_filter", "exec.after_photo", "close.signoff"] },
+    { "criterionKey": "no_open_major_defect", "label": "No unresolved MAJOR or CRITICAL finding", "significance": "PRIMARY", "kind": "NO_OPEN_DEFECT" }
+  ],
+  "verification": { "supervisorReviewRequired": true, "engineeringReview": "ON_FAILURE_OR_INCONCLUSIVE", "postTelemetryWindowSetting": "verification.post_telemetry_window_seconds" },
+  "references": [{ "referenceKey": "PENDING.OEM.FINAL_FILTER_DATASHEET" }, { "referenceKey": "PENDING.OEM.PREFILTER_DATASHEET" }, { "referenceKey": "PENDING.FACILITY.LOTO_PROCEDURE" }],
+  "fsmMapping": { "jobTitlePrefix": "Filter inspection/replacement", "checklistFromSteps": true },
+  "approval": null
+}

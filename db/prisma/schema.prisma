@@ -1,0 +1,1725 @@
+// HVACtor Maintenance Assurance: `assurance` Postgres schema.
+//
+// House conventions (match apps/*-service/prisma in the FSM monorepo):
+// - Same Supabase Postgres, own schema selected by URL: ASSURANCE_DATABASE_URL=...?schema=assurance&pgbouncer=true
+// - TEXT uuid ids, snake_case columns/tables via @map/@@map, company_id on every tenant-owned row.
+// - Cross-service references (crm.*, jobs.*) are SOFT: plain id columns, no FK. Inside `assurance`, real FKs.
+// - Catalogue rows with company_id NULL are HVACtor platform content (templates, rules, procedures);
+//   a tenant overrides by creating its own row with the same key.
+//
+// NOT in this file, managed by hand-written SQL migrations (see db/README.md):
+// - telemetry, telemetry_rollups (declaratively partitioned, accessed with $queryRaw / COPY)
+// - partial unique indexes, CHECK constraints, append-only / immutability triggers
+// Never use `prisma migrate dev` against this schema: it would try to drop those objects.
+// New migrations: `prisma migrate diff`, reviewed by hand (db/README.md).
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("ASSURANCE_DATABASE_URL")
+  directUrl = env("ASSURANCE_DIRECT_DATABASE_URL")
+}
+
+// ============================================================ enums
+
+enum ApprovalStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  SUPERSEDED
+  RETIRED
+  REJECTED
+}
+
+enum Criticality {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AssetStatus {
+  PLANNED
+  ACTIVE
+  OUT_OF_SERVICE
+  DECOMMISSIONED
+}
+
+enum LimitsPolicy {
+  REQUIRES_APPROVAL
+  NONE
+}
+
+enum GatewayStatus {
+  PROVISIONED
+  ONLINE
+  OFFLINE
+  RETIRED
+}
+
+enum DeviceKind {
+  TRANSMITTER
+  VIBRATION_TRANSMITTER
+  CURRENT_TRANSDUCER
+  VFD
+  ENERGY_METER
+  FLOW_METER
+  BMS_CONTROLLER
+  OTHER
+}
+
+enum FieldProtocol {
+  MODBUS_RTU
+  MODBUS_TCP
+  BACNET_IP
+  BACNET_MSTP
+  ANALOG_4_20MA
+  DIGITAL_IO
+  OTHER
+}
+
+enum DeviceStatus {
+  PLANNED
+  INSTALLED
+  COMMISSIONED
+  FAULTY
+  REMOVED
+}
+
+enum DataPointSource {
+  SENSOR
+  BMS
+  VFD
+  METER
+  DERIVED
+}
+
+enum ValueType {
+  NUMBER
+  BOOLEAN
+  STRING
+}
+
+enum DataPointStatus {
+  ACTIVE
+  DISABLED
+  RETIRED
+}
+
+enum CalibrationResult {
+  PASS
+  ADJUSTED
+  FAIL
+}
+
+enum InstrumentStatus {
+  IN_SERVICE
+  CALIBRATION_DUE
+  OUT_OF_SERVICE
+}
+
+enum IngestBatchStatus {
+  ACCEPTED
+  PARTIALLY_ACCEPTED
+  REJECTED
+}
+
+enum OccupancyState {
+  OCCUPIED
+  UNOCCUPIED
+  SETBACK
+  HOLIDAY
+}
+
+enum KnowledgeKind {
+  OEM_MANUAL
+  DATASHEET
+  STANDARD
+  GUIDELINE
+  SOP
+  ENGINEERING_NOTE
+  LESSON_LEARNED
+}
+
+enum SymptomRelation {
+  SUPPORTS
+  STRONGLY_SUPPORTS
+  CONTRADICTS
+}
+
+enum RuleOutcome {
+  TRIGGERED
+  NOT_TRIGGERED
+  NOT_EVALUABLE
+  NOT_APPLICABLE
+}
+
+enum AnomalyPhase {
+  CLEAR
+  PENDING
+  ACTIVE
+}
+
+enum AnomalyStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  CLEARED
+  RESOLVED_BY_MAINTENANCE
+  DISMISSED
+}
+
+enum Severity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum TriggerKind {
+  RULE
+  TIME_BASED
+  RUNTIME_BASED
+  MANUAL
+  CORRECTIVE
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+  EMERGENCY
+}
+
+enum RecommendationStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  WORK_ORDER_CREATED
+  SUPERSEDED
+  EXPIRED
+}
+
+enum FsmKind {
+  HVACTOR
+  EXTERNAL
+}
+
+enum ExecutionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum VerificationStatus {
+  NOT_SUBMITTED
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+  INCOMPLETE
+}
+
+enum OutcomeStatus {
+  PENDING_MEASUREMENT
+  SUCCESSFUL
+  PARTIALLY_SUCCESSFUL
+  UNSUCCESSFUL
+  INCONCLUSIVE
+}
+
+enum AssuranceStatus {
+  OPEN
+  AWAITING_EXECUTION
+  AWAITING_VERIFICATION
+  AWAITING_OUTCOME
+  ASSURED
+  PARTIALLY_ASSURED
+  NOT_ASSURED
+  REQUIRES_ENGINEERING_REVIEW
+  CANCELLED
+}
+
+enum InspectionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  SUBMITTED
+  RETURNED
+  LOCKED
+}
+
+enum MeasurementPhase {
+  PRE
+  DURING
+  POST
+}
+
+enum MeasurementMethod {
+  MANUAL_INSTRUMENT
+  TELEMETRY_WINDOW
+  BMS_READING
+  VFD_READING
+}
+
+enum DefectLevel {
+  NONE
+  MINOR
+  MAJOR
+  CRITICAL
+}
+
+enum EvidenceKind {
+  PHOTO
+  DOCUMENT
+  SIGNATURE
+}
+
+enum VerificationTrigger {
+  SUBMISSION
+  TELEMETRY_WINDOW_COMPLETE
+  RE_EVALUATION
+  ENGINEERING_RESOLUTION
+}
+
+enum AssuranceRole {
+  TECHNICIAN
+  MAINTENANCE_SUPERVISOR
+  HVAC_ENGINEER
+  FACILITY_MANAGER
+  SYSTEM_ADMIN
+}
+
+enum ApprovalSubject {
+  TEMPLATE_VERSION
+  SPECIFICATION
+  LIMIT_SET
+  SETTING
+  RULE_VERSION
+  REQUIREMENT_VERSION
+  PROCEDURE_VERSION
+  SENSOR_CONFIGURATION
+  ENVIRONMENTAL_REQUIREMENT
+  RECOMMENDATION
+  OUTCOME_RESOLUTION
+}
+
+enum ApprovalDecision {
+  APPROVED
+  REJECTED
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+}
+
+enum ReportScope {
+  ASSET
+  SYSTEM
+  FACILITY
+  CUSTOMER
+}
+
+// ============================================================ asset structure
+
+/// A site of a client organisation (crm.customers). Tenant = the HVACtor company (contractor or owner-operator).
+model Facility {
+  id           String   @id @default(uuid())
+  companyId    String   @map("company_id")
+  /// Soft ref crm.customers.id: the client organisation that owns/operates the facility.
+  customerId   String?  @map("customer_id")
+  /// Soft ref crm.addresses.id
+  addressId    String?  @map("address_id")
+  code         String
+  name         String
+  facilityType String?  @map("facility_type")
+  timezone     String
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  buildings Building[]
+  systems   EquipmentSystem[]
+  assets    Asset[]
+  gateways  Gateway[]
+
+  @@unique([companyId, code])
+  @@index([companyId, customerId])
+  @@map("facilities")
+}
+
+model Building {
+  id           String   @id @default(uuid())
+  companyId    String   @map("company_id")
+  facilityId   String   @map("facility_id")
+  code         String
+  name         String
+  /// e.g. OFFICE, WAREHOUSE, FACTORY, HOSPITAL, DATA_CENTRE, MIXED_USE (free text in MVP; catalogue later)
+  buildingType String?  @map("building_type")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  facility Facility          @relation(fields: [facilityId], references: [id])
+  areas    OperationalArea[]
+  assets   Asset[]
+
+  @@unique([facilityId, code])
+  @@index([companyId])
+  @@map("buildings")
+}
+
+/// Floor, zone, room or process area served by equipment. Nested via parent_area_id.
+model OperationalArea {
+  id                 String       @id @default(uuid())
+  companyId          String       @map("company_id")
+  buildingId         String       @map("building_id")
+  parentAreaId       String?      @map("parent_area_id")
+  code               String
+  name               String
+  areaType           String       @map("area_type")
+  /// What the area is used for, e.g. "Open-plan office", "Ambient pharmaceutical storage", "ISO 7 assembly".
+  operationalPurpose String?      @map("operational_purpose")
+  /// Typed context details validated against the profile type's attribute schema (see 11-context-awareness-data-model.md).
+  contextAttributes  Json?        @map("context_attributes")
+  floor              String?
+  criticality        Criticality?
+  contextProfileId   String?      @map("context_profile_id")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+
+  building           Building                   @relation(fields: [buildingId], references: [id])
+  parent             OperationalArea?           @relation("AreaTree", fields: [parentAreaId], references: [id])
+  children           OperationalArea[]          @relation("AreaTree")
+  contextProfile     ContextProfile?            @relation(fields: [contextProfileId], references: [id])
+  servedBy           AssetAreaService[]
+  environmental      EnvironmentalRequirement[]
+  schedules          OperatingSchedule[]
+  criticalityHistory CriticalityAssessment[]
+
+  @@unique([buildingId, code])
+  @@index([companyId])
+  @@map("operational_areas")
+}
+
+/// A functional system (e.g. "Chilled water primary loop", "AHU-01 air system").
+model EquipmentSystem {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  facilityId String   @map("facility_id")
+  code       String
+  name       String
+  systemType String   @map("system_type")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  facility Facility                @relation(fields: [facilityId], references: [id])
+  members  AssetSystemMembership[]
+
+  @@unique([facilityId, code])
+  @@index([companyId])
+  @@map("equipment_systems")
+}
+
+model EquipmentType {
+  id          String   @id @default(uuid())
+  /// e.g. AHU, CHW_PUMP. Global catalogue.
+  key         String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  templates EquipmentTemplate[]
+  assets    Asset[]
+
+  @@map("equipment_types")
+}
+
+model EquipmentTemplate {
+  id              String   @id @default(uuid())
+  /// NULL = HVACtor platform template.
+  companyId       String?  @map("company_id")
+  equipmentTypeId String   @map("equipment_type_id")
+  templateKey     String   @map("template_key")
+  name            String
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  equipmentType EquipmentType              @relation(fields: [equipmentTypeId], references: [id])
+  versions      EquipmentTemplateVersion[]
+
+  @@unique([companyId, templateKey])
+  @@map("equipment_templates")
+}
+
+/// Immutable once APPROVED. `document` is the hvactor.assurance.equipment-template/v1 JSON.
+model EquipmentTemplateVersion {
+  id             String         @id @default(uuid())
+  templateId     String         @map("template_id")
+  version        String
+  status         ApprovalStatus @default(DRAFT)
+  document       Json
+  documentSha256 String         @map("document_sha256")
+  approvalId     String?        @map("approval_id")
+  createdBy      String?        @map("created_by")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  template EquipmentTemplate @relation(fields: [templateId], references: [id])
+  assets   Asset[]
+
+  @@unique([templateId, version])
+  @@map("equipment_template_versions")
+}
+
+/// Assurance profile of one physical unit. 1:1 soft link to crm.equipment (the FSM remains the
+/// system of record for the equipment register; this table adds engineering intelligence).
+model Asset {
+  id                String       @id @default(uuid())
+  companyId         String       @map("company_id")
+  /// Soft ref crm.equipment.id
+  fsmEquipmentId    String       @map("fsm_equipment_id")
+  facilityId        String       @map("facility_id")
+  buildingId        String?      @map("building_id")
+  equipmentTypeId   String       @map("equipment_type_id")
+  templateVersionId String       @map("template_version_id")
+  assetTag          String       @map("asset_tag")
+  name              String
+  /// Template configuration options chosen for this unit, e.g. {"fan_drive":"BELT"}.
+  configuration     Json
+  status            AssetStatus  @default(ACTIVE)
+  criticality       Criticality?
+  commissionedAt    DateTime?    @map("commissioned_at")
+  monitoringEnabled Boolean      @default(false) @map("monitoring_enabled")
+  createdBy         String?      @map("created_by")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  facility           Facility                    @relation(fields: [facilityId], references: [id])
+  building           Building?                   @relation(fields: [buildingId], references: [id])
+  equipmentType      EquipmentType               @relation(fields: [equipmentTypeId], references: [id])
+  templateVersion    EquipmentTemplateVersion    @relation(fields: [templateVersionId], references: [id])
+  components         AssetComponent[]
+  systems            AssetSystemMembership[]
+  areasServed        AssetAreaService[]
+  upstream           AssetDependency[]           @relation("Downstream")
+  downstream         AssetDependency[]           @relation("Upstream")
+  specifications     AssetSpecification[]
+  parameters         Parameter[]
+  settings           AssetSetting[]
+  mappings           SensorMapping[]
+  ruleStates         RuleState[]
+  anomalies          Anomaly[]
+  recommendations    MaintenanceRecommendation[]
+  records            AssuranceRecord[]
+  criticalityHistory CriticalityAssessment[]
+
+  @@unique([companyId, assetTag])
+  @@unique([companyId, fsmEquipmentId])
+  @@index([facilityId])
+  @@map("assets")
+}
+
+model AssetSystemMembership {
+  id        String  @id @default(uuid())
+  companyId String  @map("company_id")
+  assetId   String  @map("asset_id")
+  systemId  String  @map("system_id")
+  role      String?
+
+  asset  Asset           @relation(fields: [assetId], references: [id])
+  system EquipmentSystem @relation(fields: [systemId], references: [id])
+
+  @@unique([assetId, systemId])
+  @@map("asset_system_memberships")
+}
+
+/// Which areas an asset serves (AHU -> zones). Drives context-aware criticality and impact.
+model AssetAreaService {
+  id          String @id @default(uuid())
+  companyId   String @map("company_id")
+  assetId     String @map("asset_id")
+  areaId      String @map("area_id")
+  serviceType String @map("service_type")
+
+  asset Asset           @relation(fields: [assetId], references: [id])
+  area  OperationalArea @relation(fields: [areaId], references: [id])
+
+  @@unique([assetId, areaId, serviceType])
+  @@map("asset_area_services")
+}
+
+/// Directed dependency, e.g. CHW pump (upstream) -> AHU cooling coil (downstream).
+model AssetDependency {
+  id                String @id @default(uuid())
+  companyId         String @map("company_id")
+  upstreamAssetId   String @map("upstream_asset_id")
+  downstreamAssetId String @map("downstream_asset_id")
+  dependencyType    String @map("dependency_type")
+
+  upstream   Asset @relation("Upstream", fields: [upstreamAssetId], references: [id])
+  downstream Asset @relation("Downstream", fields: [downstreamAssetId], references: [id])
+
+  @@unique([upstreamAssetId, downstreamAssetId, dependencyType])
+  @@map("asset_dependencies")
+}
+
+model AssetComponent {
+  id                   String    @id @default(uuid())
+  companyId            String    @map("company_id")
+  assetId              String    @map("asset_id")
+  parentComponentId    String?   @map("parent_component_id")
+  templateComponentKey String?   @map("template_component_key")
+  componentType        String    @map("component_type")
+  label                String
+  manufacturer         String?
+  model                String?
+  serialNumber         String?   @map("serial_number")
+  installedAt          DateTime? @map("installed_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  asset    Asset            @relation(fields: [assetId], references: [id])
+  parent   AssetComponent?  @relation("ComponentTree", fields: [parentComponentId], references: [id])
+  children AssetComponent[] @relation("ComponentTree")
+
+  @@unique([assetId, templateComponentKey])
+  @@map("asset_components")
+}
+
+// ============================================================ specifications, parameters, limits, settings
+
+/// Typed nameplate / OEM / design values. A value is only usable by the engine when verified.
+model AssetSpecification {
+  id                String         @id @default(uuid())
+  companyId         String         @map("company_id")
+  assetId           String         @map("asset_id")
+  componentId       String?        @map("component_id")
+  fieldKey          String         @map("field_key")
+  version           Int            @default(1)
+  valueNumber       Float?         @map("value_number")
+  valueText         String?        @map("value_text")
+  valueBool         Boolean?       @map("value_bool")
+  unit              String?
+  status            ApprovalStatus @default(DRAFT)
+  verified          Boolean        @default(false)
+  verifiedBy        String?        @map("verified_by")
+  verifiedAt        DateTime?      @map("verified_at")
+  sourceReferenceId String?        @map("source_reference_id")
+  createdBy         String?        @map("created_by")
+  createdAt         DateTime       @default(now()) @map("created_at")
+
+  asset           Asset                 @relation(fields: [assetId], references: [id])
+  sourceReference EngineeringReference? @relation(fields: [sourceReferenceId], references: [id])
+
+  @@unique([assetId, fieldKey, version])
+  @@map("asset_specifications")
+}
+
+/// A monitored or measured quantity of an asset, instantiated from the template.
+model Parameter {
+  id           String       @id @default(uuid())
+  companyId    String       @map("company_id")
+  assetId      String       @map("asset_id")
+  componentId  String?      @map("component_id")
+  parameterKey String       @map("parameter_key")
+  quantity     String
+  unit         String
+  derivation   Json?
+  limitsPolicy LimitsPolicy @map("limits_policy")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  asset     Asset               @relation(fields: [assetId], references: [id])
+  limitSets ParameterLimitSet[]
+  mappings  SensorMapping[]
+
+  @@unique([assetId, parameterKey])
+  @@map("parameters")
+}
+
+/// Versioned, approval-controlled limits for one parameter (optionally per operating mode).
+/// Engine uses only APPROVED rows valid at evaluation time. Values are never defaulted.
+model ParameterLimitSet {
+  id                 String         @id @default(uuid())
+  companyId          String         @map("company_id")
+  parameterId        String         @map("parameter_id")
+  operatingMode      String?        @map("operating_mode")
+  version            Int
+  status             ApprovalStatus @default(DRAFT)
+  unit               String
+  designValue        Float?         @map("design_value")
+  expectedMin        Float?         @map("expected_min")
+  expectedMax        Float?         @map("expected_max")
+  warningLow         Float?         @map("warning_low")
+  warningHigh        Float?         @map("warning_high")
+  criticalLow        Float?         @map("critical_low")
+  criticalHigh       Float?         @map("critical_high")
+  validFrom          DateTime?      @map("valid_from")
+  validTo            DateTime?      @map("valid_to")
+  rationale          String
+  sourceReferenceIds String[]       @map("source_reference_ids")
+  approvalId         String?        @map("approval_id")
+  createdBy          String         @map("created_by")
+  createdAt          DateTime       @default(now()) @map("created_at")
+
+  parameter Parameter @relation(fields: [parameterId], references: [id])
+
+  @@unique([parameterId, operatingMode, version])
+  @@index([companyId, status])
+  @@map("parameter_limit_sets")
+}
+
+/// Approved per-asset assessment / maintenance / verification settings (intervals, tolerances, windows).
+model AssetSetting {
+  id                 String         @id @default(uuid())
+  companyId          String         @map("company_id")
+  assetId            String         @map("asset_id")
+  settingKey         String         @map("setting_key")
+  version            Int
+  status             ApprovalStatus @default(DRAFT)
+  valueNumber        Float?         @map("value_number")
+  unit               String
+  rationale          String
+  sourceReferenceIds String[]       @map("source_reference_ids")
+  approvalId         String?        @map("approval_id")
+  createdBy          String         @map("created_by")
+  createdAt          DateTime       @default(now()) @map("created_at")
+
+  asset Asset @relation(fields: [assetId], references: [id])
+
+  @@unique([assetId, settingKey, version])
+  @@map("asset_settings")
+}
+
+/// Citable source: OEM manual, standard clause, site SOP, engineering calculation.
+model EngineeringReference {
+  id             String        @id @default(uuid())
+  companyId      String?       @map("company_id")
+  referenceKey   String        @map("reference_key")
+  kind           KnowledgeKind
+  title          String
+  publisher      String?
+  documentNumber String?       @map("document_number")
+  edition        String?
+  section        String?
+  url            String?
+  /// Object storage key (MinIO/GCS) of the controlled copy.
+  storageKey     String?       @map("storage_key")
+  sha256         String?
+  verified       Boolean       @default(false)
+  verifiedBy     String?       @map("verified_by")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  specifications AssetSpecification[]
+  knowledgeItems KnowledgeItem[]
+
+  @@unique([companyId, referenceKey])
+  @@map("engineering_references")
+}
+
+// ============================================================ IoT
+
+model Gateway {
+  id              String        @id @default(uuid())
+  companyId       String        @map("company_id")
+  facilityId      String        @map("facility_id")
+  serialNumber    String        @unique @map("serial_number")
+  name            String
+  status          GatewayStatus @default(PROVISIONED)
+  /// SHA-256 of the device credential. Plaintext is shown once at provisioning (same pattern as partner API keys).
+  credentialHash  String        @map("credential_hash")
+  firmwareVersion String?       @map("firmware_version")
+  agentVersion    String?       @map("agent_version")
+  lastSeenAt      DateTime?     @map("last_seen_at")
+  lastHealth      Json?         @map("last_health")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  facility   Facility               @relation(fields: [facilityId], references: [id])
+  devices    Device[]
+  dataPoints DataPoint[]
+  batches    TelemetryIngestBatch[]
+
+  @@index([companyId])
+  @@map("gateways")
+}
+
+/// Field device: transmitter, VFD, meter or BMS controller. Installation and isolation details are
+/// recorded because devices must be installed by qualified personnel with appropriate isolation/protection.
+model Device {
+  id                      String        @id @default(uuid())
+  companyId               String        @map("company_id")
+  gatewayId               String?       @map("gateway_id")
+  kind                    DeviceKind
+  protocol                FieldProtocol
+  /// Protocol address, e.g. "rtu1/11", "10.20.0.31:502", BACnet device instance.
+  address                 String?
+  manufacturer            String?
+  model                   String?
+  serialNumber            String?       @map("serial_number")
+  status                  DeviceStatus  @default(PLANNED)
+  installedAt             DateTime?     @map("installed_at")
+  installedBy             String?       @map("installed_by")
+  installationNotes       String?       @map("installation_notes")
+  /// Evidence item id of the signed installation / commissioning record.
+  commissioningEvidenceId String?       @map("commissioning_evidence_id")
+  createdAt               DateTime      @default(now()) @map("created_at")
+  updatedAt               DateTime      @updatedAt @map("updated_at")
+
+  gateway      Gateway?            @relation(fields: [gatewayId], references: [id])
+  dataPoints   DataPoint[]
+  calibrations SensorCalibration[]
+
+  @@index([companyId])
+  @@map("devices")
+}
+
+/// One channel / register / BMS object that produces readings.
+model DataPoint {
+  id                      String          @id @default(uuid())
+  companyId               String          @map("company_id")
+  gatewayId               String?         @map("gateway_id")
+  deviceId                String?         @map("device_id")
+  /// Gateway-local id used in telemetry batches, e.g. "AHU-001/final_filter_dp".
+  externalRef             String          @map("external_ref")
+  source                  DataPointSource
+  valueType               ValueType       @map("value_type")
+  unit                    String
+  measurementRangeMin     Float?          @map("measurement_range_min")
+  measurementRangeMax     Float?          @map("measurement_range_max")
+  samplingIntervalSeconds Int?            @map("sampling_interval_seconds")
+  staleAfterSeconds       Int             @map("stale_after_seconds")
+  status                  DataPointStatus @default(ACTIVE)
+  lastMeasuredAt          DateTime?       @map("last_measured_at")
+  createdAt               DateTime        @default(now()) @map("created_at")
+  updatedAt               DateTime        @updatedAt @map("updated_at")
+
+  gateway        Gateway?              @relation(fields: [gatewayId], references: [id])
+  device         Device?               @relation(fields: [deviceId], references: [id])
+  configurations SensorConfiguration[]
+  mappings       SensorMapping[]
+  calibrations   SensorCalibration[]
+
+  @@unique([gatewayId, externalRef])
+  @@index([companyId])
+  @@map("data_points")
+}
+
+/// Versioned acquisition config (scaling, register map). Changes are approval-controlled.
+model SensorConfiguration {
+  id             String         @id @default(uuid())
+  companyId      String         @map("company_id")
+  dataPointId    String         @map("data_point_id")
+  version        Int
+  status         ApprovalStatus @default(DRAFT)
+  protocolConfig Json           @map("protocol_config")
+  scaling        Json?
+  effectiveFrom  DateTime?      @map("effective_from")
+  approvalId     String?        @map("approval_id")
+  createdBy      String         @map("created_by")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  dataPoint DataPoint @relation(fields: [dataPointId], references: [id])
+
+  @@unique([dataPointId, version])
+  @@map("sensor_configurations")
+}
+
+/// Time-bounded link data point -> asset parameter. History kept so old telemetry stays attributable.
+model SensorMapping {
+  id            String    @id @default(uuid())
+  companyId     String    @map("company_id")
+  dataPointId   String    @map("data_point_id")
+  assetId       String    @map("asset_id")
+  parameterId   String    @map("parameter_id")
+  sensorSlotKey String?   @map("sensor_slot_key")
+  validFrom     DateTime  @map("valid_from")
+  validTo       DateTime? @map("valid_to")
+  mappedBy      String    @map("mapped_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  dataPoint DataPoint @relation(fields: [dataPointId], references: [id])
+  asset     Asset     @relation(fields: [assetId], references: [id])
+  parameter Parameter @relation(fields: [parameterId], references: [id])
+
+  @@index([assetId, parameterId])
+  @@map("sensor_mappings")
+}
+
+model SensorCalibration {
+  id                    String            @id @default(uuid())
+  companyId             String            @map("company_id")
+  deviceId              String?           @map("device_id")
+  dataPointId           String?           @map("data_point_id")
+  calibratedAt          DateTime          @map("calibrated_at")
+  dueAt                 DateTime?         @map("due_at")
+  method                String
+  result                CalibrationResult
+  asFound               Json?             @map("as_found")
+  asLeft                Json?             @map("as_left")
+  certificateEvidenceId String?           @map("certificate_evidence_id")
+  performedBy           String            @map("performed_by")
+  createdAt             DateTime          @default(now()) @map("created_at")
+
+  device    Device?    @relation(fields: [deviceId], references: [id])
+  dataPoint DataPoint? @relation(fields: [dataPointId], references: [id])
+
+  @@index([dataPointId, calibratedAt])
+  @@map("sensor_calibrations")
+}
+
+/// Portable instruments used by technicians (manometer, vibration meter, clamp meter).
+model MeasurementInstrument {
+  id                    String           @id @default(uuid())
+  companyId             String           @map("company_id")
+  kind                  String
+  manufacturer          String?
+  model                 String?
+  serialNumber          String           @map("serial_number")
+  calibrationValidUntil DateTime?        @map("calibration_valid_until")
+  certificateRef        String?          @map("certificate_ref")
+  status                InstrumentStatus @default(IN_SERVICE)
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+
+  measurements InspectionMeasurement[]
+
+  @@unique([companyId, serialNumber])
+  @@map("measurement_instruments")
+}
+
+/// Idempotency ledger for gateway uploads: a retried batch is acknowledged, not re-ingested.
+model TelemetryIngestBatch {
+  id           String            @id @default(uuid())
+  companyId    String            @map("company_id")
+  gatewayId    String            @map("gateway_id")
+  batchId      String            @map("batch_id")
+  sentAt       DateTime          @map("sent_at")
+  receivedAt   DateTime          @default(now()) @map("received_at")
+  buffered     Boolean           @default(false)
+  readingCount Int               @map("reading_count")
+  accepted     Int
+  rejected     Int
+  duplicates   Int
+  status       IngestBatchStatus
+  rejections   Json?
+
+  gateway Gateway @relation(fields: [gatewayId], references: [id])
+
+  @@unique([gatewayId, batchId])
+  @@index([companyId, receivedAt])
+  @@map("telemetry_ingest_batches")
+}
+
+model DeviceStatusEvent {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  gatewayId   String?  @map("gateway_id")
+  deviceId    String?  @map("device_id")
+  dataPointId String?  @map("data_point_id")
+  status      String
+  reason      String?
+  occurredAt  DateTime @map("occurred_at")
+  payload     Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, occurredAt])
+  @@index([dataPointId, occurredAt])
+  @@map("device_status_events")
+}
+
+// ============================================================ context awareness
+
+model ContextProfile {
+  id          String   @id @default(uuid())
+  companyId   String?  @map("company_id")
+  profileKey  String   @map("profile_key")
+  profileType String   @map("profile_type")
+  name        String
+  description String?
+  attributes  Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  areas OperationalArea[]
+
+  @@unique([companyId, profileKey])
+  @@map("context_profiles")
+}
+
+/// Approved environmental conditions an area must be kept within (temperature, RH, pressure cascade).
+model EnvironmentalRequirement {
+  id                 String          @id @default(uuid())
+  companyId          String          @map("company_id")
+  areaId             String          @map("area_id")
+  parameterKey       String          @map("parameter_key")
+  unit               String
+  minValue           Float?          @map("min_value")
+  maxValue           Float?          @map("max_value")
+  targetValue        Float?          @map("target_value")
+  occupancyState     OccupancyState? @map("occupancy_state")
+  version            Int
+  status             ApprovalStatus  @default(DRAFT)
+  sourceReferenceIds String[]        @map("source_reference_ids")
+  approvalId         String?         @map("approval_id")
+  createdAt          DateTime        @default(now()) @map("created_at")
+
+  area OperationalArea @relation(fields: [areaId], references: [id])
+
+  @@unique([areaId, parameterKey, occupancyState, version])
+  @@map("environmental_requirements")
+}
+
+model OperatingSchedule {
+  id        String   @id @default(uuid())
+  companyId String   @map("company_id")
+  areaId    String?  @map("area_id")
+  name      String
+  timezone  String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  area       OperationalArea?             @relation(fields: [areaId], references: [id])
+  rules      OperatingScheduleRule[]
+  exceptions OperatingScheduleException[]
+
+  @@index([companyId])
+  @@map("operating_schedules")
+}
+
+model OperatingScheduleRule {
+  id             String         @id @default(uuid())
+  scheduleId     String         @map("schedule_id")
+  /// ISO weekdays 1 (Mon) .. 7 (Sun)
+  daysOfWeek     Int[]          @map("days_of_week")
+  /// Local wall-clock "HH:MM" in the schedule's timezone
+  startTime      String         @map("start_time")
+  endTime        String         @map("end_time")
+  occupancyState OccupancyState @map("occupancy_state")
+
+  schedule OperatingSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@map("operating_schedule_rules")
+}
+
+model OperatingScheduleException {
+  id             String         @id @default(uuid())
+  scheduleId     String         @map("schedule_id")
+  date           DateTime       @db.Date
+  startTime      String?        @map("start_time")
+  endTime        String?        @map("end_time")
+  occupancyState OccupancyState @map("occupancy_state")
+  reason         String?
+
+  schedule OperatingSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, date])
+  @@map("operating_schedule_exceptions")
+}
+
+/// Append-only criticality history for assets and areas (who decided, why, on which factors).
+model CriticalityAssessment {
+  id          String      @id @default(uuid())
+  companyId   String      @map("company_id")
+  assetId     String?     @map("asset_id")
+  areaId      String?     @map("area_id")
+  criticality Criticality
+  rationale   String
+  factors     Json?
+  assessedBy  String      @map("assessed_by")
+  assessedAt  DateTime    @default(now()) @map("assessed_at")
+
+  asset Asset?           @relation(fields: [assetId], references: [id])
+  area  OperationalArea? @relation(fields: [areaId], references: [id])
+
+  @@index([assetId, assessedAt])
+  @@index([areaId, assessedAt])
+  @@map("criticality_assessments")
+}
+
+// ============================================================ engineering knowledge
+
+model KnowledgeItem {
+  id                String         @id @default(uuid())
+  companyId         String?        @map("company_id")
+  knowledgeKey      String         @map("knowledge_key")
+  kind              KnowledgeKind
+  title             String
+  equipmentTypeKeys String[]       @map("equipment_type_keys")
+  componentTypes    String[]       @map("component_types")
+  body              String?
+  referenceId       String?        @map("reference_id")
+  version           Int            @default(1)
+  status            ApprovalStatus @default(DRAFT)
+  createdBy         String?        @map("created_by")
+  createdAt         DateTime       @default(now()) @map("created_at")
+
+  reference EngineeringReference? @relation(fields: [referenceId], references: [id])
+
+  @@unique([companyId, knowledgeKey, version])
+  @@map("knowledge_items")
+}
+
+model FailureMode {
+  id               String         @id @default(uuid())
+  companyId        String?        @map("company_id")
+  failureModeKey   String         @map("failure_mode_key")
+  equipmentTypeKey String         @map("equipment_type_key")
+  componentType    String         @map("component_type")
+  name             String
+  description      String?
+  effects          String?
+  status           ApprovalStatus @default(DRAFT)
+  createdAt        DateTime       @default(now()) @map("created_at")
+
+  symptoms          FailureModeSymptom[]
+  correctiveActions CorrectiveAction[]
+
+  @@unique([companyId, failureModeKey])
+  @@map("failure_modes")
+}
+
+model FailureSymptom {
+  id            String   @id @default(uuid())
+  companyId     String?  @map("company_id")
+  symptomKey    String   @map("symptom_key")
+  name          String
+  description   String?
+  parameterKeys String[] @map("parameter_keys")
+  ruleKeys      String[] @map("rule_keys")
+
+  failureModes FailureModeSymptom[]
+
+  @@unique([companyId, symptomKey])
+  @@map("failure_symptoms")
+}
+
+model FailureModeSymptom {
+  id            String          @id @default(uuid())
+  failureModeId String          @map("failure_mode_id")
+  symptomId     String          @map("symptom_id")
+  relation      SymptomRelation
+
+  failureMode FailureMode    @relation(fields: [failureModeId], references: [id])
+  symptom     FailureSymptom @relation(fields: [symptomId], references: [id])
+
+  @@unique([failureModeId, symptomId])
+  @@map("failure_mode_symptoms")
+}
+
+model CorrectiveAction {
+  id             String  @id @default(uuid())
+  failureModeId  String  @map("failure_mode_id")
+  actionKey      String  @map("action_key")
+  description    String
+  requirementKey String? @map("requirement_key")
+  procedureKey   String? @map("procedure_key")
+
+  failureMode FailureMode @relation(fields: [failureModeId], references: [id])
+
+  @@unique([failureModeId, actionKey])
+  @@map("corrective_actions")
+}
+
+// ============================================================ rules and condition monitoring
+
+model EngineeringRule {
+  id        String   @id @default(uuid())
+  companyId String?  @map("company_id")
+  ruleKey   String   @map("rule_key")
+  name      String
+  ruleType  String   @map("rule_type")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  versions   EngineeringRuleVersion[]
+  ruleStates RuleState[]
+  anomalies  Anomaly[]
+
+  @@unique([companyId, ruleKey])
+  @@map("engineering_rules")
+}
+
+/// Immutable once APPROVED. `document` is hvactor.assurance.engineering-rule/v1 JSON.
+model EngineeringRuleVersion {
+  id             String         @id @default(uuid())
+  ruleId         String         @map("rule_id")
+  version        String
+  status         ApprovalStatus @default(DRAFT)
+  document       Json
+  documentSha256 String         @map("document_sha256")
+  effectiveFrom  DateTime?      @map("effective_from")
+  effectiveTo    DateTime?      @map("effective_to")
+  approvalId     String?        @map("approval_id")
+  createdBy      String?        @map("created_by")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  rule        EngineeringRule  @relation(fields: [ruleId], references: [id])
+  evaluations RuleEvaluation[]
+
+  @@unique([ruleId, version])
+  @@map("engineering_rule_versions")
+}
+
+/// Evaluation log. Written on every outcome CHANGE and on a sampled heartbeat, not on every tick (volume).
+model RuleEvaluation {
+  id            String      @id @default(uuid())
+  companyId     String      @map("company_id")
+  assetId       String      @map("asset_id")
+  ruleVersionId String      @map("rule_version_id")
+  evaluatedAt   DateTime    @map("evaluated_at")
+  operatingMode String      @map("operating_mode")
+  outcome       RuleOutcome
+  simulation    Boolean     @default(false)
+  observed      Json
+  limitsUsed    Json        @map("limits_used")
+  settingsUsed  Json        @map("settings_used")
+  reasons       String[]
+  explanation   String
+
+  ruleVersion EngineeringRuleVersion @relation(fields: [ruleVersionId], references: [id])
+
+  @@index([assetId, ruleVersionId, evaluatedAt])
+  @@index([companyId, evaluatedAt])
+  @@map("rule_evaluations")
+}
+
+/// Persistence/debounce state per (asset, rule). Mirrors assurance-core AnomalyState.
+model RuleState {
+  id             String       @id @default(uuid())
+  companyId      String       @map("company_id")
+  assetId        String       @map("asset_id")
+  ruleId         String       @map("rule_id")
+  phase          AnomalyPhase @default(CLEAR)
+  conditionSince DateTime?    @map("condition_since")
+  unknownSince   DateTime?    @map("unknown_since")
+  lastOutcome    RuleOutcome? @map("last_outcome")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  asset Asset           @relation(fields: [assetId], references: [id])
+  rule  EngineeringRule @relation(fields: [ruleId], references: [id])
+
+  @@unique([assetId, ruleId])
+  @@map("rule_states")
+}
+
+model Anomaly {
+  id               String        @id @default(uuid())
+  companyId        String        @map("company_id")
+  assetId          String        @map("asset_id")
+  componentId      String?       @map("component_id")
+  ruleId           String        @map("rule_id")
+  ruleVersionId    String        @map("rule_version_id")
+  /// asset_id:rule_key. Unique while open (partial index in SQL migration).
+  dedupeKey        String        @map("dedupe_key")
+  status           AnomalyStatus @default(ACTIVE)
+  severity         Severity
+  anomalyType      String        @map("anomaly_type")
+  conditionSince   DateTime      @map("condition_since")
+  raisedAt         DateTime      @map("raised_at")
+  lastEvaluatedAt  DateTime      @map("last_evaluated_at")
+  dataUnknownSince DateTime?     @map("data_unknown_since")
+  clearedAt        DateTime?     @map("cleared_at")
+  clearedBy        String?       @map("cleared_by")
+  observed         Json
+  limitsUsed       Json          @map("limits_used")
+  explanation      String
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  asset           Asset                       @relation(fields: [assetId], references: [id])
+  rule            EngineeringRule             @relation(fields: [ruleId], references: [id])
+  alerts          Alert[]
+  recommendations MaintenanceRecommendation[]
+
+  @@index([companyId, status])
+  @@index([assetId, status])
+  @@map("anomalies")
+}
+
+model Alert {
+  id         String      @id @default(uuid())
+  companyId  String      @map("company_id")
+  anomalyId  String?     @map("anomaly_id")
+  assetId    String      @map("asset_id")
+  severity   Severity
+  status     AlertStatus @default(OPEN)
+  title      String
+  message    String
+  createdAt  DateTime    @default(now()) @map("created_at")
+  resolvedAt DateTime?   @map("resolved_at")
+
+  anomaly          Anomaly?               @relation(fields: [anomalyId], references: [id])
+  acknowledgements AlertAcknowledgement[]
+
+  @@index([companyId, status, createdAt])
+  @@map("alerts")
+}
+
+model AlertAcknowledgement {
+  id             String   @id @default(uuid())
+  companyId      String   @map("company_id")
+  alertId        String   @map("alert_id")
+  userId         String   @map("user_id")
+  comment        String?
+  acknowledgedAt DateTime @default(now()) @map("acknowledged_at")
+
+  alert Alert @relation(fields: [alertId], references: [id])
+
+  @@map("alert_acknowledgements")
+}
+
+// ============================================================ maintenance requirements, procedures, recommendations
+
+model MaintenanceRequirement {
+  id               String   @id @default(uuid())
+  companyId        String?  @map("company_id")
+  requirementKey   String   @map("requirement_key")
+  title            String
+  equipmentTypeKey String   @map("equipment_type_key")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  versions MaintenanceRequirementVersion[]
+
+  @@unique([companyId, requirementKey])
+  @@map("maintenance_requirements")
+}
+
+model MaintenanceRequirementVersion {
+  id             String         @id @default(uuid())
+  requirementId  String         @map("requirement_id")
+  version        String
+  status         ApprovalStatus @default(DRAFT)
+  document       Json
+  documentSha256 String         @map("document_sha256")
+  approvalId     String?        @map("approval_id")
+  createdBy      String?        @map("created_by")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  requirement     MaintenanceRequirement      @relation(fields: [requirementId], references: [id])
+  recommendations MaintenanceRecommendation[]
+  records         AssuranceRecord[]
+
+  @@unique([requirementId, version])
+  @@map("maintenance_requirement_versions")
+}
+
+model MaintenanceProcedure {
+  id                String   @id @default(uuid())
+  companyId         String?  @map("company_id")
+  procedureKey      String   @map("procedure_key")
+  title             String
+  equipmentTypeKeys String[] @map("equipment_type_keys")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  versions MaintenanceProcedureVersion[]
+
+  @@unique([companyId, procedureKey])
+  @@map("maintenance_procedures")
+}
+
+/// A procedure version IS the digital inspection template version. Immutable once APPROVED.
+model MaintenanceProcedureVersion {
+  id             String         @id @default(uuid())
+  procedureId    String         @map("procedure_id")
+  version        String
+  status         ApprovalStatus @default(DRAFT)
+  document       Json
+  documentSha256 String         @map("document_sha256")
+  approvalId     String?        @map("approval_id")
+  createdBy      String?        @map("created_by")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  procedure   MaintenanceProcedure @relation(fields: [procedureId], references: [id])
+  records     AssuranceRecord[]
+  inspections InspectionInstance[]
+
+  @@unique([procedureId, version])
+  @@map("maintenance_procedure_versions")
+}
+
+/// Engine-proposed or user-raised need for maintenance. Never becomes a work order without a human decision.
+model MaintenanceRecommendation {
+  id                   String               @id @default(uuid())
+  companyId            String               @map("company_id")
+  assetId              String               @map("asset_id")
+  requirementVersionId String               @map("requirement_version_id")
+  anomalyId            String?              @map("anomaly_id")
+  triggerKind          TriggerKind          @map("trigger_kind")
+  priority             Priority
+  status               RecommendationStatus @default(PROPOSED)
+  explanation          String
+  dueBy                DateTime?            @map("due_by")
+  proposedBy           String               @map("proposed_by")
+  proposedAt           DateTime             @default(now()) @map("proposed_at")
+  decidedBy            String?              @map("decided_by")
+  decidedAt            DateTime?            @map("decided_at")
+  decisionComment      String?              @map("decision_comment")
+
+  asset              Asset                         @relation(fields: [assetId], references: [id])
+  requirementVersion MaintenanceRequirementVersion @relation(fields: [requirementVersionId], references: [id])
+  anomaly            Anomaly?                      @relation(fields: [anomalyId], references: [id])
+  records            AssuranceRecord[]
+
+  @@index([companyId, status])
+  @@index([assetId, status])
+  @@map("maintenance_recommendations")
+}
+
+// ============================================================ assurance cycle
+
+/// One maintenance assurance cycle: trigger -> work order -> execution -> verification -> outcome.
+/// Three independent statuses; assurance_status is derived (cached for queries, recomputed on every change).
+model AssuranceRecord {
+  id                        String             @id @default(uuid())
+  companyId                 String             @map("company_id")
+  recordNumber              String             @map("record_number")
+  assetId                   String             @map("asset_id")
+  recommendationId          String?            @map("recommendation_id")
+  requirementVersionId      String             @map("requirement_version_id")
+  procedureVersionId        String             @map("procedure_version_id")
+  triggerKind               TriggerKind        @map("trigger_kind")
+  triggerRuleKey            String?            @map("trigger_rule_key")
+  executionStatus           ExecutionStatus    @default(NOT_STARTED) @map("execution_status")
+  verificationStatus        VerificationStatus @default(NOT_SUBMITTED) @map("verification_status")
+  outcomeStatus             OutcomeStatus      @default(PENDING_MEASUREMENT) @map("outcome_status")
+  assuranceStatus           AssuranceStatus    @default(OPEN) @map("assurance_status")
+  engineeringReviewRequired Boolean            @default(false) @map("engineering_review_required")
+  engineeringReviewedBy     String?            @map("engineering_reviewed_by")
+  engineeringReviewedAt     DateTime?          @map("engineering_reviewed_at")
+  /// User ids of lead + crew, for segregation-of-duties checks.
+  performedBy               String[]           @map("performed_by")
+  telemetryWindowEndsAt     DateTime?          @map("telemetry_window_ends_at")
+  sealedAt                  DateTime?          @map("sealed_at")
+  sealedBy                  String?            @map("sealed_by")
+  /// hvactor.assurance.record/v1 snapshot, written once at sealing.
+  finalSnapshot             Json?              @map("final_snapshot")
+  snapshotSha256            String?            @map("snapshot_sha256")
+  createdAt                 DateTime           @default(now()) @map("created_at")
+  updatedAt                 DateTime           @updatedAt @map("updated_at")
+
+  asset              Asset                         @relation(fields: [assetId], references: [id])
+  recommendation     MaintenanceRecommendation?    @relation(fields: [recommendationId], references: [id])
+  requirementVersion MaintenanceRequirementVersion @relation(fields: [requirementVersionId], references: [id])
+  procedureVersion   MaintenanceProcedureVersion   @relation(fields: [procedureVersionId], references: [id])
+  workOrderLinks     FsmWorkOrderLink[]
+  inspections        InspectionInstance[]
+  evidence           EvidenceItem[]
+  evaluations        VerificationEvaluation[]
+  events             AssuranceRecordEvent[]
+
+  @@unique([companyId, recordNumber])
+  @@index([companyId, assuranceStatus])
+  @@index([assetId, createdAt])
+  @@map("assurance_records")
+}
+
+/// Link to the work order in the FSM (HVACtor jobs.jobs, or an external FSM). Soft reference.
+model FsmWorkOrderLink {
+  id                String    @id @default(uuid())
+  companyId         String    @map("company_id")
+  assuranceRecordId String    @map("assurance_record_id")
+  fsm               FsmKind
+  /// jobs.jobs.id (HVACTOR) or external id
+  fsmJobId          String    @map("fsm_job_id")
+  fsmJobNumber      String?   @map("fsm_job_number")
+  /// jobs.work_orders.id when the job has a work order
+  fsmWorkOrderId    String?   @map("fsm_work_order_id")
+  fsmStatus         String?   @map("fsm_status")
+  lastSyncedAt      DateTime? @map("last_synced_at")
+  /// Idempotency-Key used to create the job, so a retry never creates a second job.
+  idempotencyKey    String    @unique @map("idempotency_key")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
+
+  @@unique([companyId, fsm, fsmJobId])
+  @@map("fsm_work_order_links")
+}
+
+model InspectionInstance {
+  id                 String           @id @default(uuid())
+  companyId          String           @map("company_id")
+  assuranceRecordId  String           @map("assurance_record_id")
+  procedureVersionId String           @map("procedure_version_id")
+  status             InspectionStatus @default(NOT_STARTED)
+  /// Asset configuration at issue time, and the rendered form (conditions applied), frozen.
+  configuration      Json
+  renderedForm       Json             @map("rendered_form")
+  startedAt          DateTime?        @map("started_at")
+  startedBy          String?          @map("started_by")
+  submittedAt        DateTime?        @map("submitted_at")
+  submittedBy        String?          @map("submitted_by")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  record           AssuranceRecord             @relation(fields: [assuranceRecordId], references: [id])
+  procedureVersion MaintenanceProcedureVersion @relation(fields: [procedureVersionId], references: [id])
+  responses        InspectionResponse[]
+  measurements     InspectionMeasurement[]
+  findings         InspectionFinding[]
+
+  @@index([assuranceRecordId])
+  @@map("inspection_instances")
+}
+
+/// Append-only: a correction is a new revision; the latest revision per step is current.
+model InspectionResponse {
+  id               String   @id @default(uuid())
+  companyId        String   @map("company_id")
+  inspectionId     String   @map("inspection_id")
+  stepKey          String   @map("step_key")
+  revision         Int      @default(1)
+  completed        Boolean
+  value            Json?
+  notes            String?
+  respondedBy      String   @map("responded_by")
+  respondedAt      DateTime @map("responded_at")
+  /// Client-generated id for offline replay; duplicates are ignored.
+  clientMutationId String   @unique @map("client_mutation_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  inspection InspectionInstance @relation(fields: [inspectionId], references: [id])
+
+  @@unique([inspectionId, stepKey, revision])
+  @@map("inspection_responses")
+}
+
+model InspectionMeasurement {
+  id                          String            @id @default(uuid())
+  companyId                   String            @map("company_id")
+  inspectionId                String            @map("inspection_id")
+  measurementKey              String            @map("measurement_key")
+  revision                    Int               @default(1)
+  phase                       MeasurementPhase
+  value                       Float
+  unit                        String
+  uncertainty                 Float?
+  method                      MeasurementMethod
+  instrumentId                String?           @map("instrument_id")
+  measuredAt                  DateTime          @map("measured_at")
+  telemetryWindowStart        DateTime?         @map("telemetry_window_start")
+  telemetryWindowEnd          DateTime?         @map("telemetry_window_end")
+  sampleCount                 Int?              @map("sample_count")
+  operatingConditionConfirmed Boolean?          @map("operating_condition_confirmed")
+  recordedBy                  String            @map("recorded_by")
+  clientMutationId            String            @unique @map("client_mutation_id")
+  createdAt                   DateTime          @default(now()) @map("created_at")
+
+  inspection InspectionInstance     @relation(fields: [inspectionId], references: [id])
+  instrument MeasurementInstrument? @relation(fields: [instrumentId], references: [id])
+
+  @@unique([inspectionId, measurementKey, revision])
+  @@map("inspection_measurements")
+}
+
+model InspectionFinding {
+  id               String      @id @default(uuid())
+  companyId        String      @map("company_id")
+  inspectionId     String      @map("inspection_id")
+  stepKey          String      @map("step_key")
+  defect           DefectLevel
+  description      String?
+  resolved         Boolean     @default(false)
+  resolvedBy       String?     @map("resolved_by")
+  resolvedAt       DateTime?   @map("resolved_at")
+  resolutionNote   String?     @map("resolution_note")
+  /// Corrective maintenance raised from this finding.
+  recommendationId String?     @map("recommendation_id")
+  createdAt        DateTime    @default(now()) @map("created_at")
+
+  inspection InspectionInstance @relation(fields: [inspectionId], references: [id])
+
+  @@index([inspectionId])
+  @@map("inspection_findings")
+}
+
+/// Evidence with content hash. May point to an existing FSM photo (jobs.job_photos) instead of a new upload.
+model EvidenceItem {
+  id                String       @id @default(uuid())
+  companyId         String       @map("company_id")
+  assuranceRecordId String?      @map("assurance_record_id")
+  inspectionId      String?      @map("inspection_id")
+  stepKey           String?      @map("step_key")
+  kind              EvidenceKind
+  storageKey        String       @map("storage_key")
+  sha256            String
+  mimeType          String       @map("mime_type")
+  sizeBytes         Int          @map("size_bytes")
+  /// Soft ref jobs.job_photos.id
+  fsmJobPhotoId     String?      @map("fsm_job_photo_id")
+  capturedAt        DateTime     @map("captured_at")
+  capturedBy        String       @map("captured_by")
+  createdAt         DateTime     @default(now()) @map("created_at")
+
+  record AssuranceRecord? @relation(fields: [assuranceRecordId], references: [id])
+
+  @@index([assuranceRecordId])
+  @@index([inspectionId, stepKey])
+  @@map("evidence_items")
+}
+
+/// Every run of the verification engine, with its inputs hash, so any outcome can be re-derived.
+model VerificationEvaluation {
+  id                          String              @id @default(uuid())
+  companyId                   String              @map("company_id")
+  assuranceRecordId           String              @map("assurance_record_id")
+  procedureVersionId          String              @map("procedure_version_id")
+  trigger                     VerificationTrigger
+  evaluatedAt                 DateTime            @map("evaluated_at")
+  criteria                    Json
+  outcome                     OutcomeStatus
+  outcomeExplanation          String              @map("outcome_explanation")
+  suggestedVerificationStatus VerificationStatus  @map("suggested_verification_status")
+  engineeringReviewRequired   Boolean             @map("engineering_review_required")
+  caveats                     String[]
+  inputsSha256                String              @map("inputs_sha256")
+  engineVersion               String              @map("engine_version")
+
+  record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
+
+  @@index([assuranceRecordId, evaluatedAt])
+  @@map("verification_evaluations")
+}
+
+/// Append-only, hash-chained status history of an assurance record.
+model AssuranceRecordEvent {
+  id                String   @id @default(uuid())
+  companyId         String   @map("company_id")
+  assuranceRecordId String   @map("assurance_record_id")
+  seq               Int
+  eventType         String   @map("event_type")
+  statusKind        String?  @map("status_kind")
+  fromStatus        String?  @map("from_status")
+  toStatus          String?  @map("to_status")
+  actorId           String   @map("actor_id")
+  actorRoles        String[] @map("actor_roles")
+  justification     String?
+  payload           Json?
+  occurredAt        DateTime @default(now()) @map("occurred_at")
+  prevHash          String?  @map("prev_hash")
+  entryHash         String   @map("entry_hash")
+
+  record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
+
+  @@unique([assuranceRecordId, seq])
+  @@map("assurance_record_events")
+}
+
+model AssuranceReport {
+  id          String      @id @default(uuid())
+  companyId   String      @map("company_id")
+  scope       ReportScope
+  scopeId     String      @map("scope_id")
+  periodStart DateTime    @map("period_start")
+  periodEnd   DateTime    @map("period_end")
+  parameters  Json?
+  storageKey  String      @map("storage_key")
+  sha256      String
+  generatedBy String      @map("generated_by")
+  generatedAt DateTime    @default(now()) @map("generated_at")
+
+  @@index([companyId, scope, scopeId])
+  @@map("assurance_reports")
+}
+
+// ============================================================ governance
+
+/// One human decision on a governed object. The subject row stores approval_id once approved.
+model Approval {
+  id                 String           @id @default(uuid())
+  companyId          String           @map("company_id")
+  subjectType        ApprovalSubject  @map("subject_type")
+  subjectId          String           @map("subject_id")
+  decision           ApprovalDecision
+  decidedBy          String           @map("decided_by")
+  decidedRole        AssuranceRole    @map("decided_role")
+  decidedAt          DateTime         @default(now()) @map("decided_at")
+  comment            String?
+  sourceReferenceIds String[]         @map("source_reference_ids")
+  /// Author of the subject; must differ from decidedBy (CHECK in SQL migration).
+  authoredBy         String           @map("authored_by")
+  subjectSha256      String?          @map("subject_sha256")
+
+  @@index([companyId, subjectType, subjectId])
+  @@map("approvals")
+}
+
+/// Tenant-wide, append-only, hash-chained audit trail of configuration changes.
+model ConfigurationChange {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  seq        BigInt
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  action     String
+  before     Json?
+  after      Json?
+  actorId    String   @map("actor_id")
+  actorRoles String[] @map("actor_roles")
+  reason     String?
+  occurredAt DateTime @default(now()) @map("occurred_at")
+  prevHash   String?  @map("prev_hash")
+  entryHash  String   @map("entry_hash")
+
+  @@unique([companyId, seq])
+  @@index([entityType, entityId])
+  @@map("configuration_changes")
+}
+
+/// Assurance-specific roles layered on the FSM's RBAC (FSM Role enum unchanged).
+model UserAssuranceRole {
+  id             String        @id @default(uuid())
+  companyId      String        @map("company_id")
+  /// FSM user id (JWT sub / crm users)
+  userId         String        @map("user_id")
+  role           AssuranceRole
+  /// Optional restriction to one facility; NULL = whole tenant.
+  facilityId     String?       @map("facility_id")
+  /// Professional registration / competency evidence for HVAC_ENGINEER.
+  competencyNote String?       @map("competency_note")
+  grantedBy      String        @map("granted_by")
+  grantedAt      DateTime      @default(now()) @map("granted_at")
+  revokedAt      DateTime?     @map("revoked_at")
+
+  @@index([companyId, userId])
+  @@map("user_assurance_roles")
+}
+
+/// Transactional outbox. Relay publishes to BullMQ queue `assurance-events` (packages/queue).
+model OutboxEvent {
+  id          String       @id @default(uuid())
+  companyId   String       @map("company_id")
+  eventId     String       @unique @map("event_id")
+  eventType   String       @map("event_type")
+  subject     String
+  payload     Json
+  status      OutboxStatus @default(PENDING)
+  attempts    Int          @default(0)
+  availableAt DateTime     @default(now()) @map("available_at")
+  publishedAt DateTime?    @map("published_at")
+  lastError   String?      @map("last_error")
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  @@index([status, availableAt])
+  @@map("outbox_events")
+}
+
+/// API idempotency (Idempotency-Key header) for mutating endpoints.
+model IdempotencyKey {
+  id             String   @id @default(uuid())
+  companyId      String   @map("company_id")
+  key            String
+  requestSha256  String   @map("request_sha256")
+  responseStatus Int      @map("response_status")
+  responseBody   Json?    @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at")
+  expiresAt      DateTime @map("expires_at")
+
+  @@unique([companyId, key])
+  @@map("idempotency_keys")
+}

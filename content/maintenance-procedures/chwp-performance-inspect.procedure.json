@@ -1,0 +1,120 @@
+{
+  "schema": "hvactor.assurance.maintenance-procedure/v1",
+  "procedureKey": "CHWP.PROC.PERFORMANCE_INSPECT",
+  "version": "0.1.0",
+  "status": "DRAFT",
+  "illustrative": true,
+  "title": "Chilled-water pump performance inspection",
+  "objective": "Measure the pump's operating point (suction and discharge pressure, differential pressure, speed, current and flow where available), verify the instrumentation, and determine whether the pump performs within the approved operating window and within the approved tolerance of the approved pump-curve reference point at the reference speed.",
+  "equipmentTypes": ["CHW_PUMP"],
+  "componentTypes": ["PUMP_CASING", "IMPELLER", "MOTOR"],
+  "requirementKeys": ["CHWP.REQ.PERFORMANCE_INSPECT"],
+  "triggers": [
+    { "kind": "RULE", "ruleKey": "CHWP.DP_OUT_OF_APPROVED_WINDOW", "description": "Differential pressure outside approved window" },
+    { "kind": "RULE", "ruleKey": "CHWP.SUCTION_PRESSURE_LOW", "description": "Suction pressure below approved minimum" },
+    { "kind": "TIME_BASED", "description": "Approved performance inspection interval reached" }
+  ],
+  "competency": ["HVAC / mechanical technician with hydronic system experience"],
+  "estimatedDurationMinutes": null,
+  "tools": [
+    { "key": "test_gauge", "label": "Calibrated test pressure gauge or digital pressure meter", "calibrationRequired": true },
+    { "key": "tachometer", "label": "Optical tachometer", "calibrationRequired": true },
+    { "key": "ultrasonic_flowmeter", "label": "Clamp-on ultrasonic flow meter (only where no permanent flow meter exists and suitable straight pipe is available)", "calibrationRequired": true }
+  ],
+  "materials": [],
+  "safety": {
+    "isolationRequired": false,
+    "lockoutTagoutRequired": false,
+    "permitsRequired": ["Site work permit where required"],
+    "hazards": ["Rotating equipment (work from outside guards)", "Pressurised water at gauge connections", "Hot or cold surfaces", "Slip hazard"],
+    "precautions": [
+      "This is a running inspection: do not remove guards or open electrical enclosures.",
+      "Connect test gauges only at existing isolatable test points; open and close gauge cocks slowly.",
+      "Any corrective work needing isolation (strainer cleaning, impeller inspection, venting the casing) is raised as a separate work order."
+    ],
+    "ppe": ["Gloves", "Eye protection", "Hearing protection"],
+    "siteRulesApply": true
+  },
+  "oemValuesRequired": [
+    { "key": "pump_curve_reference", "label": "Pump curve for the installed impeller diameter", "usedIn": ["Approved design value and window for chwp.differential_pressure"], "blocking": true },
+    { "key": "npsh_required_at_duty", "label": "NPSH required at duty point", "usedIn": ["Approved warning-low limit for chwp.suction.pressure"], "blocking": true },
+    { "key": "min_continuous_flow", "label": "Minimum continuous stable flow", "usedIn": ["perf.flow interpretation"], "blocking": false }
+  ],
+  "sections": [
+    {
+      "key": "prep", "title": "Preparation", "phase": "PREPARATION",
+      "steps": [
+        { "key": "prep.notify", "title": "Notify operator", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Inform the operator that a running performance inspection is under way and that no setpoint or valve changes should be made during it." },
+        { "key": "prep.control_state", "title": "Record control state", "stepType": "TEXT", "required": true, "instruction": "Record the pump control mode, active setpoint, which pumps are running (duty/standby) and the position of the discharge balancing valve." },
+        { "key": "prep.steady", "title": "Confirm steady operation", "stepType": "CHECK", "required": true, "instruction": "Confirm the pump has been running steadily (speed and pressures stable) outside any start-up transient." }
+      ]
+    },
+    {
+      "key": "pre", "title": "As-found operating point", "phase": "PRE_MEASUREMENT",
+      "steps": [
+        { "key": "pre.freq", "title": "Drive frequency", "stepType": "MEASUREMENT", "required": true, "condition": { "option": "speed_control", "in": ["VFD"] }, "instruction": "Record drive output frequency.", "measurement": { "measurementKey": "pre.freq", "parameterKey": "chwp.output_frequency", "quantity": "frequency", "unit": "Hz", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "pre.suction", "title": "Suction pressure", "stepType": "MEASUREMENT", "required": true, "instruction": "Record suction pressure from the transmitter (telemetry average).", "measurement": { "measurementKey": "pre.suction", "parameterKey": "chwp.suction.pressure", "quantity": "pressure", "unit": "kPa", "phase": "PRE", "methods": ["TELEMETRY_WINDOW"], "telemetryWindowSeconds": 600 } },
+        { "key": "pre.discharge", "title": "Discharge pressure", "stepType": "MEASUREMENT", "required": true, "instruction": "Record discharge pressure from the transmitter (telemetry average).", "measurement": { "measurementKey": "pre.discharge", "parameterKey": "chwp.discharge.pressure", "quantity": "pressure", "unit": "kPa", "phase": "PRE", "methods": ["TELEMETRY_WINDOW"], "telemetryWindowSeconds": 600 } },
+        { "key": "pre.dp", "title": "Differential pressure", "stepType": "MEASUREMENT", "required": true, "instruction": "Differential pressure is calculated by the app as discharge minus suction from the same time window.", "measurement": { "measurementKey": "pre.dp", "parameterKey": "chwp.differential_pressure", "quantity": "differential_pressure", "unit": "kPa", "phase": "PRE", "methods": ["TELEMETRY_WINDOW"], "telemetryWindowSeconds": 600 } }
+      ]
+    },
+    {
+      "key": "insp", "title": "Instrument verification and inspection", "phase": "INSPECTION",
+      "steps": [
+        { "key": "insp.gauge_suction", "title": "Cross-check suction transmitter", "stepType": "SELECTION", "required": true, "instruction": "Connect the calibrated test gauge at the suction test point and compare with the transmitter.", "options": [
+          { "value": "AGREES", "label": "Agrees within combined instrument accuracy", "defect": "NONE" },
+          { "value": "DISAGREES", "label": "Disagrees - transmitter calibration required", "defect": "MAJOR" },
+          { "value": "NO_TEST_POINT", "label": "No test point available", "defect": "MINOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.gauge_discharge", "title": "Cross-check discharge transmitter", "stepType": "SELECTION", "required": true, "instruction": "Compare the calibrated test gauge at the discharge test point with the transmitter.", "options": [
+          { "value": "AGREES", "label": "Agrees within combined instrument accuracy", "defect": "NONE" },
+          { "value": "DISAGREES", "label": "Disagrees - transmitter calibration required", "defect": "MAJOR" },
+          { "value": "NO_TEST_POINT", "label": "No test point available", "defect": "MINOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.noise", "title": "Noise and cavitation", "stepType": "SELECTION", "required": true, "instruction": "Listen at the pump casing and suction.", "options": [
+          { "value": "NORMAL", "label": "Normal", "defect": "NONE" },
+          { "value": "CAVITATION", "label": "Crackling / gravel-like noise", "defect": "MAJOR" },
+          { "value": "AIR", "label": "Gurgling (possible air entrainment)", "defect": "MINOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.valves", "title": "Valve positions", "stepType": "SELECTION", "required": true, "instruction": "Confirm suction and discharge isolation valves are fully open and the non-return valve operates normally.", "options": [
+          { "value": "OK", "label": "Correct", "defect": "NONE" },
+          { "value": "THROTTLED", "label": "Isolation valve found partially closed (state which, do not change without operator agreement)", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.flow", "title": "Flow measurement", "stepType": "MEASUREMENT", "required": false, "condition": { "option": "flow_measurement", "in": ["BMS_FLOW_METER", "CLAMP_ON_ULTRASONIC"] }, "instruction": "Record flow from the permanent meter or the clamp-on meter (state installation location and straight-run lengths in notes).", "measurement": { "measurementKey": "post.flow", "parameterKey": "chwp.flow", "quantity": "volume_flow", "unit": "L/s", "phase": "DURING", "methods": ["BMS_READING", "MANUAL_INSTRUMENT"], "instrumentToolKey": "ultrasonic_flowmeter" } },
+        { "key": "insp.speed_manual", "title": "Shaft speed (fixed-speed pumps)", "stepType": "MEASUREMENT", "required": true, "condition": { "option": "speed_control", "in": ["FIXED"] }, "instruction": "Measure shaft speed with the tachometer.", "measurement": { "measurementKey": "post.speed", "parameterKey": "chwp.speed", "quantity": "rotational_speed", "unit": "rpm", "phase": "DURING", "methods": ["MANUAL_INSTRUMENT"], "instrumentToolKey": "tachometer" } }
+      ]
+    },
+    {
+      "key": "post", "title": "Final (as-left) operating point", "phase": "POST_MEASUREMENT",
+      "steps": [
+        { "key": "post.freq", "title": "Drive frequency", "stepType": "MEASUREMENT", "required": true, "condition": { "option": "speed_control", "in": ["VFD"] }, "instruction": "Record drive output frequency at the end of the inspection.", "measurement": { "measurementKey": "post.freq", "parameterKey": "chwp.output_frequency", "quantity": "frequency", "unit": "Hz", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "post.suction", "title": "Suction pressure", "stepType": "MEASUREMENT", "required": true, "instruction": "Record suction pressure.", "measurement": { "measurementKey": "post.suction", "parameterKey": "chwp.suction.pressure", "quantity": "pressure", "unit": "kPa", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "test_gauge" } },
+        { "key": "post.discharge", "title": "Discharge pressure", "stepType": "MEASUREMENT", "required": true, "instruction": "Record discharge pressure.", "measurement": { "measurementKey": "post.discharge", "parameterKey": "chwp.discharge.pressure", "quantity": "pressure", "unit": "kPa", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "test_gauge" } },
+        { "key": "post.dp", "title": "Differential pressure", "stepType": "MEASUREMENT", "required": true, "instruction": "Calculated by the app as discharge minus suction.", "measurement": { "measurementKey": "post.dp", "parameterKey": "chwp.differential_pressure", "quantity": "differential_pressure", "unit": "kPa", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600 } },
+        { "key": "post.current", "title": "Motor current", "stepType": "MEASUREMENT", "required": true, "instruction": "Record motor current.", "measurement": { "measurementKey": "post.current", "parameterKey": "chwp.motor.current", "quantity": "electric_current", "unit": "A", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } }
+      ]
+    },
+    {
+      "key": "close", "title": "Close-out", "phase": "CLOSE_OUT",
+      "steps": [
+        { "key": "close.notes", "title": "Findings and notes", "stepType": "TEXT", "required": false, "instruction": "Record findings, the operating point relative to the curve if plotted, and follow-up." },
+        { "key": "close.signoff", "title": "Technician sign-off", "stepType": "SIGNOFF", "required": true, "instruction": "Confirm the inspection was carried out as recorded.", "evidence": [{ "kind": "SIGNATURE", "minCount": 1, "label": "Technician signature" }] }
+      ]
+    }
+  ],
+  "acceptanceCriteria": [
+    { "criterionKey": "dp_vs_reference", "label": "Differential pressure within approved tolerance of the pump-curve reference point at the reference speed", "significance": "PRIMARY", "kind": "BASELINE_TOLERANCE", "measurementKey": "post.dp", "baseline": { "parameterKey": "chwp.differential_pressure", "toleranceSetting": "verification.performance.dp_tolerance_percent", "toleranceMode": "PERCENT" }, "operatingPointCheck": { "measurementKey": "post.freq", "referenceSetting": "assessment.performance.reference_frequency", "toleranceSetting": "assessment.performance.frequency_tolerance" }, "condition": { "option": "speed_control", "in": ["VFD"] } },
+    { "criterionKey": "dp_not_below_window", "label": "Differential pressure not below approved expected minimum", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.dp", "limit": { "parameterKey": "chwp.differential_pressure", "level": "expected_min", "op": "gte" } },
+    { "criterionKey": "dp_not_above_window", "label": "Differential pressure not above approved expected maximum", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.dp", "limit": { "parameterKey": "chwp.differential_pressure", "level": "expected_max", "op": "lte" } },
+    { "criterionKey": "suction_not_low", "label": "Suction pressure at or above approved warning-low limit", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.suction", "limit": { "parameterKey": "chwp.suction.pressure", "level": "warning_low", "op": "gte" } },
+    { "criterionKey": "current_not_above_max", "label": "Motor current not above approved expected maximum", "significance": "SECONDARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.current", "limit": { "parameterKey": "chwp.motor.current", "level": "expected_max", "op": "lte" } },
+    { "criterionKey": "dp_stable", "label": "Differential pressure stays within the approved window through the observation window", "significance": "SECONDARY", "kind": "TELEMETRY_STABLE", "telemetry": { "parameterKey": "chwp.differential_pressure", "limitLevelLow": "expected_min", "limitLevelHigh": "expected_max" } },
+    { "criterionKey": "required_steps", "label": "Instrument verification and inspection steps completed", "significance": "PRIMARY", "kind": "STEPS_COMPLETED", "stepKeys": ["prep.notify", "prep.control_state", "prep.steady", "insp.gauge_suction", "insp.gauge_discharge", "insp.noise", "insp.valves", "insp.speed_manual", "close.signoff"] },
+    { "criterionKey": "required_evidence", "label": "Technician signature present", "significance": "PRIMARY", "kind": "EVIDENCE_PRESENT", "stepKeys": ["close.signoff"] },
+    { "criterionKey": "no_open_major_defect", "label": "No unresolved MAJOR or CRITICAL finding (including transmitter disagreement)", "significance": "PRIMARY", "kind": "NO_OPEN_DEFECT" }
+  ],
+  "verification": { "supervisorReviewRequired": true, "engineeringReview": "ALWAYS", "postTelemetryWindowSetting": "verification.post_telemetry_window_seconds" },
+  "references": [{ "referenceKey": "PENDING.OEM.PUMP_CURVE" }, { "referenceKey": "PENDING.OEM.PUMP_DATASHEET" }, { "referenceKey": "PENDING.COMMISSIONING.PUMP_BASELINE" }],
+  "fsmMapping": { "jobTitlePrefix": "Pump performance inspection", "checklistFromSteps": true },
+  "approval": null
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@tscrm/assurance-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic Maintenance Assurance logic: rule evaluation, telemetry quality, verification, status model, template instantiation. No framework or database dependency.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "jest",
+    "demo": "tsx --tsconfig tsconfig.json scripts/demo.ts"
+  },
+  "dependencies": {
+    "@tscrm/assurance-contracts": "workspace:*"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/test"
+    ],
+    "moduleNameMapper": {
+      "^@tscrm/assurance-contracts$": "<rootDir>/../assurance-contracts/src/index.ts"
+    }
+  },
+  "devDependencies": {
+    "tsx": "^4"
+  }
+}

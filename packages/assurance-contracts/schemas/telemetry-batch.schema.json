@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/telemetry-batch.schema.json",
+  "title": "Telemetry batch (gateway uplink)",
+  "description": "Transport-independent payload: the same document is sent as an HTTPS POST body (MVP) or an MQTT message (option). A batch is idempotent on (gatewayId, batchId); a reading is idempotent on (dataPointId, measuredAt).",
+  "type": "object",
+  "required": ["schema", "gatewayId", "batchId", "sentAt", "readings"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.telemetry.batch/v1" },
+    "gatewayId": { "description": "Gateway serial registered in assurance.gateways.", "type": "string", "minLength": 3, "maxLength": 80 },
+    "batchId": { "$ref": "common.schema.json#/$defs/uuid" },
+    "sentAt": { "$ref": "common.schema.json#/$defs/isoDateTime" },
+    "clockSync": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "source": { "enum": ["NTP", "GPS", "PTP", "NONE"] },
+        "synchronized": { "type": "boolean" },
+        "offsetMs": { "type": "number" }
+      }
+    },
+    "buffered": { "description": "true when the batch was held in the store-and-forward buffer during an outage.", "type": "boolean" },
+    "readings": {
+      "type": "array", "minItems": 1, "maxItems": 5000,
+      "items": {
+        "type": "object",
+        "required": ["dataPointId", "measuredAt", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "dataPointId": {
+            "description": "assurance.data_points.external_ref (gateway-local channel id), e.g. AHU-001/filter_final_dp",
+            "type": "string", "minLength": 1, "maxLength": 160
+          },
+          "measuredAt": { "$ref": "common.schema.json#/$defs/isoDateTime" },
+          "value": { "type": ["number", "boolean", "string", "null"] },
+          "unit": { "type": "string" },
+          "seq": { "description": "Monotonic per data point, survives gateway restart.", "type": "integer", "minimum": 0 },
+          "sourceQuality": { "enum": ["GOOD", "UNCERTAIN", "BAD"] },
+          "sourceStatus": { "description": "Raw protocol status, e.g. Modbus exception code or BACnet status flags.", "type": "string" }
+        }
+      }
+    },
+    "gatewayHealth": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "uptimeSeconds": { "type": "integer", "minimum": 0 },
+        "bufferedReadings": { "type": "integer", "minimum": 0 },
+        "firmwareVersion": { "type": "string" },
+        "agentVersion": { "type": "string" },
+        "cpuTempC": { "type": "number" },
+        "diskFreePercent": { "type": "number" },
+        "fieldbus": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["deviceRef", "status"], "additionalProperties": false,
+            "properties": {
+              "deviceRef": { "type": "string" },
+              "status": { "enum": ["OK", "TIMEOUT", "ERROR", "DISABLED"] },
+              "consecutiveFailures": { "type": "integer", "minimum": 0 },
+              "lastSuccessAt": { "$ref": "common.schema.json#/$defs/isoDateTime" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

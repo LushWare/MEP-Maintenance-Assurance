@@ -1,0 +1,182 @@
+// Applies every migration, in order, to an in-process Postgres (PGlite) inside an
+// `assurance` schema, then exercises the integrity rules. Also proves the Prisma
+// schema and the generated init migration are in sync, and that no migration touches
+// anything outside the assurance schema (backward compatibility with the FSM).
+//
+// PGlite is Postgres 16 compiled to WASM: good for DDL and constraint behaviour, not a
+// substitute for a staging run on the real Supabase Postgres 17 project.
+import { PGlite } from '@electric-sql/pglite';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..');
+const migDir = join(root, 'prisma', 'migrations');
+const migrations = readdirSync(migDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+
+let passed = 0;
+let failed = 0;
+const ok = (name) => { passed++; console.log(`  ok   ${name}`); };
+const bad = (name, err) => { failed++; console.log(`  FAIL ${name}: ${err}`); };
+async function expectOk(name, fn) { try { await fn(); ok(name); } catch (e) { bad(name, e.message); } }
+async function expectReject(name, fn, pattern) {
+  try { await fn(); bad(name, 'statement succeeded but should have been rejected'); }
+  catch (e) { if (pattern && !pattern.test(e.message)) bad(name, `rejected for the wrong reason: ${e.message}`); else ok(name); }
+}
+
+console.log('1. static checks');
+for (const m of migrations) {
+  const sql = readFileSync(join(migDir, m, 'migration.sql'), 'utf8');
+  const code = sql.replace(/--.*$/gm, '');
+  if (/\bDROP\s+(TABLE|COLUMN|SCHEMA|TYPE|INDEX)\b/i.test(code.replace(/EXECUTE format\('DROP TABLE[^;]*;/g, ''))) bad(`${m}: no destructive DROP`, 'found DROP');
+  else ok(`${m}: additive only (no DROP outside the governed retention function)`);
+  if (/"?(crm|jobs|scheduling|finance|analytics|inventory|comms|marketing|partner|public)"?\s*\.\s*"?[a-z_]+/i.test(code)) bad(`${m}: stays inside assurance schema`, 'references another schema');
+  else ok(`${m}: references no other service schema`);
+}
+try {
+  const prismaJs = createRequire(import.meta.url).resolve('prisma/build/index.js');
+  const generated = execFileSync(process.execPath, [prismaJs, ...['migrate', 'diff', '--from-empty', '--to-schema-datamodel', join(root, 'prisma', 'schema.prisma'), '--script']], { encoding: 'utf8', env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: '1' } });
+  const committed = readFileSync(join(migDir, migrations[0], 'migration.sql'), 'utf8');
+  const norm = (s) => s.replace(/\r\n/g, '\n').trim();
+  if (norm(generated) === norm(committed)) ok('schema.prisma and init migration are in sync');
+  else bad('schema.prisma and init migration are in sync', 'regenerate the init migration (see db/README.md)');
+} catch (e) { bad('prisma migrate diff', e.message.split('\n')[0]); }
+
+console.log('2. apply migrations');
+const db = new PGlite();
+await db.exec('CREATE SCHEMA assurance; SET search_path TO assurance;');
+// A stand-in for another service's schema, to prove nothing here touches it.
+await db.exec('CREATE SCHEMA jobs; CREATE TABLE jobs.jobs (id text primary key, status text); INSERT INTO jobs.jobs VALUES (\'job-1\', \'SCHEDULED\');');
+for (const m of migrations) {
+  try { await db.exec(readFileSync(join(migDir, m, 'migration.sql'), 'utf8')); ok(`applied ${m}`); }
+  catch (e) { bad(`applied ${m}`, e.message); }
+}
+await expectOk('re-running partition maintenance is idempotent', async () => {
+  const r = await db.query(`SELECT assurance_ensure_telemetry_partitions((date_trunc('month', now()) - interval '1 month')::date, 5) AS n`);
+  if (r.rows[0].n !== 0) throw new Error(`created ${r.rows[0].n} partitions on re-run`);
+});
+const tables = await db.query(`SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'assurance' AND table_name NOT LIKE 'telemetry_p%'`);
+console.log(`  info ${tables.rows[0].n} tables in assurance schema (excluding telemetry partitions)`);
+const other = await db.query(`SELECT count(*)::int AS n FROM jobs.jobs`);
+if (other.rows[0].n === 1) ok('other service schema untouched'); else bad('other service schema untouched', 'row count changed');
+
+console.log('3. integrity rules');
+const q = (sql, params) => db.query(sql, params);
+const C = 'company-test';
+await q(`INSERT INTO facilities (id, company_id, code, name, timezone, updated_at) VALUES ('f1', $1, 'F1', 'Test facility', 'Asia/Seoul', now())`, [C]);
+await q(`INSERT INTO buildings (id, company_id, facility_id, code, name, updated_at) VALUES ('b1', $1, 'f1', 'B1', 'Block A', now())`, [C]);
+await q(`INSERT INTO equipment_types (id, key, name) VALUES ('et1', 'AHU', 'Air handling unit')`);
+await q(`INSERT INTO equipment_templates (id, company_id, equipment_type_id, template_key, name) VALUES ('t1', NULL, 'et1', 'AHU.CHW.DRAW_THROUGH.SINGLE_FAN', 'AHU')`);
+await q(`INSERT INTO equipment_template_versions (id, template_id, version, status, document, document_sha256) VALUES ('tv1', 't1', '0.1.0', 'DRAFT', '{}', 'x')`);
+await q(`INSERT INTO assets (id, company_id, fsm_equipment_id, facility_id, building_id, equipment_type_id, template_version_id, asset_tag, name, configuration, updated_at)
+         VALUES ('a1', $1, 'crm-eq-1', 'f1', 'b1', 'et1', 'tv1', 'AHU-001', 'AHU-001', '{}', now())`, [C]);
+await q(`INSERT INTO parameters (id, company_id, asset_id, parameter_key, quantity, unit, limits_policy) VALUES ('p1', $1, 'a1', 'ahu.final_filter.dp', 'pressure_difference', 'Pa', 'REQUIRES_APPROVAL')`, [C]);
+
+await expectReject('platform template keys are unique even with company_id NULL', () =>
+  q(`INSERT INTO equipment_templates (id, company_id, equipment_type_id, template_key, name) VALUES ('t2', NULL, 'et1', 'AHU.CHW.DRAW_THROUGH.SINGLE_FAN', 'dup')`), /unique|duplicate/i);
+await expectReject('one FSM equipment row maps to one asset per tenant', () =>
+  q(`INSERT INTO assets (id, company_id, fsm_equipment_id, facility_id, equipment_type_id, template_version_id, asset_tag, name, configuration, updated_at)
+     VALUES ('a2', $1, 'crm-eq-1', 'f1', 'et1', 'tv1', 'AHU-002', 'AHU-002', '{}', now())`, [C]), /unique|duplicate/i);
+
+const limitSql = (id, status, extra = '') => `INSERT INTO parameter_limit_sets (id, company_id, parameter_id, version, status, unit, warning_high, critical_high, rationale, source_reference_ids, created_by${extra ? ', approval_id' : ''})
+  VALUES ('${id}', '${C}', 'p1', ${id === 'l1' ? 1 : 2}, '${status}', 'Pa', 200, 250, 'test fixture', ARRAY['REF.TEST'], 'eng-author'${extra})`;
+await expectReject('APPROVED limit set without an approval record is rejected', () => q(limitSql('l0', 'APPROVED')), /limit_sets_approved_traceable/);
+await expectReject('warning above critical is rejected', () =>
+  q(`INSERT INTO parameter_limit_sets (id, company_id, parameter_id, version, status, unit, warning_high, critical_high, rationale, source_reference_ids, created_by)
+     VALUES ('lx', $1, 'p1', 9, 'DRAFT', 'Pa', 300, 250, 'r', ARRAY['x'], 'u')`, [C]), /limit_sets_high_band/);
+await expectOk('DRAFT limit set can be created', () => q(limitSql('l1', 'DRAFT')));
+await expectReject('self-approval is rejected (segregation of duties)', () =>
+  q(`INSERT INTO approvals (id, company_id, subject_type, subject_id, decision, decided_by, decided_role, authored_by, source_reference_ids) VALUES ('ap0', $1, 'LIMIT_SET', 'l1', 'APPROVED', 'eng-author', 'HVAC_ENGINEER', 'eng-author', ARRAY['REF.TEST'])`, [C]), /approvals_not_self/);
+await expectOk('approval by a different engineer, then limit set APPROVED', async () => {
+  await q(`INSERT INTO approvals (id, company_id, subject_type, subject_id, decision, decided_by, decided_role, authored_by, source_reference_ids) VALUES ('ap1', $1, 'LIMIT_SET', 'l1', 'APPROVED', 'eng-reviewer', 'HVAC_ENGINEER', 'eng-author', ARRAY['REF.TEST'])`, [C]);
+  await q(`UPDATE parameter_limit_sets SET status = 'APPROVED', approval_id = 'ap1' WHERE id = 'l1'`);
+});
+await expectReject('approved limit values are immutable', () => q(`UPDATE parameter_limit_sets SET warning_high = 300 WHERE id = 'l1'`), /immutable/);
+await expectReject('approved limit set cannot be deleted', () => q(`DELETE FROM parameter_limit_sets WHERE id = 'l1'`), /cannot be deleted/);
+await expectReject('approved limit set cannot go back to DRAFT', () => q(`UPDATE parameter_limit_sets SET status = 'DRAFT' WHERE id = 'l1'`), /not allowed/);
+await expectOk('approved limit set can be superseded and end-dated', () => q(`UPDATE parameter_limit_sets SET status = 'SUPERSEDED', valid_to = now() WHERE id = 'l1'`));
+await expectReject('approvals are append-only', () => q(`UPDATE approvals SET decision = 'REJECTED' WHERE id = 'ap1'`), /append-only/);
+
+await q(`INSERT INTO engineering_rules (id, company_id, rule_key, name, rule_type) VALUES ('r1', NULL, 'AHU.FILTER_FINAL_DP_HIGH', 'Final filter DP high', 'THRESHOLD')`);
+await expectReject('APPROVED rule version needs approval and effective date', () =>
+  q(`INSERT INTO engineering_rule_versions (id, rule_id, version, status, document, document_sha256) VALUES ('rv0', 'r1', '1.0.0', 'APPROVED', '{}', 'h')`), /rule_versions_approved/);
+await q(`INSERT INTO engineering_rule_versions (id, rule_id, version, status, document, document_sha256, approval_id, effective_from) VALUES ('rv1', 'r1', '1.0.0', 'APPROVED', '{"a":1}', 'h', 'ap1', now())`);
+await expectReject('approved rule document is immutable', () => q(`UPDATE engineering_rule_versions SET document = '{"a":2}' WHERE id = 'rv1'`), /immutable/);
+
+const anomaly = (id, status = 'ACTIVE') => q(`INSERT INTO anomalies (id, company_id, asset_id, rule_id, rule_version_id, dedupe_key, status, severity, anomaly_type, condition_since, raised_at, last_evaluated_at, observed, limits_used, explanation, updated_at)
+  VALUES ('${id}', '${C}', 'a1', 'r1', 'rv1', 'a1:AHU.FILTER_FINAL_DP_HIGH', '${status}', 'WARNING', 'FILTER_LOADING', now(), now(), now(), '{}', '{}', 'x', now())`);
+await expectOk('open anomaly', () => anomaly('an1'));
+await expectReject('second open anomaly for the same asset+rule is rejected', () => anomaly('an2'), /anomalies_open_dedupe_key|unique|duplicate/i);
+await expectOk('a new anomaly is allowed once the previous one is cleared', async () => {
+  await q(`UPDATE anomalies SET status = 'CLEARED', cleared_at = now() WHERE id = 'an1'`);
+  await anomaly('an3');
+});
+
+await q(`INSERT INTO maintenance_requirements (id, company_id, requirement_key, title, equipment_type_key) VALUES ('mr1', NULL, 'AHU.REQ.FILTER_INSPECT_REPLACE', 'Filter', 'AHU')`);
+await q(`INSERT INTO maintenance_requirement_versions (id, requirement_id, version, status, document, document_sha256) VALUES ('mrv1', 'mr1', '0.1.0', 'DRAFT', '{}', 'h')`);
+await q(`INSERT INTO maintenance_procedures (id, company_id, procedure_key, title, equipment_type_keys) VALUES ('mp1', NULL, 'AHU.PROC.FILTER_INSPECT_REPLACE', 'Filter', ARRAY['AHU'])`);
+await q(`INSERT INTO maintenance_procedure_versions (id, procedure_id, version, status, document, document_sha256) VALUES ('mpv1', 'mp1', '0.1.0', 'DRAFT', '{}', 'h')`);
+const rec = (id, num) => q(`INSERT INTO assurance_records (id, company_id, record_number, asset_id, requirement_version_id, procedure_version_id, trigger_kind, performed_by, updated_at)
+  VALUES ('${id}', '${C}', '${num}', 'a1', 'mrv1', 'mpv1', 'RULE', ARRAY['tech-1'], now())`);
+await expectReject('record number format is enforced', () => rec('mar-x', 'R-1'), /assurance_records_number_format/);
+await expectOk('assurance record created', () => rec('mar1', 'MAR-2026-00001'));
+await expectReject('cannot seal while not in a final status', () =>
+  q(`UPDATE assurance_records SET sealed_at = now(), sealed_by = 'system', final_snapshot = '{}', snapshot_sha256 = repeat('a', 64) WHERE id = 'mar1'`), /assurance_records_sealable_status/);
+await expectOk('seal in a final status', () =>
+  q(`UPDATE assurance_records SET execution_status = 'COMPLETED', verification_status = 'VERIFIED', outcome_status = 'SUCCESSFUL', assurance_status = 'ASSURED',
+     sealed_at = now(), sealed_by = 'system', final_snapshot = '{}', snapshot_sha256 = repeat('a', 64) WHERE id = 'mar1'`));
+await expectReject('sealed record cannot be modified', () => q(`UPDATE assurance_records SET outcome_status = 'UNSUCCESSFUL' WHERE id = 'mar1'`), /sealed/);
+await expectReject('assurance records are never deleted', () => q(`DELETE FROM assurance_records WHERE id = 'mar1'`), /sealed|never deleted/);
+await q(`INSERT INTO assurance_record_events (id, company_id, assurance_record_id, seq, event_type, actor_id, actor_roles, entry_hash) VALUES ('e1', $1, 'mar1', 1, 'CREATED', 'system', ARRAY['SYSTEM'], 'h1')`, [C]);
+await expectReject('record events are append-only', () => q(`DELETE FROM assurance_record_events WHERE id = 'e1'`), /append-only/);
+await expectReject('evidence hash must be a sha256', () =>
+  q(`INSERT INTO evidence_items (id, company_id, assurance_record_id, kind, storage_key, sha256, mime_type, size_bytes, captured_at, captured_by) VALUES ('ev1', $1, 'mar1', 'PHOTO', 'k', 'nothex', 'image/jpeg', 1, now(), 'tech-1')`, [C]), /evidence_items_sha256/);
+await q(`INSERT INTO fsm_work_order_links (id, company_id, assurance_record_id, fsm, fsm_job_id, idempotency_key) VALUES ('w1', $1, 'mar1', 'HVACTOR', 'job-1', 'idem-1')`, [C]);
+await expectReject('a retried work-order creation cannot create a second link', () =>
+  q(`INSERT INTO fsm_work_order_links (id, company_id, assurance_record_id, fsm, fsm_job_id, idempotency_key) VALUES ('w2', $1, 'mar1', 'HVACTOR', 'job-2', 'idem-1')`, [C]), /unique|duplicate/i);
+
+console.log('4. telemetry');
+await q(`INSERT INTO gateways (id, company_id, facility_id, serial_number, name, credential_hash, updated_at) VALUES ('g1', $1, 'f1', 'GW-TEST-1', 'gw', 'hash', now())`, [C]);
+await q(`INSERT INTO data_points (id, company_id, gateway_id, external_ref, source, value_type, unit, stale_after_seconds, updated_at) VALUES ('dp1', $1, 'g1', 'AHU-001/final_filter_dp', 'SENSOR', 'NUMBER', 'Pa', 300, now())`, [C]);
+await expectReject('a data point maps to one parameter at a time', async () => {
+  await q(`INSERT INTO sensor_mappings (id, company_id, data_point_id, asset_id, parameter_id, valid_from, mapped_by) VALUES ('m1', $1, 'dp1', 'a1', 'p1', now() - interval '1 day', 'u')`, [C]);
+  await q(`INSERT INTO sensor_mappings (id, company_id, data_point_id, asset_id, parameter_id, valid_from, mapped_by) VALUES ('m2', $1, 'dp1', 'a1', 'p1', now(), 'u')`, [C]);
+}, /unique|duplicate/i);
+const ins = `INSERT INTO telemetry (company_id, data_point_id, measured_at, value_num, unit, quality) VALUES ($1, 'dp1', $2, $3, 'Pa', 'GOOD') ON CONFLICT DO NOTHING`;
+await expectOk('telemetry insert lands in the current month partition', async () => {
+  const at = new Date(Date.now() - 60_000).toISOString();
+  await q(ins, [C, at, 210.5]);
+  const r = await q(`SELECT tableoid::regclass::text AS part FROM telemetry WHERE data_point_id = 'dp1'`);
+  if (!/telemetry_p\d{6}/.test(r.rows[0].part)) throw new Error(`landed in ${r.rows[0].part}`);
+});
+await expectOk('duplicate reading (gateway retry) is ignored, not duplicated', async () => {
+  const r0 = await q(`SELECT measured_at FROM telemetry LIMIT 1`);
+  await q(ins, [C, r0.rows[0].measured_at, 999]);
+  const r = await q(`SELECT count(*)::int AS n, max(value_num) AS v FROM telemetry`);
+  if (r.rows[0].n !== 1 || r.rows[0].v !== 210.5) throw new Error(JSON.stringify(r.rows[0]));
+});
+await expectReject('reading for a month with no partition is rejected', () => q(ins, [C, '2001-01-01T00:00:00Z', 1]), /no partition/i);
+await expectReject('invalid quality code is rejected', () =>
+  q(`INSERT INTO telemetry (company_id, data_point_id, measured_at, value_num, quality) VALUES ($1, 'dp1', now(), 1, 'OK')`, [C]), /telemetry_quality/);
+await expectReject('telemetry for an unregistered data point is rejected', () =>
+  q(`INSERT INTO telemetry (company_id, data_point_id, measured_at, value_num, quality) VALUES ($1, 'dp-unknown', now(), 1, 'GOOD')`, [C]), /foreign key/i);
+await expectOk('partition pruning: a one-day query scans one partition', async () => {
+  const r = await q(`EXPLAIN SELECT * FROM telemetry WHERE data_point_id = 'dp1' AND measured_at >= now() - interval '1 day' AND measured_at < now()`);
+  const plan = r.rows.map((x) => Object.values(x)[0]).join('\n');
+  const scanned = new Set(plan.match(/telemetry_p\d{6}/g) ?? []);
+  if (scanned.size > 2) throw new Error(`scanned ${scanned.size} partitions:\n${plan}`);
+});
+await expectOk('retention drops only whole partitions older than the cutoff', async () => {
+  const before = await q(`SELECT count(*)::int AS n FROM pg_inherits i JOIN pg_class p ON p.oid = i.inhparent WHERE p.relname = 'telemetry'`);
+  const dropped = await q(`SELECT assurance_drop_telemetry_partitions_before(date_trunc('month', now())::date) AS n`);
+  const after = await q(`SELECT count(*)::int AS n FROM pg_inherits i JOIN pg_class p ON p.oid = i.inhparent WHERE p.relname = 'telemetry'`);
+  const rows = await q(`SELECT count(*)::int AS n FROM telemetry`);
+  if (dropped.rows[0].n !== 1 || after.rows[0].n !== before.rows[0].n - 1 || rows.rows[0].n !== 1) throw new Error(`dropped ${dropped.rows[0].n}, rows left ${rows.rows[0].n}`);
+});
+
+await db.close();
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

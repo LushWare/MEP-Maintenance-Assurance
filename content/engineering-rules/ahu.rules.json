@@ -1,0 +1,224 @@
+[
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "AHU.FILTER_FINAL_DP_HIGH",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Final filter pressure drop at or above approved warning limit",
+    "description": "Final filter differential pressure, averaged over 15 minutes while the fan runs at or above the approved assessment frequency, has reached the asset's approved warning limit (normally derived from the filter manufacturer's recommended final pressure drop). Below the assessment frequency the comparison is not made, because filter pressure drop falls roughly with the square of airflow.",
+    "ruleType": "THRESHOLD",
+    "applicability": {
+      "equipmentTypes": ["AHU"],
+      "componentTypes": ["FILTER_BANK"],
+      "operatingModes": ["running_occupied", "running_unoccupied"],
+      "configuration": [{ "option": "fan_speed_control", "in": ["VFD"] }]
+    },
+    "inputs": [
+      { "alias": "ffdp", "parameterKey": "ahu.final_filter.dp", "aggregation": "AVG", "windowSeconds": 900, "minSamples": 10, "maxAgeSeconds": 300 },
+      { "alias": "freq", "parameterKey": "ahu.supply_fan.output_frequency", "aggregation": "MIN", "windowSeconds": 900, "minSamples": 10, "maxAgeSeconds": 300 }
+    ],
+    "condition": {
+      "all": [
+        { "compare": { "left": { "input": "freq" }, "op": "gte", "right": { "setting": "assessment.filter_dp.min_fan_frequency" } } },
+        { "compare": { "left": { "input": "ffdp" }, "op": "gte", "right": { "limit": { "level": "warning_high" } } } }
+      ]
+    },
+    "persistence": { "forSeconds": 1800 },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "FILTER_LOADING",
+      "recommendedAction": "Inspect the final filter bank and replace if loaded, using the approved filter inspection and replacement procedure.",
+      "recommendedRequirementKeys": ["AHU.REQ.FILTER_INSPECT_REPLACE"],
+      "createRecommendation": "AUTO_PROPOSE",
+      "explanationTemplate": "Final filter DP averaged {ffdp} over 15 min at fan frequency >= {freq}, at or above the approved warning limit {limit:warning_high}."
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.OEM.FINAL_FILTER_DATASHEET", "note": "Recommended final pressure drop for the installed filter model" }],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "AHU.FILTER_PREFILTER_DP_HIGH",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Pre-filter pressure drop at or above approved warning limit",
+    "description": "Same logic as the final filter rule, applied to the pre-filter bank.",
+    "ruleType": "THRESHOLD",
+    "applicability": {
+      "equipmentTypes": ["AHU"],
+      "componentTypes": ["FILTER_BANK"],
+      "operatingModes": ["running_occupied", "running_unoccupied"],
+      "configuration": [{ "option": "fan_speed_control", "in": ["VFD"] }]
+    },
+    "inputs": [
+      { "alias": "pfdp", "parameterKey": "ahu.prefilter.dp", "aggregation": "AVG", "windowSeconds": 900, "minSamples": 10, "maxAgeSeconds": 300 },
+      { "alias": "freq", "parameterKey": "ahu.supply_fan.output_frequency", "aggregation": "MIN", "windowSeconds": 900, "minSamples": 10, "maxAgeSeconds": 300 }
+    ],
+    "condition": {
+      "all": [
+        { "compare": { "left": { "input": "freq" }, "op": "gte", "right": { "setting": "assessment.filter_dp.min_fan_frequency" } } },
+        { "compare": { "left": { "input": "pfdp" }, "op": "gte", "right": { "limit": { "level": "warning_high" } } } }
+      ]
+    },
+    "persistence": { "forSeconds": 1800 },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "FILTER_LOADING",
+      "recommendedAction": "Inspect the pre-filter bank and replace if loaded.",
+      "recommendedRequirementKeys": ["AHU.REQ.FILTER_INSPECT_REPLACE"],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.OEM.PREFILTER_DATASHEET" }],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "AHU.SUPPLY_FAN_CURRENT_OUT_OF_RANGE",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Supply fan motor current outside approved operating range",
+    "description": "Ten-minute average motor current is below the approved expected minimum (possible belt slip or breakage, damper closed, loss of load) or above the approved expected maximum (possible overload, bearing drag, excessive system resistance), while the fan is proven running outside the start-up transient.",
+    "ruleType": "OPERATING_RANGE",
+    "applicability": {
+      "equipmentTypes": ["AHU"],
+      "componentTypes": ["MOTOR"],
+      "operatingModes": ["running_occupied", "running_unoccupied"]
+    },
+    "inputs": [
+      { "alias": "amps", "parameterKey": "ahu.supply_fan.motor_current", "aggregation": "AVG", "windowSeconds": 600, "minSamples": 5, "maxAgeSeconds": 300 }
+    ],
+    "condition": {
+      "outsideRange": { "input": "amps", "low": { "limit": { "level": "expected_min" } }, "high": { "limit": { "level": "expected_max" } } }
+    },
+    "persistence": { "forSeconds": 900 },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "FAN_ELECTRICAL_LOAD_ABNORMAL",
+      "recommendedAction": "Inspect fan, drive and motor; check belts, bearings and damper positions.",
+      "recommendedRequirementKeys": ["AHU.REQ.FAN_MOTOR_INSPECT"],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [
+      { "referenceKey": "PENDING.NAMEPLATE.FAN_MOTOR", "note": "Rated current" },
+      { "referenceKey": "PENDING.COMMISSIONING.AHU_BASELINE", "note": "Commissioned current at design airflow; expected range must be set by the HVAC engineer for the fan's operating envelope (VAV units vary current with speed)" }
+    ],
+    "approval": null,
+    "notes": "On VAV units the approved range should be defined per frequency band or the rule extended to compare against a speed-normalised baseline (Phase 2)."
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "AHU.SAT_DEVIATION_CAPACITY",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Supply air warmer than setpoint with cooling valve saturated (occupied periods)",
+    "description": "During occupied periods, the supply air temperature has exceeded its active setpoint by more than the approved deviation limit for 30 minutes while the chilled-water valve is at or above the approved saturation position. This separates a cooling capacity problem (fouled coil, low chilled-water flow or high supply temperature, airflow problem) from a control tuning problem. Context-dependent: evaluated only while the served area's schedule is OCCUPIED.",
+    "ruleType": "MULTI_PARAMETER",
+    "applicability": {
+      "equipmentTypes": ["AHU"],
+      "componentTypes": ["COOLING_COIL_CHW"],
+      "operatingModes": ["running_occupied"],
+      "context": [{ "attribute": "schedule.occupancyState", "in": ["OCCUPIED"] }]
+    },
+    "inputs": [
+      { "alias": "dev", "parameterKey": "ahu.supply_air.temperature_deviation", "aggregation": "AVG", "windowSeconds": 600, "minSamples": 5, "maxAgeSeconds": 300 },
+      { "alias": "valve", "parameterKey": "ahu.cooling_coil.valve_position", "aggregation": "MIN", "windowSeconds": 600, "minSamples": 5, "maxAgeSeconds": 300 }
+    ],
+    "condition": {
+      "all": [
+        { "compare": { "left": { "input": "dev" }, "op": "gt", "right": { "limit": { "level": "warning_high" } } } },
+        { "compare": { "left": { "input": "valve" }, "op": "gte", "right": { "setting": "assessment.sat.valve_saturation_percent" } } }
+      ]
+    },
+    "persistence": { "forSeconds": 1800 },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "COOLING_CAPACITY_SHORTFALL",
+      "recommendedAction": "Review chilled-water supply temperature and flow to the coil; inspect coil air side for fouling and filters for loading. Coil maintenance procedure is not in the MVP set: raise a corrective work order.",
+      "createRecommendation": "NONE"
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.FACILITY.SAT_TOLERANCE", "note": "Approved supply-air temperature control tolerance for the served areas" }],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "AHU.FAN_COMMANDED_NOT_PROVEN",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Supply fan commanded on but not proven running",
+    "description": "The fan has a run command but no proof of running beyond the approved start-up settle time. Condition-based: discrete states, no engineering limit involved.",
+    "ruleType": "CONDITION_BASED",
+    "applicability": { "equipmentTypes": ["AHU"], "componentTypes": ["FAN"] },
+    "inputs": [
+      { "alias": "cmd", "parameterKey": "ahu.supply_fan.command", "aggregation": "LATEST", "maxAgeSeconds": 300 },
+      { "alias": "status", "parameterKey": "ahu.supply_fan.run_status", "aggregation": "LATEST", "maxAgeSeconds": 300 }
+    ],
+    "condition": {
+      "all": [
+        { "state": { "input": "cmd", "op": "eq", "value": true } },
+        { "state": { "input": "status", "op": "eq", "value": false } }
+      ]
+    },
+    "persistence": { "forSeconds": 300 },
+    "severity": "CRITICAL",
+    "outcome": {
+      "anomalyType": "FAN_FAILED_TO_START",
+      "recommendedAction": "Investigate drive fault, belt failure, motor protection trip or proving-switch failure.",
+      "createRecommendation": "NONE"
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.CONTROLS.SEQUENCE_OF_OPERATION" }],
+    "approval": null,
+    "notes": "persistence.forSeconds must be at least the approved start-up settle time; the service layer rejects approval otherwise."
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "AHU.FILTER_INSPECTION_DUE",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Filter inspection due by calendar interval",
+    "description": "Time since the last ASSURED filter inspection (or since commissioning) has reached the approved interval. Condition monitoring can bring the inspection forward; it never extends the approved interval in the MVP.",
+    "ruleType": "TIME_BASED",
+    "applicability": { "equipmentTypes": ["AHU"], "componentTypes": ["FILTER_BANK"] },
+    "inputs": [],
+    "condition": {
+      "elapsedSince": { "requirementKey": "AHU.REQ.FILTER_INSPECT_REPLACE", "unit": "days", "op": "gte", "right": { "setting": "maintenance.filter_inspection.interval_days" } }
+    },
+    "severity": "INFO",
+    "outcome": {
+      "anomalyType": "MAINTENANCE_DUE",
+      "recommendedAction": "Schedule the filter inspection and replacement procedure.",
+      "recommendedRequirementKeys": ["AHU.REQ.FILTER_INSPECT_REPLACE"],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.FACILITY.MAINTENANCE_STANDARD" }],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "AHU.FAN_MOTOR_INSPECTION_RUNTIME_DUE",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Fan and motor inspection due by runtime",
+    "description": "Accumulated fan runtime since the last ASSURED fan and motor inspection has reached the approved runtime interval.",
+    "ruleType": "RUNTIME_BASED",
+    "applicability": { "equipmentTypes": ["AHU"], "componentTypes": ["FAN", "MOTOR"] },
+    "inputs": [],
+    "condition": {
+      "runtimeSince": { "requirementKey": "AHU.REQ.FAN_MOTOR_INSPECT", "op": "gte", "right": { "setting": "maintenance.fan_motor_inspection.runtime_hours" } }
+    },
+    "severity": "INFO",
+    "outcome": {
+      "anomalyType": "MAINTENANCE_DUE",
+      "recommendedAction": "Schedule the fan and motor inspection procedure.",
+      "recommendedRequirementKeys": ["AHU.REQ.FAN_MOTOR_INSPECT"],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [{ "referenceKey": "PENDING.OEM.AHU_MANUAL" }],
+    "approval": null
+  }
+]

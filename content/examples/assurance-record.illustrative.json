@@ -1,0 +1,365 @@
+{
+  "schema": "hvactor.assurance.record/v1",
+  "illustrative": true,
+  "recordId": "mar-0001",
+  "recordNumber": "MAR-2026-00001",
+  "companyId": "company-demo",
+  "equipment": {
+    "assetId": "asset-ahu-001",
+    "assetTag": "AHU-001",
+    "equipmentType": "AHU",
+    "fsmEquipmentId": "crm-equipment-demo-0001",
+    "manufacturer": null,
+    "model": null,
+    "serialNumber": null,
+    "facility": "Demo Facility (illustrative)",
+    "building": "Block A",
+    "areasServed": [
+      "Level 2 open office"
+    ],
+    "criticality": "MEDIUM",
+    "templateVersion": "AHU.CHW.DRAW_THROUGH.SINGLE_FAN@0.1.0"
+  },
+  "requirement": {
+    "requirementKey": "AHU.REQ.FILTER_INSPECT_REPLACE",
+    "version": "0.1.0",
+    "versionId": "reqv-0001",
+    "title": "AHU filter inspection and replacement"
+  },
+  "trigger": {
+    "kind": "RULE",
+    "anomalyId": "anom-0001",
+    "rule": {
+      "ruleKey": "AHU.FILTER_FINAL_DP_HIGH",
+      "version": "1.0.0",
+      "versionId": "rv-0001"
+    },
+    "triggeringCondition": "Final filter DP at or above approved warning limit at comparable airflow, persisting 30 min",
+    "observedValues": {
+      "ffdp": {
+        "value": 230.8,
+        "unit": "Pa"
+      },
+      "freq": {
+        "value": 45,
+        "unit": "Hz"
+      }
+    },
+    "limitsUsed": {
+      "ahu.final_filter.dp.warning_high": {
+        "value": 200,
+        "unit": "Pa",
+        "limitSetVersionId": "lsv-0001"
+      }
+    },
+    "recommendationId": "rec-0001",
+    "recommendationApprovedBy": "user-supervisor-demo"
+  },
+  "workOrder": {
+    "fsm": "HVACTOR",
+    "jobId": "job-demo-0001",
+    "jobNumber": "J-DEMO-0001",
+    "workOrderId": null,
+    "workOrderNumber": null,
+    "technicians": [
+      {
+        "userId": "user-tech-demo",
+        "name": "Demo Technician",
+        "role": "LEAD"
+      }
+    ]
+  },
+  "procedure": {
+    "procedureKey": "AHU.PROC.FILTER_INSPECT_REPLACE",
+    "version": "0.1.0",
+    "versionId": "pv-0001",
+    "oemValuesUsed": {
+      "final_filter_recommended_final_dp": {
+        "value": "recorded from OEM datasheet (illustrative)",
+        "sourceReferenceKey": "DOC.DEMO.FILTER_DATASHEET"
+      }
+    }
+  },
+  "execution": {
+    "status": "COMPLETED",
+    "startedAt": "2026-12-03T08:30:00.000Z",
+    "completedAt": "2026-12-03T09:47:30.000Z",
+    "missingRequiredSteps": [],
+    "findings": []
+  },
+  "measurements": [
+    {
+      "measurementKey": "pre.fan_freq",
+      "phase": "PRE",
+      "value": 45,
+      "unit": "Hz",
+      "method": "VFD_READING",
+      "measuredAt": "2026-12-03T08:41:00.000Z",
+      "instrument": null,
+      "operatingConditionConfirmed": true
+    },
+    {
+      "measurementKey": "post.fan_freq",
+      "phase": "POST",
+      "value": 45.2,
+      "unit": "Hz",
+      "method": "VFD_READING",
+      "measuredAt": "2026-12-03T09:40:00.000Z",
+      "instrument": null,
+      "operatingConditionConfirmed": true
+    },
+    {
+      "measurementKey": "pre.ff_dp",
+      "phase": "PRE",
+      "value": 231,
+      "unit": "Pa",
+      "method": "MANUAL_INSTRUMENT",
+      "measuredAt": "2026-12-03T08:41:00.000Z",
+      "instrument": {
+        "instrumentId": "inst-demo-manometer",
+        "calibrationValidUntil": "2027-06-30"
+      },
+      "operatingConditionConfirmed": true
+    },
+    {
+      "measurementKey": "post.ff_dp",
+      "phase": "POST",
+      "value": 104,
+      "unit": "Pa",
+      "method": "MANUAL_INSTRUMENT",
+      "measuredAt": "2026-12-03T09:40:00.000Z",
+      "instrument": {
+        "instrumentId": "inst-demo-manometer",
+        "calibrationValidUntil": "2027-06-30"
+      },
+      "operatingConditionConfirmed": true
+    },
+    {
+      "measurementKey": "pre.pf_dp",
+      "phase": "PRE",
+      "value": 98,
+      "unit": "Pa",
+      "method": "MANUAL_INSTRUMENT",
+      "measuredAt": "2026-12-03T08:41:00.000Z",
+      "instrument": {
+        "instrumentId": "inst-demo-manometer",
+        "calibrationValidUntil": "2027-06-30"
+      },
+      "operatingConditionConfirmed": true
+    },
+    {
+      "measurementKey": "post.pf_dp",
+      "phase": "POST",
+      "value": 97,
+      "unit": "Pa",
+      "method": "MANUAL_INSTRUMENT",
+      "measuredAt": "2026-12-03T09:40:00.000Z",
+      "instrument": {
+        "instrumentId": "inst-demo-manometer",
+        "calibrationValidUntil": "2027-06-30"
+      },
+      "operatingConditionConfirmed": true
+    },
+    {
+      "measurementKey": "pre.fan_current",
+      "phase": "PRE",
+      "value": 14.6,
+      "unit": "A",
+      "method": "VFD_READING",
+      "measuredAt": "2026-12-03T08:41:00.000Z",
+      "instrument": null,
+      "operatingConditionConfirmed": true
+    },
+    {
+      "measurementKey": "post.fan_current",
+      "phase": "POST",
+      "value": 13.9,
+      "unit": "A",
+      "method": "VFD_READING",
+      "measuredAt": "2026-12-03T09:40:00.000Z",
+      "instrument": null,
+      "operatingConditionConfirmed": true
+    }
+  ],
+  "evidence": [
+    {
+      "evidenceId": "ev-0001",
+      "kind": "PHOTO",
+      "stepKey": "insp.prefilter",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "capturedAt": "2026-12-03T08:52:00.000Z",
+      "capturedBy": "user-tech-demo"
+    },
+    {
+      "evidenceId": "ev-0002",
+      "kind": "PHOTO",
+      "stepKey": "insp.final_filter",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "capturedAt": "2026-12-03T08:53:00.000Z",
+      "capturedBy": "user-tech-demo"
+    },
+    {
+      "evidenceId": "ev-0003",
+      "kind": "PHOTO",
+      "stepKey": "exec.after_photo",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "capturedAt": "2026-12-03T09:31:00.000Z",
+      "capturedBy": "user-tech-demo"
+    },
+    {
+      "evidenceId": "ev-0004",
+      "kind": "SIGNATURE",
+      "stepKey": "close.signoff",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "capturedAt": "2026-12-03T09:47:00.000Z",
+      "capturedBy": "user-tech-demo"
+    }
+  ],
+  "verification": {
+    "criteria": [
+      {
+        "criterionKey": "ff_dp_reduced",
+        "label": "Final filter DP reduced by at least the approved minimum",
+        "significance": "PRIMARY",
+        "result": "PASS",
+        "preValue": 231,
+        "postValue": 104,
+        "limitValue": 20,
+        "limitSource": {
+          "kind": "SETTING",
+          "key": "verification.filter_dp.min_reduction_percent",
+          "id": "set-0001",
+          "version": 1
+        },
+        "explanation": "pre 231 -> post 104 Pa: decrease 54.9784%, approved minimum 20%"
+      },
+      {
+        "criterionKey": "pf_dp_reduced",
+        "label": "Pre-filter DP reduced by at least the approved minimum",
+        "significance": "PRIMARY",
+        "result": "NOT_APPLICABLE",
+        "preValue": null,
+        "postValue": null,
+        "limitValue": null,
+        "limitSource": null,
+        "explanation": "Step exec.decision=FINAL_ONLY; applies only when BOTH/PRE_ONLY"
+      },
+      {
+        "criterionKey": "ff_dp_below_warning",
+        "label": "Final filter DP below approved warning limit after the visit",
+        "significance": "PRIMARY",
+        "result": "PASS",
+        "preValue": null,
+        "postValue": 104,
+        "limitValue": 200,
+        "limitSource": {
+          "kind": "LIMIT",
+          "key": "ahu.final_filter.dp.warning_high",
+          "id": "lsv-0001",
+          "version": 1
+        },
+        "explanation": "post.ff_dp=104 Pa lt warning_high 200 Pa: met"
+      },
+      {
+        "criterionKey": "pf_dp_below_warning",
+        "label": "Pre-filter DP below approved warning limit after the visit",
+        "significance": "PRIMARY",
+        "result": "PASS",
+        "preValue": null,
+        "postValue": 97,
+        "limitValue": 120,
+        "limitSource": {
+          "kind": "LIMIT",
+          "key": "ahu.prefilter.dp.warning_high",
+          "id": "lsv-0002",
+          "version": 1
+        },
+        "explanation": "post.pf_dp=97 Pa lt warning_high 120 Pa: met"
+      },
+      {
+        "criterionKey": "fan_current_not_above_max",
+        "label": "Fan motor current not above approved expected maximum",
+        "significance": "SECONDARY",
+        "result": "PASS",
+        "preValue": null,
+        "postValue": 13.9,
+        "limitValue": 20,
+        "limitSource": {
+          "kind": "LIMIT",
+          "key": "ahu.supply_fan.motor_current.expected_max",
+          "id": "lsv-0003",
+          "version": 1
+        },
+        "explanation": "post.fan_current=13.9 A lte expected_max 20 A: met"
+      },
+      {
+        "criterionKey": "ff_dp_stable",
+        "label": "Final filter DP remains below warning limit through the post-maintenance observation window",
+        "significance": "SECONDARY",
+        "result": "PASS",
+        "preValue": null,
+        "postValue": null,
+        "limitValue": null,
+        "limitSource": null,
+        "explanation": "48 samples of ahu.final_filter.dp: max 106 vs warning_high 200 Pa"
+      },
+      {
+        "criterionKey": "required_steps",
+        "label": "Safety gates, inspection and restoration steps completed",
+        "significance": "PRIMARY",
+        "result": "PASS",
+        "preValue": null,
+        "postValue": null,
+        "limitValue": null,
+        "limitSource": null,
+        "explanation": "All 11 required steps completed"
+      },
+      {
+        "criterionKey": "required_evidence",
+        "label": "As-found and as-left photos present",
+        "significance": "PRIMARY",
+        "result": "PASS",
+        "preValue": null,
+        "postValue": null,
+        "limitValue": null,
+        "limitSource": null,
+        "explanation": "All required evidence present"
+      },
+      {
+        "criterionKey": "no_open_major_defect",
+        "label": "No unresolved MAJOR or CRITICAL finding",
+        "significance": "PRIMARY",
+        "result": "PASS",
+        "preValue": null,
+        "postValue": null,
+        "limitValue": null,
+        "limitSource": null,
+        "explanation": "No unresolved MAJOR or CRITICAL findings"
+      }
+    ]
+  },
+  "outcome": {
+    "status": "SUCCESSFUL",
+    "explanation": "All 3 primary and 2 secondary measurable criteria met.",
+    "caveats": []
+  },
+  "statuses": {
+    "execution": "COMPLETED",
+    "verification": "VERIFIED",
+    "outcome": "SUCCESSFUL",
+    "assurance": "ASSURED"
+  },
+  "approvals": {
+    "supervisor": {
+      "userId": "user-supervisor-demo",
+      "name": "Demo Supervisor",
+      "role": "MAINTENANCE_SUPERVISOR",
+      "decision": "APPROVED",
+      "comment": "Photos and measurements reviewed.",
+      "at": "2026-12-03T14:09:40.000Z"
+    },
+    "engineering": null
+  },
+  "sealedAt": "2026-12-04T09:50:05.000Z",
+  "sealedBy": "system"
+}

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/common.schema.json",
+  "title": "Shared definitions for Maintenance Assurance contracts",
+  "$defs": {
+    "key": {
+      "description": "Stable machine key. Lower snake case segments separated by dots, e.g. ahu.filter.final.dp",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$",
+      "maxLength": 120
+    },
+    "upperKey": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)*$",
+      "maxLength": 120
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "approvalStatus": {
+      "description": "Lifecycle of every governed engineering artefact. Only APPROVED artefacts may drive decisions.",
+      "enum": ["DRAFT", "IN_REVIEW", "APPROVED", "SUPERSEDED", "RETIRED", "REJECTED"]
+    },
+    "equipmentType": {
+      "description": "Equipment type code. MVP: AHU and CHW_PUMP. New types are data, not code.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "limitLevel": {
+      "description": "Which approved value of a parameter limit set to use.",
+      "enum": ["design", "expected_min", "expected_max", "warning_low", "warning_high", "critical_low", "critical_high"]
+    },
+    "quantity": {
+      "description": "Physical quantity measured. Units are validated against the quantity in the service layer.",
+      "enum": [
+        "temperature", "relative_humidity", "differential_pressure", "pressure", "electric_current",
+        "voltage", "power", "energy", "vibration_velocity_rms", "vibration_acceleration_rms",
+        "rotational_speed", "frequency", "volume_flow", "air_velocity", "position_percent",
+        "state", "runtime", "count", "dimensionless"
+      ]
+    },
+    "sourceReference": {
+      "type": "object",
+      "required": ["referenceKey"],
+      "additionalProperties": false,
+      "properties": {
+        "referenceKey": {
+          "description": "Key of an engineering_references row (OEM manual, standard, commissioning report, approved facility requirement).",
+          "type": "string",
+          "minLength": 1
+        },
+        "section": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "configurationCondition": {
+      "description": "Applies only when an equipment configuration option has one of the given values (e.g. fan_drive in [BELT]).",
+      "type": "object",
+      "required": ["option", "in"],
+      "additionalProperties": false,
+      "properties": {
+        "option": { "$ref": "#/$defs/key" },
+        "in": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+      }
+    },
+    "isoDateTime": { "type": "string", "format": "date-time" },
+    "uuid": { "type": "string", "format": "uuid" }
+  }
+}

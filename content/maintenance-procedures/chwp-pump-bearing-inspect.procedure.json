@@ -1,0 +1,161 @@
+{
+  "schema": "hvactor.assurance.maintenance-procedure/v1",
+  "procedureKey": "CHWP.PROC.PUMP_BEARING_INSPECT",
+  "version": "0.1.0",
+  "status": "DRAFT",
+  "illustrative": true,
+  "title": "Chilled-water pump and bearing inspection",
+  "objective": "Establish the mechanical condition of the pump, bearings, coupling and seal, correct defects found, and demonstrate that bearing vibration and temperature are within approved limits after the work - and reduced by the approved minimum where the work was triggered by high or rising vibration.",
+  "equipmentTypes": ["CHW_PUMP"],
+  "componentTypes": ["BEARING_HOUSING", "BEARING", "COUPLING", "MECHANICAL_SEAL", "MOTOR"],
+  "requirementKeys": ["CHWP.REQ.PUMP_BEARING_INSPECT"],
+  "triggers": [
+    { "kind": "RULE", "ruleKey": "CHWP.VIBRATION_HIGH", "description": "Vibration at or above approved warning limit" },
+    { "kind": "RULE", "ruleKey": "CHWP.VIBRATION_RISING_TREND", "description": "Vibration trend above approved maximum" },
+    { "kind": "RUNTIME_BASED", "description": "Approved runtime interval reached (CHWP.BEARING_INSPECTION_RUNTIME_DUE)" },
+    { "kind": "TIME_BASED", "description": "Approved calendar interval reached" }
+  ],
+  "competency": ["HVAC / mechanical technician", "Site lockout/tagout authorised person", "Alignment-trained technician where alignment is corrected"],
+  "estimatedDurationMinutes": null,
+  "tools": [
+    { "key": "vibration_meter", "label": "Handheld vibration meter (RMS velocity)", "calibrationRequired": true },
+    { "key": "ir_thermometer", "label": "Infrared thermometer", "calibrationRequired": true },
+    { "key": "alignment_tool", "label": "Shaft alignment tool (dial indicators or laser)", "calibrationRequired": true },
+    { "key": "grease_gun", "label": "Grease gun with the specified lubricant", "calibrationRequired": false, "condition": { "option": "bearing_lubrication", "in": ["GREASE"] } },
+    { "key": "loto_kit", "label": "Personal lockout/tagout kit", "calibrationRequired": false }
+  ],
+  "materials": [
+    { "key": "lubricant", "label": "Bearing lubricant", "specificationSource": "Asset specification: pump_bearing_lubricant", "condition": { "option": "bearing_lubrication", "in": ["GREASE", "OIL"] } }
+  ],
+  "safety": {
+    "isolationRequired": true,
+    "lockoutTagoutRequired": true,
+    "permitsRequired": ["Site work permit where required"],
+    "hazards": ["Rotating shaft and coupling", "Automatic start by duty/standby changeover", "Hot surfaces", "Pressurised chilled water", "Stored energy in VFD DC bus", "Slip hazard from leakage"],
+    "precautions": [
+      "Agree with the operator that the standby pump can carry the load, then stop the pump and prevent automatic changeover back to it.",
+      "Lock out the motor supply per the site procedure and verify zero energy before removing the coupling guard.",
+      "Running measurements are taken from outside guards only.",
+      "Opening the pump casing or replacing the seal is not part of this procedure; raise a corrective work order with hydraulic isolation and draining."
+    ],
+    "ppe": ["Gloves", "Eye protection", "Hearing protection", "Safety footwear"],
+    "siteRulesApply": true
+  },
+  "oemValuesRequired": [
+    { "key": "pump_bearing_lubricant", "label": "Pump bearing lubricant specification", "usedIn": ["insp.lubrication"], "blocking": true, "condition": { "option": "bearing_lubrication", "in": ["GREASE", "OIL"] } },
+    { "key": "pump_bearing_lubrication_quantity", "label": "Lubricant quantity per bearing", "usedIn": ["insp.lubrication"], "blocking": true, "condition": { "option": "bearing_lubrication", "in": ["GREASE", "OIL"] } },
+    { "key": "post_relubrication_run_in_period", "label": "Run-in period before final bearing temperature reading", "usedIn": ["post.brg_temp"], "blocking": false, "condition": { "option": "bearing_lubrication", "in": ["GREASE", "OIL"] } },
+    { "key": "coupling_alignment_tolerance", "label": "Shaft alignment tolerance", "usedIn": ["insp.alignment"], "blocking": true },
+    { "key": "seal_permitted_leakage", "label": "Mechanical seal permitted leakage", "usedIn": ["pre.seal"], "blocking": false }
+  ],
+  "sections": [
+    {
+      "key": "prep", "title": "Preparation", "phase": "PREPARATION",
+      "steps": [
+        { "key": "prep.standby", "title": "Confirm standby and operator agreement", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Confirm the standby pump is available and the operator agrees to take this pump out of service." }
+      ]
+    },
+    {
+      "key": "pre", "title": "Running checks before work (guards in place)", "phase": "PRE_MEASUREMENT",
+      "steps": [
+        { "key": "pre.freq", "title": "Drive frequency", "stepType": "MEASUREMENT", "required": true, "condition": { "option": "speed_control", "in": ["VFD"] }, "instruction": "Record drive output frequency.", "measurement": { "measurementKey": "pre.freq", "parameterKey": "chwp.output_frequency", "quantity": "frequency", "unit": "Hz", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "pre.current", "title": "Motor current", "stepType": "MEASUREMENT", "required": true, "instruction": "Record motor current.", "measurement": { "measurementKey": "pre.current", "parameterKey": "chwp.motor.current", "quantity": "electric_current", "unit": "A", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "pre.vib_pump", "title": "Pump bearing vibration", "stepType": "MEASUREMENT", "required": true, "instruction": "Record RMS vibration velocity at the installed sensor point; confirm with a handheld meter at the same point.", "measurement": { "measurementKey": "pre.vib_pump", "parameterKey": "chwp.vibration.pump_bearing", "quantity": "vibration_velocity_rms", "unit": "mm/s", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "vibration_meter" } },
+        { "key": "pre.vib_motor", "title": "Motor drive-end vibration", "stepType": "MEASUREMENT", "required": true, "instruction": "Record RMS vibration velocity at the motor drive-end bearing housing.", "measurement": { "measurementKey": "pre.vib_motor", "parameterKey": "chwp.vibration.motor_de", "quantity": "vibration_velocity_rms", "unit": "mm/s", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "instrumentToolKey": "vibration_meter" } },
+        { "key": "pre.brg_temp", "title": "Pump bearing temperature", "stepType": "MEASUREMENT", "required": true, "instruction": "Record pump bearing housing surface temperature.", "measurement": { "measurementKey": "pre.brg_temp", "parameterKey": "chwp.bearing_temperature.pump", "quantity": "temperature", "unit": "degC", "phase": "PRE", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "instrumentToolKey": "ir_thermometer" } },
+        { "key": "pre.noise", "title": "Running noise", "stepType": "SELECTION", "required": true, "instruction": "Listen at the pump and motor from outside the guards.", "options": [
+          { "value": "NORMAL", "label": "Normal", "defect": "NONE" },
+          { "value": "BEARING", "label": "Bearing noise", "defect": "MAJOR" },
+          { "value": "CAVITATION", "label": "Crackling / gravel-like noise (possible cavitation)", "defect": "MAJOR" },
+          { "value": "RUB", "label": "Rubbing or knocking", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "pre.seal", "title": "Mechanical seal leakage", "stepType": "SELECTION", "required": true, "instruction": "Inspect the seal area. Compare against the OEM statement on permitted leakage, where available.", "oemValueKeys": ["seal_permitted_leakage"], "options": [
+          { "value": "NONE", "label": "No visible leakage", "defect": "NONE" },
+          { "value": "WITHIN_OEM", "label": "Leakage within OEM-permitted level", "defect": "NONE" },
+          { "value": "EXCESSIVE", "label": "Leakage beyond OEM-permitted level", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Seal area" }] },
+        { "key": "pre.mounting", "title": "Baseplate, bolts and pipe supports", "stepType": "SELECTION", "required": true, "instruction": "Check holding-down bolts, baseplate, anti-vibration mounts and that pipework is supported independently of the pump.", "options": [
+          { "value": "OK", "label": "Satisfactory", "defect": "NONE" },
+          { "value": "DEFECT", "label": "Loose bolts, damaged mounts or pipe strain", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" }
+      ]
+    },
+    {
+      "key": "iso", "title": "Stop and isolate", "phase": "PREPARATION",
+      "steps": [
+        { "key": "iso.loto", "title": "Stop, isolate, verify zero energy", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Stop the pump; inhibit automatic changeover to it; lock out the motor supply per the site procedure; verify zero energy before removing the coupling guard." }
+      ]
+    },
+    {
+      "key": "insp", "title": "Inspection (isolated)", "phase": "INSPECTION",
+      "steps": [
+        { "key": "insp.coupling", "title": "Coupling element", "stepType": "SELECTION", "required": true, "instruction": "Remove the coupling guard and inspect the flexible element and hubs.", "options": [
+          { "value": "OK", "label": "Good condition", "defect": "NONE" },
+          { "value": "WORN", "label": "Worn, replacement planned", "defect": "MINOR" },
+          { "value": "DAMAGED", "label": "Cracked, missing or damaged", "defect": "CRITICAL" }
+        ], "onDefect": "STOP_AND_ESCALATE", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Coupling as found" }] },
+        { "key": "insp.rotation", "title": "Hand rotation", "stepType": "SELECTION", "required": true, "instruction": "Rotate the shaft by hand; check for roughness, tight spots and play.", "options": [
+          { "value": "OK", "label": "Smooth, no play", "defect": "NONE" },
+          { "value": "ROUGH", "label": "Rough or tight", "defect": "MAJOR" },
+          { "value": "PLAY", "label": "Excessive play", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.alignment", "title": "Shaft alignment", "stepType": "SELECTION", "required": true, "instruction": "Check shaft alignment against the specified tolerance with the alignment tool.", "oemValueKeys": ["coupling_alignment_tolerance"], "options": [
+          { "value": "WITHIN_TOLERANCE", "label": "Within tolerance", "defect": "NONE" },
+          { "value": "CORRECTED", "label": "Corrected to tolerance", "defect": "NONE" },
+          { "value": "OUT_OF_TOLERANCE", "label": "Out of tolerance, not corrected", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.alignment_values", "title": "Alignment readings", "stepType": "TEXT", "required": true, "instruction": "Record as-found and as-left offset and angularity readings with units, or attach the alignment tool report." },
+        { "key": "insp.lubrication", "title": "Bearing lubrication", "stepType": "SELECTION", "required": true, "condition": { "option": "bearing_lubrication", "in": ["GREASE", "OIL"] }, "instruction": "Relubricate or check oil level and condition using only the specified lubricant and quantity, and only if due per the OEM schedule.", "oemValueKeys": ["pump_bearing_lubricant", "pump_bearing_lubrication_quantity"], "options": [
+          { "value": "RELUBRICATED", "label": "Relubricated / oil topped up per OEM specification", "defect": "NONE" },
+          { "value": "NOT_DUE", "label": "Not due; level and condition satisfactory", "defect": "NONE" },
+          { "value": "CONTAMINATED", "label": "Lubricant contaminated, discoloured or water-laden", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" },
+        { "key": "insp.guard", "title": "Refit coupling guard", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Refit and secure the coupling guard; remove tools.", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Guard refitted" }] }
+      ]
+    },
+    {
+      "key": "restore", "title": "Return to service", "phase": "CLOSE_OUT",
+      "steps": [
+        { "key": "restore.unlock", "title": "Remove lockout and return to service", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Remove lockout/tagout per the site procedure; with the operator, return the pump to duty or to standby as agreed; restore automatic changeover." }
+      ]
+    },
+    {
+      "key": "post", "title": "Running measurements after work", "phase": "POST_MEASUREMENT",
+      "steps": [
+        { "key": "post.freq", "title": "Drive frequency", "stepType": "MEASUREMENT", "required": true, "condition": { "option": "speed_control", "in": ["VFD"] }, "instruction": "Record drive output frequency.", "measurement": { "measurementKey": "post.freq", "parameterKey": "chwp.output_frequency", "quantity": "frequency", "unit": "Hz", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "post.current", "title": "Motor current", "stepType": "MEASUREMENT", "required": true, "instruction": "Record motor current.", "measurement": { "measurementKey": "post.current", "parameterKey": "chwp.motor.current", "quantity": "electric_current", "unit": "A", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "VFD_READING"], "telemetryWindowSeconds": 600 } },
+        { "key": "post.vib_pump", "title": "Pump bearing vibration", "stepType": "MEASUREMENT", "required": true, "instruction": "Record vibration at the same point and comparable speed as before.", "measurement": { "measurementKey": "post.vib_pump", "parameterKey": "chwp.vibration.pump_bearing", "quantity": "vibration_velocity_rms", "unit": "mm/s", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "telemetryWindowSeconds": 600, "instrumentToolKey": "vibration_meter" } },
+        { "key": "post.vib_motor", "title": "Motor drive-end vibration", "stepType": "MEASUREMENT", "required": true, "instruction": "Record motor drive-end vibration.", "measurement": { "measurementKey": "post.vib_motor", "parameterKey": "chwp.vibration.motor_de", "quantity": "vibration_velocity_rms", "unit": "mm/s", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "instrumentToolKey": "vibration_meter" } },
+        { "key": "post.brg_temp", "title": "Pump bearing temperature", "stepType": "MEASUREMENT", "required": true, "instruction": "Record bearing temperature after the OEM run-in period where relubricated (temperature can rise temporarily after greasing).", "oemValueKeys": ["post_relubrication_run_in_period"], "measurement": { "measurementKey": "post.brg_temp", "parameterKey": "chwp.bearing_temperature.pump", "quantity": "temperature", "unit": "degC", "phase": "POST", "methods": ["TELEMETRY_WINDOW", "MANUAL_INSTRUMENT"], "instrumentToolKey": "ir_thermometer" } },
+        { "key": "post.seal", "title": "Seal after restart", "stepType": "SELECTION", "required": true, "instruction": "Re-inspect the seal area after restart.", "options": [
+          { "value": "NONE", "label": "No visible leakage", "defect": "NONE" },
+          { "value": "WITHIN_OEM", "label": "Within OEM-permitted level", "defect": "NONE" },
+          { "value": "EXCESSIVE", "label": "Excessive", "defect": "MAJOR" }
+        ], "onDefect": "RAISE_FINDING" }
+      ]
+    },
+    {
+      "key": "close", "title": "Close-out", "phase": "CLOSE_OUT",
+      "steps": [
+        { "key": "close.notes", "title": "Findings and notes", "stepType": "TEXT", "required": false, "instruction": "Record findings and follow-up." },
+        { "key": "close.signoff", "title": "Technician sign-off", "stepType": "SIGNOFF", "required": true, "instruction": "Confirm the procedure was carried out as recorded.", "evidence": [{ "kind": "SIGNATURE", "minCount": 1, "label": "Technician signature" }] }
+      ]
+    }
+  ],
+  "acceptanceCriteria": [
+    { "criterionKey": "pump_vib_within_limit", "label": "Pump bearing vibration below approved warning limit", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.vib_pump", "limit": { "parameterKey": "chwp.vibration.pump_bearing", "level": "warning_high", "op": "lt" } },
+    { "criterionKey": "pump_vib_reduced", "label": "Pump vibration reduced by the approved minimum (vibration-triggered work)", "significance": "PRIMARY", "kind": "IMPROVEMENT", "preMeasurementKey": "pre.vib_pump", "postMeasurementKey": "post.vib_pump", "improvement": { "direction": "DECREASE", "minChangeSetting": "verification.vibration.min_reduction_percent", "minChangeMode": "PERCENT" }, "appliesWhen": { "triggerRuleKeys": ["CHWP.VIBRATION_HIGH", "CHWP.VIBRATION_RISING_TREND"] }, "operatingPointCheck": { "measurementKey": "post.freq", "referenceMeasurementKey": "pre.freq", "toleranceSetting": "assessment.vibration.frequency_tolerance" }, "condition": { "option": "speed_control", "in": ["VFD"] } },
+    { "criterionKey": "pump_vib_not_worse", "label": "Pump vibration not worse than before (routine work)", "significance": "SECONDARY", "kind": "IMPROVEMENT", "preMeasurementKey": "pre.vib_pump", "postMeasurementKey": "post.vib_pump", "improvement": { "direction": "NOT_INCREASE" } },
+    { "criterionKey": "motor_vib_within_limit", "label": "Motor vibration below approved warning limit", "significance": "SECONDARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.vib_motor", "limit": { "parameterKey": "chwp.vibration.motor_de", "level": "warning_high", "op": "lt" } },
+    { "criterionKey": "brg_temp_within_limit", "label": "Pump bearing temperature below approved warning limit", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.brg_temp", "limit": { "parameterKey": "chwp.bearing_temperature.pump", "level": "warning_high", "op": "lt" } },
+    { "criterionKey": "current_not_above_max", "label": "Motor current not above approved expected maximum", "significance": "SECONDARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.current", "limit": { "parameterKey": "chwp.motor.current", "level": "expected_max", "op": "lte" } },
+    { "criterionKey": "vib_stable", "label": "Vibration stays below warning limit through the observation window", "significance": "SECONDARY", "kind": "TELEMETRY_STABLE", "telemetry": { "parameterKey": "chwp.vibration.pump_bearing", "limitLevelHigh": "warning_high" } },
+    { "criterionKey": "required_steps", "label": "Safety gates and inspection steps completed", "significance": "PRIMARY", "kind": "STEPS_COMPLETED", "stepKeys": ["prep.standby", "pre.noise", "pre.seal", "pre.mounting", "iso.loto", "insp.coupling", "insp.rotation", "insp.alignment", "insp.alignment_values", "insp.lubrication", "insp.guard", "restore.unlock", "post.seal", "close.signoff"] },
+    { "criterionKey": "required_evidence", "label": "Required photos and signature present", "significance": "PRIMARY", "kind": "EVIDENCE_PRESENT", "stepKeys": ["pre.seal", "insp.coupling", "insp.guard", "close.signoff"] },
+    { "criterionKey": "no_open_major_defect", "label": "No unresolved MAJOR or CRITICAL finding", "significance": "PRIMARY", "kind": "NO_OPEN_DEFECT" }
+  ],
+  "verification": { "supervisorReviewRequired": true, "engineeringReview": "ON_FAILURE_OR_INCONCLUSIVE", "postTelemetryWindowSetting": "verification.post_telemetry_window_seconds" },
+  "references": [{ "referenceKey": "PENDING.OEM.PUMP_MANUAL" }, { "referenceKey": "PENDING.STANDARD.ISO_10816_7" }, { "referenceKey": "PENDING.FACILITY.LOTO_PROCEDURE" }],
+  "fsmMapping": { "jobTitlePrefix": "Pump and bearing inspection", "checklistFromSteps": true },
+  "approval": null
+}
