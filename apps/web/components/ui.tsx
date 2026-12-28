@@ -19,10 +19,10 @@ const ICON: Record<Tone, typeof Info> = { ok: CheckCircle2, warn: AlertTriangle,
  * NO DATA are neutral grey, never green (13-ui-ux-specification.md §1).
  */
 const STATUS_TONE: Record<string, Tone> = {
-  APPROVED: 'ok', ASSURED: 'ok', GOOD: 'ok', NORMAL: 'ok', NOT_TRIGGERED: 'ok', PASS: 'ok', ONLINE: 'ok', SUCCESSFUL: 'ok', ACCEPTED: 'ok',
-  WARNING: 'warn', PARTIALLY_ASSURED: 'warn', UNCERTAIN: 'warn', PENDING: 'warn', IN_REVIEW: 'warn', PROPOSED: 'warn', WATCH: 'warn', ACKNOWLEDGED: 'warn', STALE: 'warn', PARTIALLY_ACCEPTED: 'warn',
+  APPROVED: 'ok', ASSURED: 'ok', GOOD: 'ok', NORMAL: 'ok', NOT_TRIGGERED: 'ok', PASS: 'ok', ONLINE: 'ok', SUCCESSFUL: 'ok', ACCEPTED: 'ok', VERIFIED: 'ok', COMPLETED: 'ok',
+  WARNING: 'warn', PARTIALLY_ASSURED: 'warn', UNCERTAIN: 'warn', PENDING: 'warn', IN_REVIEW: 'warn', PROPOSED: 'warn', WATCH: 'warn', ACKNOWLEDGED: 'warn', STALE: 'warn', PARTIALLY_ACCEPTED: 'warn', PARTIALLY_SUCCESSFUL: 'warn', INCOMPLETE: 'warn', INCONCLUSIVE: 'warn',
   CRITICAL: 'bad', NOT_ASSURED: 'bad', BAD: 'bad', FAIL: 'bad', TRIGGERED: 'bad', ACTIVE: 'bad', REJECTED: 'bad', OFFLINE: 'bad', UNSUCCESSFUL: 'bad', REQUIRES_ENGINEERING_REVIEW: 'bad',
-  OPEN: 'brand', AWAITING_EXECUTION: 'brand', AWAITING_VERIFICATION: 'brand', AWAITING_OUTCOME: 'brand', PROVISIONED: 'brand', SIMULATION: 'brand',
+  OPEN: 'brand', AWAITING_EXECUTION: 'brand', AWAITING_VERIFICATION: 'brand', AWAITING_OUTCOME: 'brand', PROVISIONED: 'brand', SIMULATION: 'brand', PENDING_REVIEW: 'brand', PENDING_MEASUREMENT: 'brand', IN_PROGRESS: 'brand',
 };
 
 export function Badge({ status, label, title }: { status: string; label?: string; title?: string }) {

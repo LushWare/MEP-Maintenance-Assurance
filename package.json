@@ -2,7 +2,7 @@
   "name": "mep-maintenance-assurance",
   "version": "0.1.0",
   "private": true,
-  "description": "MEP Maintenance Assurance: NestJS microservices (asset, telemetry, monitoring, assurance + API gateway), Next.js web app, Supabase Postgres/Auth, deterministic assurance engine.",
+  "description": "MEP Maintenance Assurance: NestJS microservices (asset, telemetry, monitoring, assurance + API gateway), Next.js web app, MQTT uplink (Mosquitto), Supabase Postgres/Auth, deterministic assurance engine.",
   "scripts": {
     "preinstall": "node -e \"const ua=process.env.npm_config_user_agent||''; if(!ua.includes('pnpm')){console.error('This repo uses pnpm. Run: pnpm install'); process.exit(1)}\"",
     "build:packages": "pnpm -r --filter @tscrm/assurance-contracts --filter @tscrm/assurance-core --filter @tscrm/assurance-db --filter @tscrm/service-kit build",
@@ -14,6 +14,9 @@
     "stack:up:min": "supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor && docker compose up -d redis",
     "stack:down": "docker compose down && supabase stop",
     "env:local": "node scripts/env-local.mjs",
+    "mqtt:setup": "node scripts/mqtt-setup.mjs",
+    "gateway:sim": "pnpm --filter @tscrm/gateway-simulator run sim",
+    "mqtt:e2e": "pnpm --filter @tscrm/gateway-simulator run e2e",
     "db:migrate": "pnpm --filter @tscrm/assurance-db migrate:deploy",
     "db:status": "pnpm --filter @tscrm/assurance-db migrate:status",
     "seed:dev": "node scripts/dev-seed.mjs",
@@ -31,6 +34,7 @@
     "@types/jest": "^29.5.0",
     "@types/node": "^20.11.0",
     "jest": "^29.5.0",
+    "mqtt": "^5",
     "supabase": "^3",
     "ts-jest": "^29.1.0",
     "typescript": "^5.4.0"

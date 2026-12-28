@@ -3,11 +3,15 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, Unauthoriz
 import { validate, type TelemetryBatch } from '@tscrm/assurance-contracts';
 import { assessReading, dedupeReadings, readingKey, type QualityStatus } from '@tscrm/assurance-core';
 import { EVENT_TYPES, OutboxService, Prisma, PrismaService } from '@tscrm/service-kit';
+import type { Gateway } from '@tscrm/assurance-db';
 import { hashCredential } from '../gateways/gateways.service';
 import { PartitionMaintenance } from './partition-maintenance';
 
+export type IngestTransport = 'HTTPS' | 'MQTT';
+
 export interface IngestResult {
   batchId: string;
+  transport: IngestTransport;
   status: 'ACCEPTED' | 'PARTIALLY_ACCEPTED' | 'REJECTED';
   replay: boolean;
   accepted: number;
@@ -22,7 +26,8 @@ const MAX_FUTURE_SKEW_SECONDS = Number(process.env.TELEMETRY_MAX_FUTURE_SKEW_SEC
 const LATE_ARRIVAL_SECONDS = Number(process.env.TELEMETRY_LATE_ARRIVAL_SECONDS ?? 900);
 
 /**
- * Gateway uplink (ADR-005). Idempotent on (gateway, batchId) and on (data point, measuredAt).
+ * Gateway uplink over HTTPS (ADR-005) and MQTT (ADR-025): both transports authenticate the gateway
+ * their own way and then share ingestBatch(). Idempotent on (gateway, batchId) and on (data point, measuredAt).
  * Every reading of a registered data point is stored with its quality (BAD readings are kept
  * for diagnosis and never used for decisions). Readings for unknown data points are rejected.
  */
@@ -48,16 +53,25 @@ export class IngestService {
     return gw;
   }
 
+/** HTTPS uplink: contract check, then the gateway credential in the Authorization header. */
   async ingest(authorization: string | undefined, body: unknown): Promise<IngestResult> {
     const v = validate('telemetryBatch', body);
     if (!v.valid) throw new BadRequestException({ message: 'Invalid telemetry batch', errors: v.errors.slice(0, 20) });
     const batch = body as TelemetryBatch;
     const gw = await this.authenticate(authorization, batch.gatewayId);
+    return this.ingestBatch(gw, batch, 'HTTPS');
+  }
+
+  /**
+   * Stores a contract-valid batch for an authenticated gateway. The caller has already checked
+   * that the batch belongs to `gw` (HTTPS: credential; MQTT: broker ACL plus topic/payload match).
+   */
+  async ingestBatch(gw: Gateway, batch: TelemetryBatch, transport: IngestTransport): Promise<IngestResult> {
     const receivedAt = new Date();
 
     const previous = await this.prisma.telemetryIngestBatch.findUnique({ where: { gatewayId_batchId: { gatewayId: gw.id, batchId: batch.batchId } } });
     if (previous) {
-      return { batchId: batch.batchId, status: previous.status, replay: true, accepted: previous.accepted, rejected: previous.rejected, duplicates: previous.duplicates };
+      return { batchId: batch.batchId, transport, status: previous.status, replay: true, accepted: previous.accepted, rejected: previous.rejected, duplicates: previous.duplicates };
     }
 
     const refs = [...new Set(batch.readings.map((r) => r.dataPointId))];
@@ -160,6 +174,7 @@ export class IngestService {
           duplicates: duplicates.length + raced,
           status,
           rejections: rejections.length ? (rejections as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
+          transport,
         },
       });
       if (accepted - raced > 0 && maxMeasuredAt) {
@@ -168,12 +183,13 @@ export class IngestService {
           module: 'ingest',
           companyId: gw.companyId,
           subject: gw.id,
+          // The TelemetryReceived contract (domain-event.schema.json) is transport-independent: no transport field.
           data: { gatewayId: gw.id, batchId: batch.batchId, accepted: accepted - raced, rejected, duplicates: duplicates.length + raced, assetIds, maxMeasuredAt },
         });
       }
     });
     if (raced) this.log.warn(`batch ${batch.batchId}: ${raced} readings raced with a concurrent batch and were counted as duplicates`);
 
-    return { batchId: batch.batchId, status, replay: false, accepted: accepted - raced, rejected, duplicates: duplicates.length + raced, quality, rejections };
+    return { batchId: batch.batchId, transport, status, replay: false, accepted: accepted - raced, rejected, duplicates: duplicates.length + raced, quality, rejections };
   }
 }

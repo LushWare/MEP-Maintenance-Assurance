@@ -42,9 +42,11 @@ A `HVAC_ENGINEER` grant records competency evidence (`competency_note`, e.g. reg
 | Services | `mintServiceToken` (2-min JWT, `company_id`) |
 | Gateways | Per-gateway credential, shown once at provisioning, stored as SHA-256 (`gateways.credential_hash`); rotation and revocation via SYSTEM_ADMIN; rate-limited per gateway; bound to one tenant and facility. mTLS with per-device certificates is the target once the issuing process exists (ADR-005). |
 
-### Secure MQTT (option, not in the MVP path)
+### Secure MQTT (implemented in Phase 2 Milestone 1, ADR-025 to ADR-027)
 
-The MVP uplink is HTTPS (ADR-005). If MQTT is added later (for example for sites that already run a broker), the requirements are: TLS 1.2+ only (port 8883), per-gateway client certificates or per-gateway credentials (hashed at rest), broker ACLs restricting each gateway to publish only on `hvactor/<companyId>/<gatewayId>/telemetry` and subscribe to nothing except its own config topic, no anonymous access, QoS 1 with the same `batchId` idempotency, and a bridge that validates the same `hvactor.telemetry.batch/v1` schema before writing. The Mosquitto configuration on the unmerged `failure-prediction-alert-system` branch must not be reused without this hardening.
+MQTT now runs next to HTTPS; the implementation and its verification are in [20-iot-foundation-mqtt.md](20-iot-foundation-mqtt.md) §2 and §9. It meets the requirements below with one deviation: topics carry a version segment (`hvactor/v1/<companyId>/<gatewaySerial>/<channel>`), and a gateway also publishes its own `status` and subscribes to its own `ack`. Gateways use per-gateway credentials over TLS; client certificates remain the target.
+
+The requirements set in Phase 1 were: if MQTT is added later (for example for sites that already run a broker), the requirements are: TLS 1.2+ only (port 8883), per-gateway client certificates or per-gateway credentials (hashed at rest), broker ACLs restricting each gateway to publish only on `hvactor/<companyId>/<gatewayId>/telemetry` and subscribe to nothing except its own config topic, no anonymous access, QoS 1 with the same `batchId` idempotency, and a bridge that validates the same `hvactor.telemetry.batch/v1` schema before writing. The Mosquitto configuration on the unmerged `failure-prediction-alert-system` branch must not be reused without this hardening.
 
 ## 5. Tenant isolation
 

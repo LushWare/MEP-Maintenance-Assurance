@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/gateway-status.schema.json",
+  "title": "Gateway connection status (MQTT)",
+  "description": "Published by a gateway on hvactor/v1/{companyId}/{gatewaySerial}/status, QoS 1, retained. The gateway publishes ONLINE after it connects and registers an OFFLINE message with reason CONNECTION_LOST as its MQTT will, so the broker announces an unclean disconnect. The will is fixed when the gateway connects, so 'at' is optional and the service uses its own receive time.",
+  "type": "object",
+  "required": ["schema", "gatewayId", "state"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.gateway.status/v1" },
+    "gatewayId": { "description": "Gateway serial. Must equal the serial in the topic.", "type": "string", "minLength": 3, "maxLength": 80 },
+    "state": { "enum": ["ONLINE", "OFFLINE"] },
+    "reason": {
+      "description": "CONNECTED: gateway connected. SHUTDOWN: orderly disconnect. CONNECTION_LOST: published by the broker from the will.",
+      "enum": ["CONNECTED", "SHUTDOWN", "CONNECTION_LOST"]
+    },
+    "at": { "$ref": "common.schema.json#/$defs/isoDateTime" },
+    "agentVersion": { "type": "string", "maxLength": 80 },
+    "firmwareVersion": { "type": "string", "maxLength": 80 }
+  }
+}

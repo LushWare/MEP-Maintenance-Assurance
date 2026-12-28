@@ -1,6 +1,6 @@
 # 19. Software architecture and running the system
 
-This document describes the runnable software: NestJS microservices behind a gateway, a Next.js web app, and PostgreSQL in Supabase. The decisions behind it are ADR-019 to ADR-024 in [17-technical-decisions.md](17-technical-decisions.md). ADR-019 supersedes the earlier plan to fold the code into the FSM monorepo.
+This document describes the runnable software: NestJS microservices behind a gateway, a Next.js web app, and PostgreSQL in Supabase. The MQTT uplink (Phase 2, Milestone 1) is described in [20-iot-foundation-mqtt.md](20-iot-foundation-mqtt.md). The decisions behind it are ADR-019 to ADR-027 in [17-technical-decisions.md](17-technical-decisions.md). ADR-019 supersedes the earlier plan to fold the code into the FSM monorepo.
 
 ## Topology
 
@@ -17,12 +17,15 @@ asset      telemetry      monitoring      assurance
                      ▼
      Supabase Postgres, schema "assurance"     Redis (BullMQ) for domain events
      Supabase Auth (JWT, JWKS)
+
+Gateways ──HTTPS──> api-gateway ──> telemetry-service       (Authorization: Gateway <credential>)
+Gateways ──MQTT/TLS :8883──> Mosquitto ──> telemetry-service (optional, MQTT_URL set; doc 20)
 ```
 
 | Service | Gateway prefix | Owns |
 |---|---|---|
 | asset-service | `/api/asset` | facilities, buildings, assets, components, parameters, templates, limit sets, settings, specifications, engineering references, configuration-change audit |
-| telemetry-service | `/api/telemetry` | gateways, data points, sensor mappings, ingest batches, telemetry samples (partitioned) |
+| telemetry-service | `/api/telemetry` | gateways, gateway MQTT accounts, data points, sensor mappings, ingest batches, refused messages, telemetry samples (partitioned) |
 | monitoring-service | `/api/monitoring` | rule catalogue and versions, rule evaluations and state, anomalies, alerts |
 | assurance-service | `/api/assurance` | procedures, requirements, recommendations, assurance records and their event chain |
 
@@ -42,7 +45,7 @@ Each table has exactly one owning service (`packages/service-kit/src/ownership.t
 - Users sign in with Supabase Auth. Public sign-up is disabled in `supabase/config.jsonc`, so accounts are created by an administrator.
 - Services verify the access token against the project JWKS, or against the legacy HS256 secret if `SUPABASE_JWT_SECRET` is set. They check issuer `<SUPABASE_URL>/auth/v1` and audience `authenticated`.
 - The tenant and roles come only from `app_metadata`, which users cannot edit: `company_id` and `assurance_roles`. The roles are SYSTEM_ADMIN, HVAC_ENGINEER, MAINTENANCE_SUPERVISOR, TECHNICIAN and FACILITY_MANAGER.
-- Gateways (IoT edge devices) authenticate ingest with `Authorization: Gateway <credential>`. The credential is shown once at provisioning; only its SHA-256 is stored.
+- Gateways (IoT edge devices) authenticate ingest with `Authorization: Gateway <credential>`. The credential is shown once at provisioning; only its SHA-256 is stored. Over MQTT, the same credential is the password of the gateway's own broker account, whose ACL limits it to its own topics (doc 20 §2).
 
 ## Engineering governance in the software
 
@@ -57,7 +60,22 @@ Each table has exactly one owning service (`packages/service-kit/src/ownership.t
 - Pages are server components, and changes go through server actions. Both call the gateway with the user's access token.
 - No service URL or secret reaches the browser.
 - `proxy.ts` only refreshes the Supabase session and redirects to `/login`.
-- Screens: dashboard, facilities, equipment and asset detail, condition monitoring, recommendations, assurance records, engineering approvals, rules and IoT devices.
+- Screens: dashboard, facilities, equipment and asset detail, condition monitoring, recommendations, assurance records (with verification), inspection, engineering approvals, rules and IoT devices.
+
+## Inspection and verification
+
+An issued assurance record is carried out as a digital inspection (assurance-service, `/v1/records/:id/inspection*` and `/v1/records/:id/verification/*`; screens `/records/:id/inspection` and `/records/:id`).
+
+| Step | Who | What happens |
+|---|---|---|
+| Start | Technician or supervisor | The procedure version issued with the record is rendered for the asset's configuration and frozen with the inspection. Execution becomes IN_PROGRESS. |
+| Record | Technician or supervisor | Answers are append-only revisions, each with a client mutation id so retries are recorded once. Measurements must use the unit and a method the step allows; a telemetry measurement is the mean of GOOD samples over the step's window. An option that carries a defect raises a finding. Evidence (JPEG, PNG, WebP, PDF up to 10 MB) is checked against its declared type and stored by SHA-256. Sign-off is an attestation by the signed-in user, bound to a digest of everything recorded. Whoever records anything is added to the record's performers. |
+| Submit | Technician or supervisor | Refused while required steps or evidence are missing (the screen shows the list live). Otherwise execution becomes COMPLETED, the engine runs, and every run is stored with a hash of its inputs and the engine version. Verification goes to PENDING_REVIEW, or INCOMPLETE if a procedural criterion fails (for example an unresolved major finding). The outcome is the engine's result. |
+| Observation window | Engine | Starts at submission only if the asset has an APPROVED `verification.post_telemetry_window_seconds`; when it ends, a scheduler re-evaluates telemetry stability. With no approved window, telemetry stability is reported as not evaluated. |
+| Review | Supervisor or engineer who did not perform the work | VERIFY, REJECT (note required) or RETURN for rework (note required: verification goes back to NOT_SUBMITTED, execution to IN_PROGRESS, the outcome to PENDING_MEASUREMENT). Findings are resolved here, with a note. |
+| Engineering review | HVAC engineer who did not perform the work | Required when the procedure or a critical finding says so. CONFIRM accepts the engine's result; an INCONCLUSIVE outcome must be resolved to a result with a written justification. People never set or change an outcome result otherwise. |
+
+Every status change goes through the status model in `@tscrm/assurance-core` and is written to the record's hash-chained history; the overall assurance status is always derived. Evidence is stored on local disk (`EVIDENCE_DIR`, default `.data/evidence`) until object storage is configured.
 
 ## Repository layout
 
@@ -65,12 +83,14 @@ Each table has exactly one owning service (`packages/service-kit/src/ownership.t
 |---|---|
 | `apps/api-gateway`, `apps/*-service` | NestJS 11 services |
 | `apps/web` | Next.js 16 app |
+| `apps/gateway-simulator` | simulated IoT gateway (MQTT) and the live end-to-end test `pnpm mqtt:e2e` |
+| `infra/mqtt` | Mosquitto configuration (TLS listener, dynamic security) |
 | `packages/service-kit` | config, auth guard, token verification, Prisma service, outbox and relay, event consumer, service client, errors, health, bootstrap |
 | `packages/assurance-contracts`, `packages/assurance-core` | schemas and deterministic engine (Phase 1) |
 | `db` | Prisma schema and migrations for the `assurance` schema |
 | `content` | DRAFT illustrative engineering content |
 | `supabase` | Supabase CLI project (`config.jsonc`) |
-| `scripts` | `env-local.mjs`, `dev-seed.mjs`, `check-ownership.mjs` |
+| `scripts` | `env-local.mjs`, `dev-seed.mjs`, `check-ownership.mjs`, `mqtt-setup.mjs` |
 
 ## Running locally
 
@@ -94,14 +114,19 @@ On a slow connection, use `pnpm stack:up:min` instead of `pnpm stack:up`. It sta
 
 `pnpm seed:dev` refuses any Supabase URL that is not on localhost.
 
+MQTT uplink (optional): `pnpm mqtt:setup` creates a local CA and server certificate, adds the `MQTT_*` keys to `.env` and starts Mosquitto on 127.0.0.1:8883. Restart telemetry-service to connect it. Then `pnpm mqtt:e2e` runs the live end-to-end test, and `pnpm gateway:sim --profile .data/simulator/<serial>.json` runs a simulated gateway. Without `MQTT_URL` the services run as before, HTTPS uplink only.
+
 `pnpm verify` runs the build, type-check, tests, Prisma validation and the ownership check.
 
 On Windows, if `supabase start` fails with `docker-credential-desktop` not found, add Docker Desktop's `resources/bin` directory to `PATH`.
 
 ## Deliberately not built yet
 
-- Inspection capture and the verification and outcome UI. The engine supports them (Phase 1 core), but there are no endpoints or screens yet.
+- Sealing a final record (snapshot validated against `assurance-record.schema.json` and hashed), and a manual way to raise a recommendation.
+- Object storage for evidence (Supabase Storage or S3); evidence is on local disk for now.
+- Offline capture on the technician's device; the client mutation ids are in place for it.
 - An FSM adapter that turns an issued assurance record into an FSM job.
 - A role administration screen. Roles are set in Supabase `app_metadata` (for local development, by `seed:dev`).
 - A separate database schema per service. All services share the `assurance` schema, with ownership enforced in CI (ADR-020).
-- Production deployment manifests.
+- Production deployment manifests, including hosting for the MQTT broker.
+- Remote gateway configuration over MQTT (the `config` topic is reserved) and per-device client certificates.

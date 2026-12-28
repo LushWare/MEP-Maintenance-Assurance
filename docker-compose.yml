@@ -7,5 +7,21 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data
+
+  # MQTT broker for the gateway uplink (doc 20). Run `pnpm mqtt:setup` instead of starting it by
+  # hand: it creates the TLS certificates and broker accounts this service needs.
+  mqtt:
+    image: eclipse-mosquitto:2.1.4-alpine
+    ports:
+      - "127.0.0.1:8883:8883"
+    environment:
+      # Read once, on the very first start, to create the broker's bootstrap `admin` account.
+      MOSQUITTO_DYNSEC_PASSWORD: ${MQTT_BOOTSTRAP_ADMIN_PASSWORD:-}
+    volumes:
+      - ./infra/mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./.data/mqtt/certs:/mosquitto/certs:ro
+      - ./.data/mqtt/data:/mosquitto/data
+    restart: unless-stopped
+
 volumes:
   redis-data:

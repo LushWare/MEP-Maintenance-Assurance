@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.hvactor.ai/assurance/telemetry-batch.schema.json",
   "title": "Telemetry batch (gateway uplink)",
-  "description": "Transport-independent payload: the same document is sent as an HTTPS POST body (MVP) or an MQTT message (option). A batch is idempotent on (gatewayId, batchId); a reading is idempotent on (dataPointId, measuredAt).",
+  "description": "Transport-independent payload: the same document is sent as an HTTPS POST body to /v1/telemetry/batches or as an MQTT message on hvactor/v1/{companyId}/{gatewaySerial}/telemetry (ADR-025). A batch is idempotent on (gatewayId, batchId); a reading is idempotent on (dataPointId, measuredAt).",
   "type": "object",
   "required": ["schema", "gatewayId", "batchId", "sentAt", "readings"],
   "additionalProperties": false,

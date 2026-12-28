@@ -128,6 +128,36 @@ enum IngestBatchStatus {
   REJECTED
 }
 
+/// How a telemetry batch reached the service (ADR-025).
+enum IngestTransport {
+  HTTPS
+  MQTT
+}
+
+/// State of a gateway's account on the MQTT broker.
+enum MqttAccountStatus {
+  /// The broker accepts the gateway's credential and its topic ACLs are in place.
+  ACTIVE
+  /// Switched off on purpose; the broker refuses the gateway.
+  DISABLED
+  /// The broker could not be updated; see last_error. Enable MQTT again to retry.
+  FAILED
+}
+
+/// Why a whole MQTT message was refused (telemetry-ack.schema.json#/$defs/rejectionCode).
+enum TelemetryRejectionCode {
+  INVALID_TOPIC
+  PAYLOAD_TOO_LARGE
+  INVALID_JSON
+  SCHEMA_INVALID
+  GATEWAY_MISMATCH
+  UNKNOWN_GATEWAY
+  TENANT_MISMATCH
+  GATEWAY_RETIRED
+  MQTT_NOT_ENABLED
+  PROCESSING_FAILED
+}
+
 enum OccupancyState {
   OCCUPIED
   UNOCCUPIED
@@ -741,13 +771,71 @@ model Gateway {
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
 
-  facility   Facility               @relation(fields: [facilityId], references: [id])
-  devices    Device[]
-  dataPoints DataPoint[]
-  batches    TelemetryIngestBatch[]
+  facility    Facility                    @relation(fields: [facilityId], references: [id])
+  devices     Device[]
+  dataPoints  DataPoint[]
+  batches     TelemetryIngestBatch[]
+  mqttAccount GatewayMqttAccount?
+  rejections  TelemetryMessageRejection[]
 
   @@index([companyId])
   @@map("gateways")
+}
+
+/// A gateway's account on the MQTT broker (ADR-025, ADR-026). The broker (Mosquitto dynamic
+/// security) holds its own PBKDF2 hash of the gateway credential; this row records what was
+/// provisioned there: the username, the client id the broker binds it to, and the topic root
+/// its access-control entries are built from. The credential is the same one the gateway uses
+/// for HTTPS, so there is one secret per gateway.
+model GatewayMqttAccount {
+  gatewayId      String            @id @map("gateway_id")
+  companyId      String            @map("company_id")
+  /// Broker username and client id (both the gateway serial).
+  username       String            @unique
+  clientId       String            @unique @map("client_id")
+  /// hvactor/v1/<companyId>/<serial>: the gateway may publish only under it.
+  topicRoot      String            @map("topic_root")
+  /// Name of the broker role holding this gateway's topic ACLs.
+  brokerRole     String            @map("broker_role")
+  status         MqttAccountStatus
+  lastError      String?           @map("last_error")
+  brokerSyncedAt DateTime?         @map("broker_synced_at")
+  createdBy      String            @map("created_by")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  gateway Gateway @relation(fields: [gatewayId], references: [id])
+
+  @@index([companyId])
+  @@map("gateway_mqtt_accounts")
+}
+
+/// An MQTT message refused before any reading was stored: malformed, failing the contract, or
+/// not matching the gateway the broker authenticated. Only messages from authenticated broker
+/// clients get this far, so the table cannot be flooded anonymously. HTTPS refusals are answered
+/// with a 4xx response instead and are not stored. The payload itself is not kept, only its
+/// SHA-256 and size.
+model TelemetryMessageRejection {
+  id            String                 @id @default(uuid())
+  /// NULL when the topic names no known gateway.
+  companyId     String?                @map("company_id")
+  gatewayId     String?                @map("gateway_id")
+  transport     IngestTransport
+  topic         String
+  reasonCode    TelemetryRejectionCode @map("reason_code")
+  message       String
+  /// Validation errors (first 20) or other structured detail.
+  details       Json?
+  batchId       String?                @map("batch_id")
+  payloadSha256 String                 @map("payload_sha256")
+  payloadBytes  Int                    @map("payload_bytes")
+  receivedAt    DateTime               @default(now()) @map("received_at")
+
+  gateway Gateway? @relation(fields: [gatewayId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, receivedAt])
+  @@index([gatewayId, receivedAt])
+  @@map("telemetry_message_rejections")
 }
 
 /// Field device: transmitter, VFD, meter or BMS controller. Installation and isolation details are
@@ -909,6 +997,7 @@ model TelemetryIngestBatch {
   duplicates   Int
   status       IngestBatchStatus
   rejections   Json?
+  transport    IngestTransport   @default(HTTPS)
 
   gateway Gateway @relation(fields: [gatewayId], references: [id])
 

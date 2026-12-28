@@ -1,0 +1,27 @@
+{
+  "name": "@tscrm/gateway-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Simulated IoT gateway for the MQTT uplink: synthetic readings, store-and-forward buffer, status and will, acknowledgements; plus the live end-to-end test of Milestone 1.",
+  "bin": {
+    "hvactor-gateway-sim": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "jest",
+    "sim": "tsc -p tsconfig.build.json && node dist/cli.js",
+    "e2e": "tsc -p tsconfig.build.json && node dist/e2e.js"
+  },
+  "dependencies": {
+    "@tscrm/assurance-contracts": "workspace:*",
+    "mqtt": "^5"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/test"
+    ]
+  }
+}

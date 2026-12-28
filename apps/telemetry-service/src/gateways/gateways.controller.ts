@@ -32,6 +32,19 @@ export class GatewaysController {
     return this.gateways.rotateCredential(p, id);
   }
 
+  /** Enables the MQTT uplink: creates the broker account and issues a new credential (shown once). */
+  @Post('gateways/:id/mqtt/enable')
+  @Roles('SYSTEM_ADMIN')
+  enableMqtt(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
+    return this.gateways.enableMqtt(p, id);
+  }
+
+  @Post('gateways/:id/mqtt/disable')
+  @Roles('SYSTEM_ADMIN')
+  disableMqtt(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
+    return this.gateways.disableMqtt(p, id);
+  }
+
   @Post('gateways/:id/data-points')
   @Roles('SYSTEM_ADMIN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER')
   createDataPoint(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: CreateDataPointDto) {

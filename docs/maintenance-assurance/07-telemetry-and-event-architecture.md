@@ -25,6 +25,8 @@ sequenceDiagram
   CM->>DB: rule_states, anomalies, rule_evaluations (on change), outbox events
 ```
 
+**MQTT uplink (Phase 2, Milestone 1).** A gateway can also publish the same `hvactor.telemetry.batch/v1` to `hvactor/v1/<companyId>/<gatewaySerial>/telemetry` over MQTT/TLS. telemetry-service validates it, authenticates the gateway against the topic and stores it through the same ingestion code as the HTTPS endpoint (same quality, idempotency and `TelemetryReceived` event), then publishes an `hvactor.telemetry.ack/v1` on the gateway's ack topic. Gateway online/offline comes from a retained `status` message and the MQTT will. See [20-iot-foundation-mqtt.md](20-iot-foundation-mqtt.md).
+
 ## 2. Data quality (deterministic, at ingestion)
 
 `assessReading()` ([telemetry.ts](../../packages/assurance-core/src/telemetry.ts)):

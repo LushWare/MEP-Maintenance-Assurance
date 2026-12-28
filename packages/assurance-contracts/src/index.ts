@@ -4,6 +4,7 @@ import Ajv2020, { ErrorObject, ValidateFunction } from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
 
 export * from './types';
+export * from './mqtt-topics';
 
 /** Directory holding the JSON Schemas (works from src/ under ts-jest and from dist/ after build). */
 export const SCHEMA_DIR = path.resolve(__dirname, '..', 'schemas');
@@ -15,6 +16,8 @@ export const SCHEMA_FILES = {
   maintenanceProcedure: 'maintenance-procedure.schema.json',
   maintenanceRequirement: 'maintenance-requirement.schema.json',
   telemetryBatch: 'telemetry-batch.schema.json',
+  gatewayStatus: 'gateway-status.schema.json',
+  telemetryAck: 'telemetry-ack.schema.json',
   domainEvent: 'domain-event.schema.json',
   assuranceRecord: 'assurance-record.schema.json',
 } as const;

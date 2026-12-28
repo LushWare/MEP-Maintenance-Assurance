@@ -12,3 +12,5 @@ next-env.d.ts
 *.tsbuildinfo
 supabase/.temp/
 supabase/.branches/
+# local evidence storage (assurance-service EVIDENCE_DIR default)
+.data/

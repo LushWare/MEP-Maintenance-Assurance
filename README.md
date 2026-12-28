@@ -12,13 +12,15 @@ The product is standalone (ADR-019). It has a NestJS microservice backend behind
 | `apps/monitoring-service` | Rule catalogue and approval, rule evaluation, anomalies, alerts (:4003) |
 | `apps/assurance-service` | Procedures, requirements, recommendations, assurance records (:4004) |
 | `apps/web` | Next.js 16 web app (:3000) |
+| `apps/gateway-simulator` | Simulated IoT gateway for the MQTT uplink, and the live end-to-end test |
 | `packages/service-kit` | Shared NestJS kit: config, Supabase JWT auth, Prisma, outbox and BullMQ events, service client |
 | `packages/assurance-contracts` | JSON Schemas, TS types, validator, content tests |
 | `packages/assurance-core` | Deterministic logic: rule engine, telemetry quality, verification and outcome, readiness, record sealing |
 | `db` | Prisma schema and migrations for the `assurance` schema |
 | `content` | DRAFT, illustrative engineering content |
 | `supabase` | Supabase CLI project |
-| `docs/maintenance-assurance` | Documents 01–19 |
+| `infra/mqtt` | Mosquitto broker configuration (TLS, dynamic security) |
+| `docs/maintenance-assurance` | Documents 01–20 |
 
 ```bash
 pnpm install
@@ -27,6 +29,10 @@ pnpm env:local     # write .env from the local Supabase
 pnpm db:migrate    # apply migrations
 pnpm seed:dev      # local dev users (password written to .env as DEV_USER_PASSWORD)
 pnpm dev           # gateway, 4 services and web app → http://localhost:3000
+
+pnpm mqtt:setup    # optional MQTT uplink: local CA, broker accounts, starts Mosquitto (restart telemetry-service after)
+pnpm mqtt:e2e      # live test: simulator → broker → ingestion (needs pnpm dev running)
+pnpm gateway:sim --profile .data/simulator/<serial>.json
 
 pnpm verify        # build, type-check, tests, prisma validate, ownership check
 pnpm demo          # walk one AHU through a full assurance cycle with the engine (no database)

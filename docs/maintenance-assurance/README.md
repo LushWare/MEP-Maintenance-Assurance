@@ -1,6 +1,6 @@
 # Maintenance Assurance: Phase 1 documentation
 
-Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md).
+Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink).
 
 | # | Document |
 |---|---|
@@ -23,5 +23,6 @@ Start with the [completion report](18-phase-1-completion-report.md). To run the 
 | 17 | [Technical decisions](17-technical-decisions.md) |
 | 18 | [Phase 1 completion report](18-phase-1-completion-report.md) |
 | 19 | [Software architecture and running the system](19-software-architecture.md) |
+| 20 | [IoT foundation: MQTT uplink (Phase 2, Milestone 1)](20-iot-foundation-mqtt.md) |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

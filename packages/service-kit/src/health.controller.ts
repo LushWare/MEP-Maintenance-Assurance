@@ -10,7 +10,8 @@ import { PrismaService } from './prisma.service';
 export class HealthController {
   constructor(
     @Inject(SERVICE_CONFIG) private readonly cfg: ServiceConfig,
-    @Optional() private readonly prisma: PrismaService | null,
+    // Explicit token: a `PrismaService | null` type is emitted as Object, so Nest would never inject it.
+    @Optional() @Inject(PrismaService) private readonly prisma: PrismaService | null,
   ) {}
 
   /** Liveness: the process is up. */

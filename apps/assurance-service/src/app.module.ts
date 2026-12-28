@@ -3,21 +3,34 @@ import { EVENT_HANDLERS, EVENT_TYPES, EventConsumer, ServiceKitModule, type Even
 import { CatalogueController } from './catalogue/catalogue.controller';
 import { CatalogueSync } from './catalogue/catalogue.sync';
 import { ContentResolver } from './content-resolver';
+import { EvidenceStore } from './inspections/evidence.store';
+import { EvidenceController, InspectionsController } from './inspections/inspections.controller';
+import { InspectionsService } from './inspections/inspections.service';
+import { ReviewService } from './inspections/review.service';
+import { VerificationScheduler } from './inspections/verification.scheduler';
+import { VerificationService } from './inspections/verification.service';
 import { InternalController } from './internal/internal.controller';
 import { ReadinessController } from './readiness/readiness.controller';
 import { RecommendationsController } from './recommendations/recommendations.controller';
 import { RecommendationsService } from './recommendations/recommendations.service';
 import { RecordsController } from './records/records.controller';
+import { RecordStatusService } from './records/record-status';
 import { RecordsService } from './records/records.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'assurance-service' })],
-  controllers: [CatalogueController, ReadinessController, RecommendationsController, RecordsController, InternalController],
+  controllers: [CatalogueController, ReadinessController, RecommendationsController, RecordsController, InspectionsController, EvidenceController, InternalController],
   providers: [
     CatalogueSync,
     ContentResolver,
     RecommendationsService,
     RecordsService,
+    RecordStatusService,
+    EvidenceStore,
+    VerificationService,
+    VerificationScheduler,
+    InspectionsService,
+    ReviewService,
     EventConsumer,
     {
       provide: EVENT_HANDLERS,

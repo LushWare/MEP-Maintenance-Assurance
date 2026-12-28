@@ -1,10 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from 'class-validator';
 
 export class ProvisionGatewayDto {
   @ApiProperty() @IsString() facilityId!: string;
   @ApiProperty({ example: 'GW-0001' }) @IsString() @Matches(/^[A-Za-z0-9][A-Za-z0-9_.-]{2,79}$/) serialNumber!: string;
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(120) name!: string;
+  @ApiPropertyOptional({ description: 'Also create the gateway account on the MQTT broker (same credential as HTTPS)' })
+  @IsOptional() @IsBoolean() mqtt?: boolean;
 }
 
 export const DATA_POINT_SOURCES = ['SENSOR', 'BMS', 'VFD', 'METER', 'DERIVED'] as const;

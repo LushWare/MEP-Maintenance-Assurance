@@ -16,7 +16,7 @@ interface EventInput {
 
 const entryOf = (r: {
   assuranceRecordId: string; seq: number; eventType: string; statusKind: string | null; fromStatus: string | null; toStatus: string | null;
-  actorId: string; actorRoles: string[]; justification: string | null; payload: unknown; occurredAt: Date;
+  actorId: string; actorRoles: readonly string[]; justification: string | null; payload: unknown; occurredAt: Date;
 }) => ({
   assuranceRecordId: r.assuranceRecordId,
   seq: r.seq,
@@ -52,7 +52,7 @@ export class RecordsService {
       fromStatus: e.fromStatus ?? null,
       toStatus: e.toStatus ?? null,
       actorId: p.id,
-      actorRoles: p.roles,
+      actorRoles: p.kind === 'service' ? ['SYSTEM'] : [...p.roles],
       justification: e.justification ?? null,
       payload: e.payload ?? null,
       occurredAt: new Date(),

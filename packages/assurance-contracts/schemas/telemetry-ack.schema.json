@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/telemetry-ack.schema.json",
+  "title": "Telemetry ingestion acknowledgement (MQTT)",
+  "description": "Published by the ingestion service on hvactor/v1/{companyId}/{gatewaySerial}/ack, QoS 1, not retained, after a message on the gateway's telemetry topic has been processed and committed. It carries the same counts as the HTTPS response. The MQTT PUBACK only means the broker has the message; this acknowledgement means HVACtor has stored it (or why not). batchId is null when the message could not be parsed far enough to read it.",
+  "type": "object",
+  "required": ["schema", "gatewayId", "batchId", "status", "receivedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.telemetry.ack/v1" },
+    "gatewayId": { "type": "string", "minLength": 3, "maxLength": 80 },
+    "batchId": { "anyOf": [{ "$ref": "common.schema.json#/$defs/uuid" }, { "type": "null" }] },
+    "status": { "enum": ["ACCEPTED", "PARTIALLY_ACCEPTED", "REJECTED"] },
+    "replay": { "description": "true when the batch had already been ingested; the counts are the original result.", "type": "boolean" },
+    "accepted": { "type": "integer", "minimum": 0 },
+    "rejected": { "type": "integer", "minimum": 0 },
+    "duplicates": { "type": "integer", "minimum": 0 },
+    "receivedAt": { "$ref": "common.schema.json#/$defs/isoDateTime" },
+    "rejections": {
+      "description": "Reading-level rejections (first 50).",
+      "type": "array", "maxItems": 50,
+      "items": {
+        "type": "object", "required": ["index", "dataPointId", "reason"], "additionalProperties": false,
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "dataPointId": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "error": {
+      "description": "Present when the whole message was refused before any reading was stored.",
+      "type": "object", "required": ["code", "message"], "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "#/$defs/rejectionCode" },
+        "message": { "type": "string", "maxLength": 500 },
+        "details": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 500 } }
+      }
+    }
+  },
+  "$defs": {
+    "rejectionCode": {
+      "description": "Why a whole MQTT message was refused. Stored in assurance.telemetry_message_rejections.reason_code.",
+      "enum": [
+        "INVALID_TOPIC", "PAYLOAD_TOO_LARGE", "INVALID_JSON", "SCHEMA_INVALID", "GATEWAY_MISMATCH",
+        "UNKNOWN_GATEWAY", "TENANT_MISMATCH", "GATEWAY_RETIRED", "MQTT_NOT_ENABLED", "PROCESSING_FAILED"
+      ]
+    }
+  }
+}

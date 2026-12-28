@@ -21,7 +21,7 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
   ],
   'telemetry-service': [
     'gateway', 'device', 'dataPoint', 'sensorConfiguration', 'sensorMapping', 'sensorCalibration',
-    'telemetryIngestBatch', 'deviceStatusEvent',
+    'telemetryIngestBatch', 'deviceStatusEvent', 'gatewayMqttAccount', 'telemetryMessageRejection',
     // raw SQL tables (not Prisma models): telemetry, telemetry_rollups
   ],
   'monitoring-service': [

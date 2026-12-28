@@ -1,6 +1,6 @@
 // Applies every migration, in order, to an in-process Postgres (PGlite) inside an
-// `assurance` schema, then exercises the integrity rules. Also proves the Prisma
-// schema and the generated init migration are in sync, and that no migration touches
+// `assurance` schema, then exercises the integrity rules. Also proves that schema.prisma
+// and the migrations build the same schema, and that no migration touches
 // anything outside the assurance schema (backward compatibility with the FSM).
 //
 // PGlite is Postgres 16 compiled to WASM: good for DDL and constraint behaviour, not a
@@ -36,13 +36,13 @@ for (const m of migrations) {
   if (/"?(crm|jobs|scheduling|finance|analytics|inventory|comms|marketing|partner|public)"?\s*\.\s*"?[a-z_]+/i.test(code)) bad(`${m}: stays inside assurance schema`, 'references another schema');
   else ok(`${m}: references no other service schema`);
 }
+// The whole Prisma schema, generated from empty. Compared below with what the committed
+// migrations actually build (section 2), so a schema change without a migration fails.
+let fromEmpty = null;
 try {
   const prismaJs = createRequire(import.meta.url).resolve('prisma/build/index.js');
-  const generated = execFileSync(process.execPath, [prismaJs, ...['migrate', 'diff', '--from-empty', '--to-schema-datamodel', join(root, 'prisma', 'schema.prisma'), '--script']], { encoding: 'utf8', env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: '1' } });
-  const committed = readFileSync(join(migDir, migrations[0], 'migration.sql'), 'utf8');
-  const norm = (s) => s.replace(/\r\n/g, '\n').trim();
-  if (norm(generated) === norm(committed)) ok('schema.prisma and init migration are in sync');
-  else bad('schema.prisma and init migration are in sync', 'regenerate the init migration (see db/README.md)');
+  fromEmpty = execFileSync(process.execPath, [prismaJs, ...['migrate', 'diff', '--from-empty', '--to-schema-datamodel', join(root, 'prisma', 'schema.prisma'), '--script']], { encoding: 'utf8', env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: '1' } });
+  ok('prisma migrate diff --from-empty generated the expected schema');
 } catch (e) { bad('prisma migrate diff', e.message.split('\n')[0]); }
 
 console.log('2. apply migrations');
@@ -62,6 +62,42 @@ const tables = await db.query(`SELECT count(*)::int AS n FROM information_schema
 console.log(`  info ${tables.rows[0].n} tables in assurance schema (excluding telemetry partitions)`);
 const other = await db.query(`SELECT count(*)::int AS n FROM jobs.jobs`);
 if (other.rows[0].n === 1) ok('other service schema untouched'); else bad('other service schema untouched', 'row count changed');
+
+// schema.prisma <-> migrations. Every column, enum, index and key Prisma defines must be built
+// identically by replaying the migrations; the replay may add only SQL-managed objects (ADR-017:
+// telemetry tables, partial indexes, CHECKs, triggers). Comparing catalogs rather than SQL text
+// lets later Prisma migrations ALTER earlier tables.
+async function catalog(pg) {
+  const rows = async (sql) => (await pg.query(sql)).rows;
+  return {
+    columns: new Map((await rows(`SELECT table_name AS t, column_name AS c, data_type, udt_name, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'assurance'`))
+      .map((r) => [`${r.t}.${r.c}`, JSON.stringify([r.data_type, r.udt_name, r.is_nullable, r.column_default])])),
+    tables: new Set((await rows(`SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'assurance'`)).map((r) => r.t)),
+    enums: new Map((await rows(`SELECT t.typname AS n, string_agg(e.enumlabel, ',' ORDER BY e.enumsortorder) AS l FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid WHERE t.typnamespace = 'assurance'::regnamespace GROUP BY 1`)).map((r) => [r.n, r.l])),
+    indexes: new Map((await rows(`SELECT indexname AS n, indexdef AS d FROM pg_indexes WHERE schemaname = 'assurance'`)).map((r) => [r.n, r.d])),
+    keys: new Map((await rows(`SELECT conname AS n, pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE connamespace = 'assurance'::regnamespace AND contype IN ('p', 'u', 'f')`)).map((r) => [r.n, r.d])),
+  };
+}
+if (fromEmpty) {
+  const expected = new PGlite();
+  try {
+    await expected.exec('CREATE SCHEMA assurance; SET search_path TO assurance;');
+    await expected.exec(fromEmpty);
+    const want = await catalog(expected);
+    const have = await catalog(db);
+    const diffs = [];
+    for (const kind of ['columns', 'enums', 'indexes', 'keys']) {
+      for (const [k, v] of want[kind]) if (have[kind].get(k) !== v) diffs.push(`${kind} ${k}: schema.prisma ${v}, migrations ${have[kind].get(k) ?? 'missing'}`);
+    }
+    for (const [k] of have.columns) if (want.tables.has(k.split('.')[0]) && !want.columns.has(k)) diffs.push(`column ${k} is in the migrations but not in schema.prisma`);
+    for (const [k, v] of have.enums) if (!want.enums.has(k)) diffs.push(`enum ${k} (${v}) is in the migrations but not in schema.prisma`);
+    const sqlManaged = /^telemetry(_rollups|_p\d{6})?$/;
+    for (const t of have.tables) if (!want.tables.has(t) && !sqlManaged.test(t)) diffs.push(`table ${t} is in the migrations but not in schema.prisma`);
+    if (diffs.length) bad('schema.prisma and the migrations build the same schema', `${diffs.length} difference(s); write a migration (see db/README.md):\n       ${diffs.slice(0, 15).join('\n       ')}`);
+    else ok(`schema.prisma and the migrations build the same schema (${want.columns.size} columns, ${want.enums.size} enums, ${want.indexes.size} indexes, ${want.keys.size} keys)`);
+  } catch (e) { bad('schema.prisma and the migrations build the same schema', e.message); }
+  await expected.close();
+}
 
 console.log('3. integrity rules');
 const q = (sql, params) => db.query(sql, params);
@@ -176,6 +212,25 @@ await expectOk('retention drops only whole partitions older than the cutoff', as
   const rows = await q(`SELECT count(*)::int AS n FROM telemetry`);
   if (dropped.rows[0].n !== 1 || after.rows[0].n !== before.rows[0].n - 1 || rows.rows[0].n !== 1) throw new Error(`dropped ${dropped.rows[0].n}, rows left ${rows.rows[0].n}`);
 });
+
+console.log('5. MQTT uplink');
+await expectOk('existing ingest batches default to the HTTPS transport', async () => {
+  await q(`INSERT INTO telemetry_ingest_batches (id, company_id, gateway_id, batch_id, sent_at, reading_count, accepted, rejected, duplicates, status) VALUES ('ib1', $1, 'g1', 'b-1', now(), 1, 1, 0, 0, 'ACCEPTED')`, [C]);
+  const r = await q(`SELECT transport FROM telemetry_ingest_batches WHERE id = 'ib1'`);
+  if (r.rows[0].transport !== 'HTTPS') throw new Error(r.rows[0].transport);
+});
+const account = (topicRoot, status = 'ACTIVE', error = null) => q(`INSERT INTO gateway_mqtt_accounts (gateway_id, company_id, username, client_id, topic_root, broker_role, status, last_error, created_by, updated_at)
+  VALUES ('g1', $1, 'GW-TEST-1', 'GW-TEST-1', $2, 'hvactor-gw-GW-TEST-1', $3, $4, 'u', now())`, [C, topicRoot, status, error]);
+await expectReject('a broker account must use the gateway topic root', () => account(`hvactor/v1/other-company/GW-TEST-1`), /gateway_mqtt_accounts_identity/);
+await expectReject('a FAILED broker account must say why', () => account(`hvactor/v1/${C}/GW-TEST-1`, 'FAILED'), /gateway_mqtt_accounts_failed_has_error/);
+await expectOk('broker account created', () => account(`hvactor/v1/${C}/GW-TEST-1`));
+const rejection = (sha) => q(`INSERT INTO telemetry_message_rejections (id, company_id, gateway_id, transport, topic, reason_code, message, payload_sha256, payload_bytes)
+  VALUES (gen_random_uuid()::text, $1, 'g1', 'MQTT', 'hvactor/v1/${C}/GW-TEST-1/telemetry', 'INVALID_JSON', 'Unexpected token', $2, 3)`, [C, sha]);
+await expectReject('a rejection stores a real SHA-256 of the payload', () => rejection('nothex'), /telemetry_message_rejections_payload/);
+await expectOk('rejection recorded', () => rejection('a'.repeat(64)));
+await expectReject('rejections are append-only', () => q(`DELETE FROM telemetry_message_rejections`), /append-only/);
+await expectReject('unknown rejection codes are refused', () =>
+  q(`INSERT INTO telemetry_message_rejections (id, transport, topic, reason_code, message, payload_sha256, payload_bytes) VALUES ('x', 'MQTT', 't', 'WHATEVER', 'm', $1, 0)`, ['b'.repeat(64)]), /invalid input value for enum/i);
 
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);

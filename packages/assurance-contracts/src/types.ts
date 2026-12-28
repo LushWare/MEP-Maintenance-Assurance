@@ -341,6 +341,45 @@ export interface TelemetryBatch {
   gatewayHealth?: Record<string, unknown>;
 }
 
+/** hvactor.gateway.status/v1 (gateway-status.schema.json): MQTT status topic and will. */
+export interface GatewayStatusMessage {
+  schema: 'hvactor.gateway.status/v1';
+  gatewayId: string;
+  state: 'ONLINE' | 'OFFLINE';
+  reason?: 'CONNECTED' | 'SHUTDOWN' | 'CONNECTION_LOST';
+  at?: string;
+  agentVersion?: string;
+  firmwareVersion?: string;
+}
+
+/** Why a whole MQTT message was refused (telemetry-ack.schema.json#/$defs/rejectionCode). */
+export type TelemetryRejectionCode =
+  | 'INVALID_TOPIC'
+  | 'PAYLOAD_TOO_LARGE'
+  | 'INVALID_JSON'
+  | 'SCHEMA_INVALID'
+  | 'GATEWAY_MISMATCH'
+  | 'UNKNOWN_GATEWAY'
+  | 'TENANT_MISMATCH'
+  | 'GATEWAY_RETIRED'
+  | 'MQTT_NOT_ENABLED'
+  | 'PROCESSING_FAILED';
+
+/** hvactor.telemetry.ack/v1 (telemetry-ack.schema.json): sent to the gateway after ingestion. */
+export interface TelemetryAck {
+  schema: 'hvactor.telemetry.ack/v1';
+  gatewayId: string;
+  batchId: string | null;
+  status: 'ACCEPTED' | 'PARTIALLY_ACCEPTED' | 'REJECTED';
+  replay?: boolean;
+  accepted?: number;
+  rejected?: number;
+  duplicates?: number;
+  receivedAt: string;
+  rejections?: { index: number; dataPointId: string; reason: string }[];
+  error?: { code: TelemetryRejectionCode; message: string; details?: string[] };
+}
+
 // ---------------------------------------------------------------- statuses
 
 export type ExecutionStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
