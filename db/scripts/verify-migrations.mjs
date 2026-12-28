@@ -232,6 +232,62 @@ await expectReject('rejections are append-only', () => q(`DELETE FROM telemetry_
 await expectReject('unknown rejection codes are refused', () =>
   q(`INSERT INTO telemetry_message_rejections (id, transport, topic, reason_code, message, payload_sha256, payload_bytes) VALUES ('x', 'MQTT', 't', 'WHATEVER', 'm', $1, 0)`, ['b'.repeat(64)]), /invalid input value for enum/i);
 
+console.log('6. engineering knowledge');
+const item = (id, key, version, status = 'DRAFT', company = C) => q(`INSERT INTO knowledge_items (id, company_id, knowledge_key, title, equipment_type_keys, component_types, category, version, status, created_by)
+  VALUES ($1, $2, $3, 'Filter loading', ARRAY['AHU'], ARRAY['FILTER_BANK'], 'FAILURE', $4, $5, 'eng-author')`, [id, company, key, version, status]);
+await expectOk('platform knowledge item created', () => item('kp1', 'AHU.FM.FILTER_LOADING', 1, 'DRAFT', null));
+await expectReject('platform knowledge keys are unique per version even with company_id NULL', () => item('kp2', 'AHU.FM.FILTER_LOADING', 1, 'DRAFT', null), /unique|duplicate/i);
+await expectReject('a knowledge item needs a category', () =>
+  q(`INSERT INTO knowledge_items (id, company_id, knowledge_key, title, equipment_type_keys, component_types) VALUES ('kx', $1, 'K', 'T', ARRAY['AHU'], ARRAY[]::text[])`, [C]), /category|null value/i);
+await expectReject('APPROVED knowledge item without an approval is rejected', () => item('k0', 'AHU.FM.X', 1, 'APPROVED'), /knowledge_items_approved_traceable/);
+await expectOk('tenant DRAFT knowledge item created', () => item('k1', 'AHU.FM.FILTER_LOADING', 1));
+await q(`INSERT INTO engineering_references (id, company_id, reference_key, kind, title, created_by) VALUES ('ref1', $1, 'OEM.TEST.IOM', 'OEM_MANUAL', 'Test IOM', 'eng-author')`, [C]);
+const docVersion = (id, no, sha) => q(`INSERT INTO engineering_document_versions (id, company_id, reference_id, version_no, file_name, mime_type, size_bytes, sha256, storage_key, extraction_status, uploaded_by)
+  VALUES ($1, $2, 'ref1', $3, 'iom.pdf', 'application/pdf', 10, $4, 'sha256/aa/x', 'NOT_SUPPORTED', 'eng-author')`, [id, C, no, sha]);
+await expectReject('document version hash must be a sha256', () => docVersion('dv0', 1, 'nothex'), /engineering_document_versions_sha256/);
+await expectOk('document version uploaded', () => docVersion('dv1', 1, 'a'.repeat(64)));
+await expectReject('document file metadata is immutable', () => q(`UPDATE engineering_document_versions SET sha256 = $1 WHERE id = 'dv1'`, ['b'.repeat(64)]), /immutable/);
+await expectOk('source and link added while the item is DRAFT', async () => {
+  await q(`INSERT INTO knowledge_item_sources (id, item_id, reference_id, document_version_id, locator, created_by) VALUES ('ks1', 'k1', 'ref1', 'dv1', '§7.3', 'eng-author')`);
+  await q(`INSERT INTO knowledge_links (id, item_id, from_type, from_key, relation, to_type, to_key) VALUES ('kl1', 'k1', 'COMPONENT', 'FILTER_BANK', 'HAS_FAILURE_MODE', 'FAILURE_MODE', 'AHU.FM.FILTER_LOADING')`);
+});
+await expectReject('a link cannot point at itself', () =>
+  q(`INSERT INTO knowledge_links (id, item_id, from_type, from_key, relation, to_type, to_key) VALUES ('kl0', 'k1', 'COMPONENT', 'FILTER_BANK', 'RELATED_TO', 'COMPONENT', 'FILTER_BANK')`), /knowledge_links_no_self_loop/);
+await expectReject('knowledge item cannot be approved by its author', () =>
+  q(`UPDATE knowledge_items SET status = 'APPROVED', approval_id = 'apk0', approved_by = 'eng-author', approved_at = now() WHERE id = 'k1'`), /knowledge_items_not_self_approved/);
+await expectOk('knowledge item approved by a second engineer', async () => {
+  await q(`INSERT INTO approvals (id, company_id, subject_type, subject_id, decision, decided_by, decided_role, authored_by, source_reference_ids) VALUES ('apk1', $1, 'KNOWLEDGE_ITEM', 'k1', 'APPROVED', 'eng-reviewer', 'HVAC_ENGINEER', 'eng-author', ARRAY['ref1'])`, [C]);
+  await q(`UPDATE knowledge_items SET status = 'IN_REVIEW' WHERE id = 'k1'`);
+  await q(`UPDATE knowledge_items SET status = 'APPROVED', approval_id = 'apk1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'k1'`);
+});
+await expectReject('approved knowledge text is immutable', () => q(`UPDATE knowledge_items SET body = 'changed' WHERE id = 'k1'`), /immutable/);
+await expectReject('approved knowledge item cannot be deleted', () => q(`DELETE FROM knowledge_items WHERE id = 'k1'`), /cannot be deleted/);
+await expectReject('sources of an approved item are frozen', () =>
+  q(`INSERT INTO knowledge_item_sources (id, item_id, reference_id, created_by) VALUES ('ks2', 'k1', 'ref1', 'eng-author')`), /cannot change/);
+await expectReject('links of an approved item are frozen', () => q(`DELETE FROM knowledge_links WHERE id = 'kl1'`), /cannot change/);
+await expectOk('approved knowledge item can be reviewed and archived', async () => {
+  await q(`UPDATE knowledge_items SET last_reviewed_at = now(), updated_at = now() WHERE id = 'k1'`);
+  await q(`UPDATE knowledge_items SET status = 'RETIRED', effective_to = now() + interval '1 day' WHERE id = 'k1'`);
+});
+await expectReject('archived knowledge item cannot return to DRAFT', () => q(`UPDATE knowledge_items SET status = 'DRAFT' WHERE id = 'k1'`), /not allowed/);
+await expectReject('APPROVED reference without an approval is rejected', () => q(`UPDATE engineering_references SET status = 'APPROVED' WHERE id = 'ref1'`), /engineering_references_approved_traceable/);
+await expectOk('reference and its file version approved', async () => {
+  await q(`UPDATE engineering_references SET status = 'APPROVED', approval_id = 'apd1', approved_by = 'eng-reviewer', approved_at = now(), verified = true WHERE id = 'ref1'`);
+  await q(`UPDATE engineering_document_versions SET status = 'APPROVED', approval_id = 'apd1' WHERE id = 'dv1'`);
+});
+await expectReject('approved reference metadata is immutable', () => q(`UPDATE engineering_references SET title = 'Other' WHERE id = 'ref1'`), /immutable/);
+await expectReject('approved document version cannot be deleted', () => q(`DELETE FROM engineering_document_versions WHERE id = 'dv1'`), /cannot be deleted/);
+await expectReject('approval of a document version cannot change', () => q(`UPDATE engineering_document_versions SET approval_id = 'other' WHERE id = 'dv1'`), /cannot change/);
+await expectOk('a new document version supersedes the old one', async () => {
+  await docVersion('dv2', 2, 'c'.repeat(64));
+  await q(`UPDATE engineering_document_versions SET status = 'SUPERSEDED' WHERE id = 'dv1'`);
+});
+await expectReject('document version numbers are unique per document', () => docVersion('dv3', 2, 'd'.repeat(64)), /unique|duplicate/i);
+await expectOk('full-text index answers a knowledge query', async () => {
+  const r = await q(`SELECT id FROM knowledge_items WHERE to_tsvector('english', coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(body, '')) @@ websearch_to_tsquery('english', 'filter loading')`);
+  if (r.rows.length < 2) throw new Error(`found ${r.rows.length}`);
+});
+
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

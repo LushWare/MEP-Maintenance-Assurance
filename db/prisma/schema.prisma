@@ -173,6 +173,65 @@ enum KnowledgeKind {
   SOP
   ENGINEERING_NOTE
   LESSON_LEARNED
+  DESIGN_DOCUMENT
+  COMMISSIONING_REPORT
+  FACILITY_REQUIREMENT
+  MAINTENANCE_HISTORY
+}
+
+/// What a knowledge item is about (doc 22 §2).
+enum KnowledgeCategory {
+  EQUIPMENT
+  COMPONENT
+  PARAMETER
+  FAILURE
+  MAINTENANCE
+  OPERATIONAL
+}
+
+/// Node kinds of the knowledge graph. Keys are the platform keys of that kind (equipment type,
+/// template component type, parameter key, rule/requirement/procedure key, knowledge key).
+enum KnowledgeNodeType {
+  EQUIPMENT_TYPE
+  COMPONENT
+  PARAMETER
+  FAILURE_MODE
+  CAUSE
+  SYMPTOM
+  DETECTION_METHOD
+  REQUIREMENT
+  PROCEDURE
+  RULE
+  ACCEPTANCE_CRITERION
+  KNOWLEDGE_ITEM
+}
+
+enum KnowledgeRelation {
+  HAS_COMPONENT
+  HAS_PARAMETER
+  HAS_FAILURE_MODE
+  INDICATED_BY
+  CAUSED_BY
+  DETECTED_BY
+  ADDRESSED_BY
+  PERFORMED_BY
+  VERIFIED_BY
+  ACCEPTED_BY
+  DEPENDS_ON
+  RELATED_TO
+}
+
+enum TextExtractionStatus {
+  EXTRACTED
+  MANUAL
+  NOT_SUPPORTED
+  FAILED
+}
+
+enum FileScanStatus {
+  NOT_SCANNED
+  CLEAN
+  INFECTED
 }
 
 enum SymptomRelation {
@@ -339,6 +398,8 @@ enum ApprovalSubject {
   ENVIRONMENTAL_REQUIREMENT
   RECOMMENDATION
   OUTCOME_RESOLUTION
+  KNOWLEDGE_ITEM
+  ENGINEERING_DOCUMENT
 }
 
 enum ApprovalDecision {
@@ -727,30 +788,80 @@ model AssetSetting {
   @@map("asset_settings")
 }
 
-/// Citable source: OEM manual, standard clause, site SOP, engineering calculation.
+/// Citable source and controlled document: OEM manual, standard clause, site SOP, engineering
+/// calculation. Files are kept as append-only versions (engineering_document_versions).
+/// `status` is the approval of the record; `verified` mirrors it for Phase 1 callers.
 model EngineeringReference {
-  id             String        @id @default(uuid())
-  companyId      String?       @map("company_id")
-  referenceKey   String        @map("reference_key")
-  kind           KnowledgeKind
-  title          String
-  publisher      String?
-  documentNumber String?       @map("document_number")
-  edition        String?
-  section        String?
-  url            String?
+  id                 String         @id @default(uuid())
+  companyId          String?        @map("company_id")
+  referenceKey       String         @map("reference_key")
+  kind               KnowledgeKind
+  title              String
+  /// Manufacturer or issuing organisation.
+  publisher          String?
+  documentNumber     String?        @map("document_number")
+  edition            String?
+  section            String?
+  url                String?
   /// Object storage key (MinIO/GCS) of the controlled copy.
-  storageKey     String?       @map("storage_key")
-  sha256         String?
-  verified       Boolean       @default(false)
-  verifiedBy     String?       @map("verified_by")
-  createdAt      DateTime      @default(now()) @map("created_at")
+  storageKey         String?        @map("storage_key")
+  sha256             String?
+  verified           Boolean        @default(false)
+  verifiedBy         String?        @map("verified_by")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  description        String?
+  publicationDate    DateTime?      @map("publication_date")
+  effectiveDate      DateTime?      @map("effective_date")
+  equipmentTypeKeys  String[]       @default([]) @map("equipment_type_keys")
+  componentTypes     String[]       @default([]) @map("component_types")
+  parameterKeys      String[]       @default([]) @map("parameter_keys")
+  status             ApprovalStatus @default(DRAFT)
+  createdBy          String?        @map("created_by")
+  submittedBy        String?        @map("submitted_by")
+  submittedAt        DateTime?      @map("submitted_at")
+  approvalId         String?        @map("approval_id")
+  approvedBy         String?        @map("approved_by")
+  approvedAt         DateTime?      @map("approved_at")
+  lastReviewedAt     DateTime?      @map("last_reviewed_at")
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at")
 
   specifications AssetSpecification[]
   knowledgeItems KnowledgeItem[]
+  versions       EngineeringDocumentVersion[]
+  citations      KnowledgeItemSource[]
 
   @@unique([companyId, referenceKey])
+  @@index([companyId, status])
   @@map("engineering_references")
+}
+
+/// One uploaded file of an engineering document. Append-only: only status and approval_id change.
+model EngineeringDocumentVersion {
+  id               String               @id @default(uuid())
+  companyId        String?              @map("company_id")
+  referenceId      String               @map("reference_id")
+  versionNo        Int                  @map("version_no")
+  status           ApprovalStatus       @default(DRAFT)
+  fileName         String               @map("file_name")
+  mimeType         String               @map("mime_type")
+  sizeBytes        Int                  @map("size_bytes")
+  sha256           String
+  storageKey       String               @map("storage_key")
+  extractionStatus TextExtractionStatus @map("extraction_status")
+  extractedText    String?              @map("extracted_text")
+  extractionNote   String?              @map("extraction_note")
+  scanStatus       FileScanStatus       @default(NOT_SCANNED) @map("scan_status")
+  changeNote       String?              @map("change_note")
+  approvalId       String?              @map("approval_id")
+  uploadedBy       String               @map("uploaded_by")
+  uploadedAt       DateTime             @default(now()) @map("uploaded_at")
+
+  reference EngineeringReference  @relation(fields: [referenceId], references: [id])
+  citations KnowledgeItemSource[]
+
+  @@unique([referenceId, versionNo])
+  @@index([companyId, status])
+  @@map("engineering_document_versions")
 }
 
 // ============================================================ IoT
@@ -1133,25 +1244,97 @@ model CriticalityAssessment {
 
 // ============================================================ engineering knowledge
 
+/// Structured engineering knowledge (doc 22). Versioned by (key, version); immutable once
+/// APPROVED; its sources and links are frozen with it. Only APPROVED items are authoritative.
 model KnowledgeItem {
-  id                String         @id @default(uuid())
-  companyId         String?        @map("company_id")
-  knowledgeKey      String         @map("knowledge_key")
-  kind              KnowledgeKind
+  id                String            @id @default(uuid())
+  companyId         String?           @map("company_id")
+  knowledgeKey      String            @map("knowledge_key")
+  /// Document type of a narrative excerpt (optional; sources carry their own kind).
+  kind              KnowledgeKind?
   title             String
-  equipmentTypeKeys String[]       @map("equipment_type_keys")
-  componentTypes    String[]       @map("component_types")
+  equipmentTypeKeys String[]          @map("equipment_type_keys")
+  componentTypes    String[]          @map("component_types")
   body              String?
-  referenceId       String?        @map("reference_id")
-  version           Int            @default(1)
-  status            ApprovalStatus @default(DRAFT)
-  createdBy         String?        @map("created_by")
-  createdAt         DateTime       @default(now()) @map("created_at")
+  /// Phase 1 single source. Superseded by knowledge_item_sources; kept for compatibility.
+  referenceId       String?           @map("reference_id")
+  version           Int               @default(1)
+  status            ApprovalStatus    @default(DRAFT)
+  createdBy         String?           @map("created_by")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  category          KnowledgeCategory
+  summary           String?
+  parameterKeys     String[]          @default([]) @map("parameter_keys")
+  manufacturer      String?
+  modelPattern      String?           @map("model_pattern")
+  /// Platform content shipped as an illustrative draft (content/knowledge).
+  illustrative      Boolean           @default(false)
+  /// Platform item this tenant item was adopted from.
+  adoptedFromId     String?           @map("adopted_from_id")
+  submittedBy       String?           @map("submitted_by")
+  submittedAt       DateTime?         @map("submitted_at")
+  approvalId        String?           @map("approval_id")
+  approvedBy        String?           @map("approved_by")
+  approvedAt        DateTime?         @map("approved_at")
+  lastReviewedAt    DateTime?         @map("last_reviewed_at")
+  effectiveFrom     DateTime?         @map("effective_from")
+  effectiveTo       DateTime?         @map("effective_to")
+  updatedAt         DateTime          @default(now()) @updatedAt @map("updated_at")
 
   reference EngineeringReference? @relation(fields: [referenceId], references: [id])
+  sources   KnowledgeItemSource[]
+  links     KnowledgeLink[]
 
   @@unique([companyId, knowledgeKey, version])
+  @@index([companyId, status, category])
+  @@index([knowledgeKey])
   @@map("knowledge_items")
+}
+
+/// A citation of a document by a knowledge item, down to page, section or clause.
+model KnowledgeItemSource {
+  id                String   @id @default(uuid())
+  itemId            String   @map("item_id")
+  referenceId       String   @map("reference_id")
+  documentVersionId String?  @map("document_version_id")
+  /// Page, section, clause or table, e.g. "§7.3, p. 42".
+  locator           String?
+  excerpt           String?
+  createdBy         String   @map("created_by")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  item            KnowledgeItem               @relation(fields: [itemId], references: [id])
+  reference       EngineeringReference        @relation(fields: [referenceId], references: [id])
+  documentVersion EngineeringDocumentVersion? @relation(fields: [documentVersionId], references: [id])
+
+  @@index([itemId])
+  @@index([referenceId])
+  @@map("knowledge_item_sources")
+}
+
+/// A typed relationship asserted by a knowledge item, e.g.
+/// COMPONENT FILTER_BANK -HAS_FAILURE_MODE-> FAILURE_MODE AHU.FM.FILTER_LOADING.
+/// The edge has the asserting item's status and sources (ADR-029).
+model KnowledgeLink {
+  id        String            @id @default(uuid())
+  itemId    String            @map("item_id")
+  fromType  KnowledgeNodeType @map("from_type")
+  fromKey   String            @map("from_key")
+  relation  KnowledgeRelation
+  toType    KnowledgeNodeType @map("to_type")
+  toKey     String            @map("to_key")
+  /// Display labels for nodes that have no record of their own (causes, detection methods).
+  fromLabel String?           @map("from_label")
+  toLabel   String?           @map("to_label")
+  note      String?
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  item KnowledgeItem @relation(fields: [itemId], references: [id])
+
+  @@unique([itemId, fromType, fromKey, relation, toType, toKey])
+  @@index([fromType, fromKey])
+  @@index([toType, toKey])
+  @@map("knowledge_links")
 }
 
 model FailureMode {

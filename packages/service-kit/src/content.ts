@@ -5,6 +5,7 @@ import {
   validate,
   type EngineeringRule,
   type EquipmentTemplate,
+  type KnowledgeItemDoc,
   type MaintenanceProcedure,
   type MaintenanceRequirement,
   type SchemaName,
@@ -21,6 +22,7 @@ export interface ContentCatalogue {
   rules: EngineeringRule[];
   procedures: MaintenanceProcedure[];
   requirements: MaintenanceRequirement[];
+  knowledge: KnowledgeItemDoc[];
 }
 
 export class ContentError extends Error {}
@@ -47,13 +49,15 @@ function checked<T>(schema: SchemaName, file: string, doc: T): T {
 }
 
 export function loadContent(contentDir: string): ContentCatalogue {
-  const c: ContentCatalogue = { templates: [], rules: [], procedures: [], requirements: [] };
+  const c: ContentCatalogue = { templates: [], rules: [], procedures: [], requirements: [], knowledge: [] };
   for (const f of listJson(path.join(contentDir, 'equipment-templates'))) c.templates.push(checked('equipmentTemplate', f, readJson(f) as EquipmentTemplate));
   for (const f of listJson(path.join(contentDir, 'engineering-rules')))
     for (const r of arrayOf<EngineeringRule>(readJson(f), 'rules')) c.rules.push(checked('engineeringRule', f, r));
   for (const f of listJson(path.join(contentDir, 'maintenance-procedures'))) c.procedures.push(checked('maintenanceProcedure', f, readJson(f) as MaintenanceProcedure));
   for (const f of listJson(path.join(contentDir, 'maintenance-requirements')))
     for (const r of arrayOf<MaintenanceRequirement>(readJson(f), 'requirements')) c.requirements.push(checked('maintenanceRequirement', f, r));
+  for (const f of listJson(path.join(contentDir, 'knowledge')))
+    for (const k of arrayOf<KnowledgeItemDoc>(readJson(f), 'items')) c.knowledge.push(checked('knowledgeItem', f, k));
   return c;
 }
 

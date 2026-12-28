@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/knowledge-item.schema.json",
+  "title": "Engineering knowledge item (one version)",
+  "description": "Structured engineering knowledge about an equipment type, component, parameter, failure mechanism, maintenance need or operating context, with the typed relationships it asserts. Knowledge describes what is known; it never sets a limit, interval or acceptance value (those are approved per asset). Platform content ships as an illustrative DRAFT without sources: a tenant adopts it, cites its own documents and approves it.",
+  "type": "object",
+  "required": ["schema", "knowledgeKey", "version", "status", "category", "title", "summary", "equipmentTypes", "illustrative"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.assurance.knowledge-item/v1" },
+    "knowledgeKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+    "version": { "type": "integer", "minimum": 1 },
+    "status": { "$ref": "common.schema.json#/$defs/approvalStatus" },
+    "illustrative": { "type": "boolean" },
+    "category": { "enum": ["EQUIPMENT", "COMPONENT", "PARAMETER", "FAILURE", "MAINTENANCE", "OPERATIONAL"] },
+    "kind": { "enum": ["OEM_MANUAL", "DATASHEET", "STANDARD", "GUIDELINE", "SOP", "ENGINEERING_NOTE", "LESSON_LEARNED", "DESIGN_DOCUMENT", "COMMISSIONING_REPORT", "FACILITY_REQUIREMENT", "MAINTENANCE_HISTORY"] },
+    "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+    "summary": { "type": "string", "minLength": 10, "maxLength": 1000 },
+    "body": { "type": "string", "maxLength": 20000 },
+    "equipmentTypes": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/equipmentType" } },
+    "componentTypes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+    "parameterKeys": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/key" } },
+    "sourcesNeeded": {
+      "description": "Which documents an engineer must cite before this item can be approved, e.g. the OEM installation and maintenance manual of the specific unit.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 5 }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "relation", "to"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "$ref": "#/$defs/node" },
+          "relation": { "enum": ["HAS_COMPONENT", "HAS_PARAMETER", "HAS_FAILURE_MODE", "INDICATED_BY", "CAUSED_BY", "DETECTED_BY", "ADDRESSED_BY", "PERFORMED_BY", "VERIFIED_BY", "ACCEPTED_BY", "DEPENDS_ON", "RELATED_TO"] },
+          "to": { "$ref": "#/$defs/node" },
+          "note": { "type": "string", "maxLength": 500 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": ["type", "key"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["EQUIPMENT_TYPE", "COMPONENT", "PARAMETER", "FAILURE_MODE", "CAUSE", "SYMPTOM", "DETECTION_METHOD", "REQUIREMENT", "PROCEDURE", "RULE", "ACCEPTANCE_CRITERION", "KNOWLEDGE_ITEM"] },
+        "key": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "label": { "type": "string", "maxLength": 200 }
+      }
+    }
+  }
+}

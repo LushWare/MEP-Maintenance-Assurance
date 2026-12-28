@@ -20,7 +20,8 @@
         "hvactor.assurance.WorkOrderCreated.v1",
         "hvactor.assurance.InspectionCompleted.v1",
         "hvactor.assurance.MaintenanceVerified.v1",
-        "hvactor.assurance.AssuranceOutcomeGenerated.v1"
+        "hvactor.assurance.AssuranceOutcomeGenerated.v1",
+        "hvactor.assurance.EngineeringKnowledgeApproved.v1"
       ]
     },
     "source": { "description": "Emitting module, e.g. assurance-service/condition-monitoring", "type": "string" },
@@ -42,7 +43,8 @@
     { "if": { "properties": { "type": { "const": "hvactor.assurance.WorkOrderCreated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/WorkOrderCreated" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.InspectionCompleted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/InspectionCompleted" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceVerified.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceVerified" } } } },
-    { "if": { "properties": { "type": { "const": "hvactor.assurance.AssuranceOutcomeGenerated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssuranceOutcomeGenerated" } } } }
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AssuranceOutcomeGenerated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssuranceOutcomeGenerated" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.EngineeringKnowledgeApproved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/EngineeringKnowledgeApproved" } } } }
   ],
   "$defs": {
     "TelemetryReceived": {
@@ -119,6 +121,21 @@
         "procedureVersionId": { "type": "string" }, "submittedBy": { "type": "string" },
         "submittedAt": { "type": "string", "format": "date-time" },
         "missingRequiredSteps": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "EngineeringKnowledgeApproved": {
+      "type": "object", "required": ["subjectType", "subjectId", "key", "version", "approvalId", "approvedBy", "approvedAt"], "additionalProperties": false,
+      "properties": {
+        "subjectType": { "enum": ["KNOWLEDGE_ITEM", "ENGINEERING_DOCUMENT"] },
+        "subjectId": { "type": "string" },
+        "key": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 },
+        "category": { "type": ["string", "null"] },
+        "equipmentTypes": { "type": "array", "items": { "type": "string" } },
+        "approvalId": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "supersededIds": { "type": "array", "items": { "type": "string" } }
       }
     },
     "MaintenanceVerified": {

@@ -28,7 +28,7 @@
 | Specs, limits, settings | asset_specifications, parameters, parameter_limit_sets, asset_settings, engineering_references |
 | IoT | gateways, devices, data_points, sensor_configurations, sensor_mappings, sensor_calibrations, measurement_instruments, telemetry_ingest_batches, device_status_events, **telemetry**, **telemetry_rollups** |
 | Context | context_profiles, environmental_requirements, operating_schedules, operating_schedule_rules, operating_schedule_exceptions, criticality_assessments |
-| Knowledge | knowledge_items, failure_modes, failure_symptoms, failure_mode_symptoms, corrective_actions (+ optional knowledge_chunks) |
+| Knowledge | knowledge_items, knowledge_item_sources, knowledge_links, engineering_document_versions (doc 22); failure_modes, failure_symptoms, failure_mode_symptoms, corrective_actions (unused, ADR-029) (+ optional knowledge_chunks) |
 | Rules and monitoring | engineering_rules, engineering_rule_versions, rule_evaluations, rule_states, anomalies, alerts, alert_acknowledgements |
 | Maintenance | maintenance_requirements, maintenance_requirement_versions, maintenance_procedures, maintenance_procedure_versions, maintenance_recommendations |
 | Assurance cycle | assurance_records, fsm_work_order_links, inspection_instances, inspection_responses, inspection_measurements, inspection_findings, evidence_items, verification_evaluations, assurance_record_events, assurance_reports |

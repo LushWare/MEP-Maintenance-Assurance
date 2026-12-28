@@ -396,3 +396,56 @@ export type AssuranceStatus =
   | 'NOT_ASSURED'
   | 'REQUIRES_ENGINEERING_REVIEW'
   | 'CANCELLED';
+
+// ------------------------------------------------------------------ engineering knowledge (Phase 3)
+
+export type KnowledgeCategory = 'EQUIPMENT' | 'COMPONENT' | 'PARAMETER' | 'FAILURE' | 'MAINTENANCE' | 'OPERATIONAL';
+export const KNOWLEDGE_CATEGORIES: readonly KnowledgeCategory[] = ['EQUIPMENT', 'COMPONENT', 'PARAMETER', 'FAILURE', 'MAINTENANCE', 'OPERATIONAL'];
+
+export type KnowledgeNodeType =
+  | 'EQUIPMENT_TYPE' | 'COMPONENT' | 'PARAMETER' | 'FAILURE_MODE' | 'CAUSE' | 'SYMPTOM' | 'DETECTION_METHOD'
+  | 'REQUIREMENT' | 'PROCEDURE' | 'RULE' | 'ACCEPTANCE_CRITERION' | 'KNOWLEDGE_ITEM';
+export const KNOWLEDGE_NODE_TYPES: readonly KnowledgeNodeType[] = [
+  'EQUIPMENT_TYPE', 'COMPONENT', 'PARAMETER', 'FAILURE_MODE', 'CAUSE', 'SYMPTOM', 'DETECTION_METHOD',
+  'REQUIREMENT', 'PROCEDURE', 'RULE', 'ACCEPTANCE_CRITERION', 'KNOWLEDGE_ITEM',
+];
+
+export type KnowledgeRelation =
+  | 'HAS_COMPONENT' | 'HAS_PARAMETER' | 'HAS_FAILURE_MODE' | 'INDICATED_BY' | 'CAUSED_BY' | 'DETECTED_BY'
+  | 'ADDRESSED_BY' | 'PERFORMED_BY' | 'VERIFIED_BY' | 'ACCEPTED_BY' | 'DEPENDS_ON' | 'RELATED_TO';
+export const KNOWLEDGE_RELATIONS: readonly KnowledgeRelation[] = [
+  'HAS_COMPONENT', 'HAS_PARAMETER', 'HAS_FAILURE_MODE', 'INDICATED_BY', 'CAUSED_BY', 'DETECTED_BY',
+  'ADDRESSED_BY', 'PERFORMED_BY', 'VERIFIED_BY', 'ACCEPTED_BY', 'DEPENDS_ON', 'RELATED_TO',
+];
+
+export interface KnowledgeNodeRef {
+  type: KnowledgeNodeType;
+  key: string;
+  label?: string;
+}
+
+export interface KnowledgeLinkDoc {
+  from: KnowledgeNodeRef;
+  relation: KnowledgeRelation;
+  to: KnowledgeNodeRef;
+  note?: string;
+}
+
+/** hvactor.assurance.knowledge-item/v1 (platform content in content/knowledge). */
+export interface KnowledgeItemDoc {
+  schema: 'hvactor.assurance.knowledge-item/v1';
+  knowledgeKey: string;
+  version: number;
+  status: ApprovalStatus;
+  illustrative: boolean;
+  category: KnowledgeCategory;
+  kind?: string;
+  title: string;
+  summary: string;
+  body?: string;
+  equipmentTypes: string[];
+  componentTypes?: string[];
+  parameterKeys?: string[];
+  sourcesNeeded?: string[];
+  links?: KnowledgeLinkDoc[];
+}

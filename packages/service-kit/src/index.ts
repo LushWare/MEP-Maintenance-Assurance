@@ -15,3 +15,4 @@ export * from './events/event-routes';
 export * from './events/outbox';
 export * from './events/event-consumer';
 export * from './events/redis';
+export * from './file-store';

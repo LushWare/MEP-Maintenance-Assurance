@@ -145,6 +145,22 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** Platform rules are DRAFT (no engineering approval exists). Phase 1 allowed evaluating them "in simulation". **Decision.** A rule raises anomalies, alerts and events only if a tenant HVAC engineer has *adopted* it (a tenant copy, IN_REVIEW) and a *different* engineer has approved that version (`approvals` row, `effective_from`). Every other rule is evaluated only when `ALLOW_DRAFT_SIMULATION=true` (refused in production). Its results are written to `rule_evaluations` with `simulation = true` and to the rule state, and nothing else. **Consequences.** A pilot cannot produce actionable alarms from unreviewed content, even by misconfiguration.
 
+### ADR-028: Engineering knowledge belongs to asset-service
+
+**Context.** Doc 05 gave the knowledge tables to monitoring-service, which never used them. Knowledge is validated against equipment types, components and parameters, and cites engineering references, all of which asset-service owns. **Decision.** `knowledge_items`, `knowledge_item_sources`, `knowledge_links`, `engineering_document_versions` (and the unused `failure_*` tables) are owned by asset-service; no new service. **Consequences.** Vocabulary checks and citations stay inside one transaction. Other services read knowledge through the asset API or, later, through `EngineeringKnowledgeApproved` events.
+
+### ADR-029: Failure knowledge as knowledge items plus typed links
+
+**Context.** The Phase 1 `failure_modes`, `failure_symptoms`, `failure_mode_symptoms` and `corrective_actions` tables have no version, source or approval columns, so failure knowledge in them could not be governed. **Decision.** A failure mode is a FAILURE-category knowledge item. Causes, symptoms, detection, the requirements that address it and the procedures that perform them are typed `knowledge_links` asserted by approved items. The link vocabulary is fixed (12 node types, 12 relations) and checked against templates and content. **Consequences.** One governance path for all knowledge, and the relationship graph can be walked for context and gaps. The old tables stay (additive-only migrations) but nothing writes to them; dropping them is a later clean-up.
+
+### ADR-030: Documents as content-addressed file versions with in-process text extraction
+
+**Context.** Knowledge must cite the exact document it rests on, and the brief asks for document upload and search. **Decision.** Every upload is an immutable `engineering_document_versions` row with SHA-256, stored content-addressed by the shared `FileStore` (also used for inspection evidence), and re-hashed on every read. Text is extracted at upload: `unpdf` for PDF (page markers), a small built-in ZIP/XML reader for DOCX and XLSX, typed text for images and scans. Extraction never blocks an upload. **Consequences.** Citations can pin a file version, and an approved file can never change underneath the knowledge. Files are on local disk (like evidence) until object storage is chosen. There is no malware scanning or OCR yet (`scan_status = NOT_SCANNED`); both are required before files are accepted from outside the engineering team.
+
+### ADR-031: Full-text retrieval now, embeddings with AI assistance later
+
+**Context.** ADR-016 deferred semantic retrieval until an embedding model is chosen. Milestone 1 needs search. **Decision.** Structured filters and exact keys first, then Postgres full-text search (`english`, GIN indexes) over items and extracted document text, with snippets and page hints. Results are APPROVED-only unless drafts are asked for, and the response states when nothing approved matches. pgvector embeddings (the optional `knowledge_chunks`) and AI-written answers come with Milestone 5, after a provider decision. **Consequences.** Search is deterministic, explainable and free of external calls. It misses synonyms and paraphrases that embeddings would catch; exact keys and the relationship context cover the engineering lookups that matter most.
+
 ---
 
 ## Alternatives considered
@@ -188,3 +204,10 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 026 | Custom auth plugin checking the SHA-256 hash in Postgres | The broker would need database access across the ownership boundary (ADR-019), and SHA-256 is weaker than PBKDF2 for a password store the broker holds. |
 | 027 | Acknowledge on receipt (mqtt.js default) | A crash between PUBACK and commit loses the batch silently. |
 | 027 | Gateway trusts the broker PUBACK | Observed in the Milestone 1 broker-restart test: the broker had accepted batches that never reached ingestion. The application ack closes that gap. |
+| 028 | Keep knowledge in monitoring-service (doc 05) | It would have to call asset-service for every vocabulary check and citation; nothing in monitoring uses knowledge. |
+| 028 | A new knowledge service | Another deployable for tables tightly bound to asset data; the brief asks not to add services. |
+| 029 | Version and approve the `failure_*` tables | Four tables to govern separately, and the requirement/procedure links would still be missing. |
+| 029 | Graph database | Another store for a graph of a few hundred edges per equipment type; Postgres handles the walk. |
+| 030 | Store files in Postgres (`bytea`) | Bloats backups and the shared database; content-addressed files keep the same integrity guarantee. |
+| 030 | External extraction service (Tika, cloud document AI) | Another service or an external call for every upload; the in-process readers cover the formats engineers use now. |
+| 031 | pgvector now, with a local embedding model | Model choice and hosting are undecided (ADR-016), and embeddings would be computed again when the model changes. |

@@ -1,6 +1,6 @@
 'use client';
 import {
-  Activity, CalendarDays, ChevronDown, ClipboardCheck, Cpu, Factory, Gauge, LayoutDashboard, ListChecks, LogOut, Menu,
+  Activity, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, Cpu, Factory, Gauge, LayoutDashboard, ListChecks, LogOut, Menu,
   RefreshCw, ScrollText, ShieldCheck, X,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -18,6 +18,7 @@ const NAV = [
   { href: '/records', label: 'Assurance records', icon: ClipboardCheck },
   { href: '/approvals', label: 'Engineering approvals', icon: ShieldCheck },
   { href: '/rules', label: 'Rules', icon: ScrollText },
+  { href: '/knowledge', label: 'Engineering knowledge', icon: BookOpen },
   { href: '/devices', label: 'IoT devices', icon: Cpu },
 ] as const;
 
