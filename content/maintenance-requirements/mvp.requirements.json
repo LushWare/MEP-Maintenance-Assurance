@@ -39,6 +39,8 @@
     "triggers": [
       { "kind": "RULE", "ruleKey": "AHU.SUPPLY_FAN_CURRENT_OUT_OF_RANGE" },
       { "kind": "RUNTIME_BASED", "ruleKey": "AHU.FAN_MOTOR_INSPECTION_RUNTIME_DUE", "intervalSetting": "maintenance.fan_motor_inspection.runtime_hours" },
+      { "kind": "EVENT_BASED", "ruleKey": "AHU.FAN_DRIVE_COMPONENT_REPLACED", "description": "After a drive component replacement or major repair" },
+      { "kind": "EVENT_BASED", "ruleKey": "AHU.FAN_FAULT_OR_ABNORMAL_SHUTDOWN", "description": "After an equipment fault or abnormal shutdown" },
       { "kind": "TIME_BASED", "intervalSetting": "maintenance.fan_motor_inspection.interval_days" },
       { "kind": "MANUAL" }
     ],
@@ -65,6 +67,8 @@
       { "kind": "RULE", "ruleKey": "CHWP.VIBRATION_HIGH" },
       { "kind": "RULE", "ruleKey": "CHWP.VIBRATION_RISING_TREND" },
       { "kind": "RUNTIME_BASED", "ruleKey": "CHWP.BEARING_INSPECTION_RUNTIME_DUE", "intervalSetting": "maintenance.bearing_inspection.runtime_hours" },
+      { "kind": "CYCLE_BASED", "ruleKey": "CHWP.BEARING_INSPECTION_START_CYCLES_DUE", "intervalSetting": "maintenance.bearing_inspection.start_cycles" },
+      { "kind": "EVENT_BASED", "ruleKey": "CHWP.FAULT_OR_ABNORMAL_SHUTDOWN", "description": "After an equipment fault or abnormal shutdown" },
       { "kind": "TIME_BASED", "intervalSetting": "maintenance.bearing_inspection.interval_days" }
     ],
     "competency": ["Mechanical technician", "Site lockout/tagout authorised person"],
@@ -89,7 +93,8 @@
     "triggers": [
       { "kind": "RULE", "ruleKey": "CHWP.DP_OUT_OF_APPROVED_WINDOW" },
       { "kind": "RULE", "ruleKey": "CHWP.SUCTION_PRESSURE_LOW" },
-      { "kind": "TIME_BASED", "intervalSetting": "maintenance.performance_inspection.interval_days" }
+      { "kind": "TIME_BASED", "intervalSetting": "maintenance.performance_inspection.interval_days" },
+      { "kind": "EVENT_BASED", "ruleKey": "CHWP.COMMISSIONING_BASELINE_DUE", "description": "Baseline after commissioning or recommissioning" }
     ],
     "competency": ["HVAC / mechanical technician with hydronic system experience"],
     "procedureKey": "CHWP.PROC.PERFORMANCE_INSPECT",

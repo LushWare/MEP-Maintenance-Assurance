@@ -288,6 +288,26 @@ await expectOk('full-text index answers a knowledge query', async () => {
   if (r.rows.length < 2) throw new Error(`found ${r.rows.length}`);
 });
 
+console.log('7. rule triggers, asset events, recommendation basis');
+const assetEvent = (id, type, extra = {}) => q(`INSERT INTO asset_events (id, company_id, asset_id, component_type, event_type, occurred_at, recorded_by, voided_at, voided_by, void_reason)
+  VALUES ($1, $2, 'a1', 'BELT_DRIVE', $3, $4, 'tech-1', $5, $6, $7)`, [id, C, type, extra.occurredAt ?? new Date(Date.now() - 3600_000).toISOString(), extra.voidedAt ?? null, extra.voidedBy ?? null, extra.voidReason ?? null]);
+await expectOk('asset event recorded', () => assetEvent('ae1', 'COMPONENT_REPLACED'));
+await expectReject('unknown asset event types are refused', () => assetEvent('ae0', 'EXPLODED'), /invalid input value for enum/i);
+await expectReject('an event cannot be dated in the future', () => assetEvent('ae2', 'EQUIPMENT_FAULT', { occurredAt: new Date(Date.now() + 2 * 86400_000).toISOString() }), /asset_events_not_future/);
+await expectReject('a voided event needs who and why', () => assetEvent('ae3', 'EQUIPMENT_FAULT', { voidedAt: new Date().toISOString() }), /asset_events_void_complete/);
+await expectReject('asset events are immutable', () => q(`UPDATE asset_events SET event_type = 'EQUIPMENT_FAULT' WHERE id = 'ae1'`), /immutable/);
+await expectReject('asset events cannot be deleted', () => q(`DELETE FROM asset_events WHERE id = 'ae1'`), /cannot be deleted/);
+await expectReject('voiding needs a reason', () => q(`UPDATE asset_events SET voided_at = now(), voided_by = 'sup-1', void_reason = ' ' WHERE id = 'ae1'`), /asset_events_void_complete/);
+await expectOk('an event is voided once, with a reason', () => q(`UPDATE asset_events SET voided_at = now(), voided_by = 'sup-1', void_reason = 'Recorded on the wrong asset' WHERE id = 'ae1'`));
+await expectReject('a voided event cannot be changed again', () => q(`UPDATE asset_events SET void_reason = 'other' WHERE id = 'ae1'`), /already voided/);
+const recommendation = (id, basis, sha) => q(`INSERT INTO maintenance_recommendations (id, company_id, asset_id, requirement_version_id, trigger_kind, priority, explanation, proposed_by, basis, basis_sha256)
+  VALUES ($1, $2, 'a1', 'mrv1', 'EVENT_BASED', 'NORMAL', 'Inspect after replacement', 'system', $3, $4)`, [id, C, basis, sha]);
+await expectReject('a basis needs its SHA-256', () => recommendation('rb0', '{"a":1}', null), /recommendations_basis_hash/);
+await expectOk('event-based recommendation with its basis', () => recommendation('rb1', '{"a":1}', 'e'.repeat(64)));
+await expectReject('the basis of a recommendation cannot change', () => q(`UPDATE maintenance_recommendations SET basis = '{"a":2}' WHERE id = 'rb1'`), /cannot change/);
+await expectOk('the recommendation can still be decided', () => q(`UPDATE maintenance_recommendations SET status = 'APPROVED', decided_by = 'sup-1', decided_at = now() WHERE id = 'rb1'`));
+await expectOk('cycle-based trigger kind exists', () => recommendation('rb2', null, null).then(() => q(`UPDATE maintenance_recommendations SET trigger_kind = 'CYCLE_BASED' WHERE id = 'rb2'`)));
+
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

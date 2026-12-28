@@ -14,6 +14,7 @@ export interface Anomaly {
 }
 export interface Recommendation {
   id: string; assetId: string; status: string; priority: string; triggerKind: string; explanation: string; proposedAt: string; anomalyId: string | null;
+  basisSha256?: string | null;
   requirementVersion: { version: string; status: string; requirement: { requirementKey: string; title: string } };
 }
 export interface RecordRow {

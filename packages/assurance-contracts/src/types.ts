@@ -135,10 +135,19 @@ export type Condition =
   | { trend: { input: string; windowSeconds: number; minSamples: number; op: Comparator; right: Operand } }
   | { elapsedSince: { requirementKey: string; unit: 'days' | 'hours'; op: Comparator; right: Operand } }
   | { runtimeSince: { requirementKey: string; op: Comparator; right: Operand } }
+  | { cyclesSince: { requirementKey: string; parameterKey?: string; op: Comparator; right: Operand } }
+  | { eventSince: { requirementKey: string; eventTypes: AssetEventType[]; componentTypes?: string[]; op?: Comparator; right?: Operand } }
   | { state: { input: string; op: 'eq' | 'neq'; value: string | boolean | number } };
 
 export type RuleType =
-  | 'THRESHOLD' | 'OPERATING_RANGE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'CONDITION_BASED' | 'TREND' | 'MULTI_PARAMETER';
+  | 'THRESHOLD' | 'OPERATING_RANGE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'CYCLE_BASED' | 'EVENT_BASED' | 'CONDITION_BASED' | 'TREND' | 'MULTI_PARAMETER';
+
+/** Recorded asset events (asset_events) that event-based rules react to. */
+export const ASSET_EVENT_TYPES = ['EQUIPMENT_FAULT', 'ABNORMAL_SHUTDOWN', 'COMPONENT_REPLACED', 'COMMISSIONED', 'RECOMMISSIONED', 'MAJOR_REPAIR'] as const;
+export type AssetEventType = (typeof ASSET_EVENT_TYPES)[number];
+
+/** How a maintenance requirement was triggered (maintenance_recommendations.trigger_kind). */
+export type TriggerKind = 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'CYCLE_BASED' | 'EVENT_BASED' | 'MANUAL' | 'CORRECTIVE';
 
 export type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
 
@@ -268,7 +277,7 @@ export interface MaintenanceProcedure {
   equipmentTypes: string[];
   componentTypes?: string[];
   requirementKeys: string[];
-  triggers?: { kind: 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'MANUAL' | 'CORRECTIVE'; ruleKey?: string; description: string }[];
+  triggers?: { kind: TriggerKind; ruleKey?: string; description: string }[];
   competency: string[];
   estimatedDurationMinutes?: number | null;
   tools: { key: string; label: string; calibrationRequired: boolean; condition?: ConfigurationCondition }[];
@@ -307,7 +316,7 @@ export interface MaintenanceRequirement {
   maintenanceCategory?: string;
   activity: string;
   objective: string;
-  triggers: { kind: 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'MANUAL' | 'CORRECTIVE'; ruleKey?: string; intervalSetting?: string; description?: string }[];
+  triggers: { kind: TriggerKind; ruleKey?: string; intervalSetting?: string; description?: string }[];
   competency: string[];
   procedureKey: string;
   verificationMethod: string;

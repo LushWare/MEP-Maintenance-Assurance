@@ -120,6 +120,8 @@ describe('engineering guard-rails', () => {
     if ('trend' in c) return [c.trend.right];
     if ('elapsedSince' in c) return [c.elapsedSince.right];
     if ('runtimeSince' in c) return [c.runtimeSince.right];
+    if ('cyclesSince' in c) return [c.cyclesSince.right];
+    if ('eventSince' in c) return c.eventSince.right ? [c.eventSince.right] : [];
     return [];
   }
 
@@ -215,6 +217,19 @@ describe('referential integrity', () => {
         if ('trend' in c) { expect(aliases.has(c.trend.input)).toBe(true); return checkOperand(c.trend.right, c.trend.input); }
         if ('elapsedSince' in c) { expect(requirementKeys).toContain(c.elapsedSince.requirementKey); return checkOperand(c.elapsedSince.right); }
         if ('runtimeSince' in c) { expect(requirementKeys).toContain(c.runtimeSince.requirementKey); return checkOperand(c.runtimeSince.right); }
+        if ('cyclesSince' in c) {
+          expect(requirementKeys).toContain(c.cyclesSince.requirementKey);
+          // Starts are counted on a boolean run-status parameter: the given one, or the template's.
+          const pk = c.cyclesSince.parameterKey ?? t.parameters.find((p) => p.key.endsWith('.run_status'))?.key;
+          expect({ rule: r.ruleKey, pk, unit: pk ? params.get(pk)?.unit : undefined }).toEqual({ rule: r.ruleKey, pk: expect.any(String), unit: 'bool' });
+          return checkOperand(c.cyclesSince.right);
+        }
+        if ('eventSince' in c) {
+          expect(requirementKeys).toContain(c.eventSince.requirementKey);
+          for (const ct of c.eventSince.componentTypes ?? []) expect({ rule: r.ruleKey, ct, ok: components.has(ct) }).toEqual({ rule: r.ruleKey, ct, ok: true });
+          if (c.eventSince.right) checkOperand(c.eventSince.right);
+          return;
+        }
         if ('state' in c) { expect(aliases.has(c.state.input)).toBe(true); void other; }
       };
       visit(r.condition);
@@ -300,6 +315,9 @@ describe('referential integrity', () => {
       expect(procedureKeys).toContain(r.procedureKey);
       for (const tr of r.triggers) {
         if (tr.ruleKey) expect(ruleKeys).toContain(tr.ruleKey);
+        // A trigger's kind matches the rule type behind it.
+        const rt = rules.find((x) => x.doc.ruleKey === tr.ruleKey)?.doc.ruleType;
+        if (rt && ['TIME_BASED', 'RUNTIME_BASED', 'CYCLE_BASED', 'EVENT_BASED'].includes(rt)) expect({ rule: tr.ruleKey, kind: tr.kind }).toEqual({ rule: tr.ruleKey, kind: rt });
         if (tr.intervalSetting) expect(settings).toContain(tr.intervalSetting);
       }
       if (r.maintenanceCategory) expect(t.maintenanceCategories).toContain(r.maintenanceCategory);

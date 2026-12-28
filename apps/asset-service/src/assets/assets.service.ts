@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { EquipmentTemplate, LimitLevel } from '@tscrm/assurance-contracts';
-import { instantiateTemplate, TemplateInstantiationError, type EngineeringContext, type InstantiationResult } from '@tscrm/assurance-core';
+import { instantiateTemplate, TemplateInstantiationError, type EngineeringContext, type InstantiationResult, type ScheduleInput } from '@tscrm/assurance-core';
 import { Prisma, PrismaService, type Principal } from '@tscrm/service-kit';
 import { AuditService } from '../audit.service';
 import type { CreateAssetDto } from './assets.dto';
@@ -14,6 +14,19 @@ const LIMIT_COLUMNS: Record<LimitLevel, 'designValue' | 'expectedMin' | 'expecte
   critical_low: 'criticalLow',
   critical_high: 'criticalHigh',
 };
+
+const CRITICALITY_ORDER = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+
+/** What the internal engineering-context API adds to the engine's EngineeringContext. */
+export interface AssetContextExtras {
+  monitoringEnabled: boolean;
+  commissionedAt: string | null;
+  status: string;
+  /** Highest criticality of the areas the asset serves. */
+  areaCriticality: string | null;
+  /** Operating schedules of the served areas, for occupancy at evaluation time. */
+  schedules: ScheduleInput[];
+}
 
 @Injectable()
 export class AssetsService {
@@ -171,8 +184,15 @@ export class AssetsService {
   }
 
   /** The approved engineering configuration consumed by assurance-core (internal API). */
-  async engineeringContext(companyId: string, id: string): Promise<EngineeringContext & { monitoringEnabled: boolean; commissionedAt: string | null; status: string }> {
-    const asset = await this.prisma.asset.findFirst({ where: { id, companyId }, include: { equipmentType: true } });
+  async engineeringContext(companyId: string, id: string): Promise<EngineeringContext & AssetContextExtras> {
+    const asset = await this.prisma.asset.findFirst({
+      where: { id, companyId },
+      include: {
+        equipmentType: true,
+        facility: { select: { facilityType: true, timezone: true } },
+        areasServed: { include: { area: { include: { contextProfile: { select: { profileType: true } }, schedules: { include: { rules: true, exceptions: true } } } } } },
+      },
+    });
     if (!asset) throw new NotFoundException('Asset not found');
     const [limitSets, settings, specs] = await Promise.all([
       this.prisma.parameterLimitSet.findMany({ where: { parameter: { assetId: id }, status: { in: ['APPROVED', 'IN_REVIEW', 'DRAFT'] } }, include: { parameter: true } }),
@@ -182,6 +202,7 @@ export class AssetsService {
     const refIds = [...new Set([...limitSets.flatMap((l) => l.sourceReferenceIds), ...settings.flatMap((s) => s.sourceReferenceIds)])];
     const refs = new Map((await this.prisma.engineeringReference.findMany({ where: { id: { in: refIds } } })).map((r) => [r.id, r.referenceKey]));
     const keys = (ids: string[]) => ids.map((i) => refs.get(i) ?? i);
+    const context = this.areaContext(asset);
     const latestSpec = new Map<string, (typeof specs)[number]>();
     for (const s of specs) if (!latestSpec.has(s.fieldKey)) latestSpec.set(s.fieldKey, s);
 
@@ -213,8 +234,36 @@ export class AssetsService {
         verified: s.verified,
         sourceReferenceKey: s.sourceReference?.referenceKey ?? null,
       })),
-      contextAttributes: {},
+      contextAttributes: context.attributes,
+      areaCriticality: context.areaCriticality,
+      schedules: context.schedules,
     };
+  }
+
+  /**
+   * Context of the areas an asset serves, for context-dependent rules and priority:
+   * area.criticality is the highest assessed criticality among them, area.profileType the
+   * profile of the most critical one, facility.facilityType from the facility. Occupancy is
+   * time-dependent, so the schedules are returned and evaluated at evaluation time.
+   */
+  private areaContext(asset: {
+    facility: { facilityType: string | null; timezone: string };
+    areasServed: { area: { id: string; criticality: string | null; contextProfile: { profileType: string } | null; schedules: { timezone: string; rules: { daysOfWeek: number[]; startTime: string; endTime: string; occupancyState: string }[]; exceptions: { date: Date; startTime: string | null; endTime: string | null; occupancyState: string }[] }[] } }[];
+  }) {
+    const rank = (c: string | null) => (c ? CRITICALITY_ORDER.indexOf(c) : -1);
+    const areas = [...new Map(asset.areasServed.map((s) => [s.area.id, s.area])).values()].sort((a, b) => rank(b.criticality) - rank(a.criticality));
+    const top = areas.find((a) => a.criticality) ?? null;
+    const attributes: Record<string, string> = {};
+    if (top?.criticality) attributes['area.criticality'] = top.criticality;
+    const profile = (top ?? areas[0])?.contextProfile?.profileType;
+    if (profile) attributes['area.profileType'] = profile;
+    if (asset.facility.facilityType) attributes['facility.facilityType'] = asset.facility.facilityType;
+    const schedules: ScheduleInput[] = areas.flatMap((a) => a.schedules).map((s) => ({
+      timezone: s.timezone || asset.facility.timezone,
+      rules: s.rules.map((r) => ({ daysOfWeek: r.daysOfWeek, startTime: r.startTime, endTime: r.endTime, occupancyState: r.occupancyState as ScheduleInput['rules'][number]['occupancyState'] })),
+      exceptions: s.exceptions.map((e) => ({ date: e.date.toISOString().slice(0, 10), startTime: e.startTime, endTime: e.endTime, occupancyState: e.occupancyState as ScheduleInput['rules'][number]['occupancyState'] })),
+    }));
+    return { attributes, areaCriticality: top?.criticality ?? null, schedules };
   }
 
   async setMonitoring(p: Principal, id: string, enabled: boolean) {

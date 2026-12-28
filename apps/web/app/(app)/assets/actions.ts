@@ -81,3 +81,31 @@ export async function evaluateNow(assetId: string, _: ActionState): Promise<Acti
   revalidatePath(`/assets/${assetId}`);
   return { ok: true, message: r.data.skipped ? `Skipped: ${r.data.skipped}` : `${r.data.rules.length} rules evaluated` };
 }
+
+/** occurredAt comes from a datetime-local input and is entered in UTC (the form says so). */
+export async function recordAssetEvent(assetId: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const at = s(form, 'occurredAt');
+  const occurredAt = at ? new Date(`${at.length === 16 ? `${at}:00` : at}Z`) : new Date();
+  if (Number.isNaN(occurredAt.getTime())) return { ok: false, message: 'Enter when the event happened' };
+  const component = s(form, 'component');
+  const r = await api(`/api/asset/v1/assets/${assetId}/events`, {
+    method: 'POST',
+    body: {
+      eventType: s(form, 'eventType'),
+      occurredAt: occurredAt.toISOString(),
+      ...(component.startsWith('id:') ? { componentId: component.slice(3) } : component.startsWith('type:') ? { componentType: component.slice(5) } : {}),
+      description: s(form, 'description') || undefined,
+      externalRef: s(form, 'externalRef') || undefined,
+    },
+  });
+  if (!r.ok) return { ok: false, message: r.message };
+  revalidatePath(`/assets/${assetId}`);
+  return { ok: true, message: 'Event recorded: event-based rules are re-evaluated' };
+}
+
+export async function voidAssetEvent(assetId: string, eventId: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const r = await api(`/api/asset/v1/assets/${assetId}/events/${eventId}/void`, { method: 'POST', body: { reason: s(form, 'reason') } });
+  if (!r.ok) return { ok: false, message: r.message };
+  revalidatePath(`/assets/${assetId}`);
+  return { ok: true, message: 'Event voided' };
+}

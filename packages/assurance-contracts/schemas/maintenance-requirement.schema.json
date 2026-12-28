@@ -23,7 +23,7 @@
       "items": {
         "type": "object", "required": ["kind"], "additionalProperties": false,
         "properties": {
-          "kind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "MANUAL", "CORRECTIVE"] },
+          "kind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "CYCLE_BASED", "EVENT_BASED", "MANUAL", "CORRECTIVE"] },
           "ruleKey": { "$ref": "common.schema.json#/$defs/upperKey" },
           "intervalSetting": { "$ref": "common.schema.json#/$defs/key" },
           "description": { "type": "string" }

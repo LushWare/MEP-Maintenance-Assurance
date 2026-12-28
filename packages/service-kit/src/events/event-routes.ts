@@ -12,6 +12,7 @@ export const EVENT_TYPES = {
   MaintenanceVerified: 'hvactor.assurance.MaintenanceVerified.v1',
   AssuranceOutcomeGenerated: 'hvactor.assurance.AssuranceOutcomeGenerated.v1',
   EngineeringKnowledgeApproved: 'hvactor.assurance.EngineeringKnowledgeApproved.v1',
+  AssetEventRecorded: 'hvactor.assurance.AssetEventRecorded.v1',
 } as const;
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 
@@ -24,6 +25,7 @@ export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 export const EVENT_ROUTES: Partial<Record<EventType, readonly DomainServiceName[]>> = {
   [EVENT_TYPES.TelemetryReceived]: ['monitoring-service'],
   [EVENT_TYPES.AnomalyDetected]: ['assurance-service'],
+  [EVENT_TYPES.AssetEventRecorded]: ['monitoring-service'],
 };
 
 export const queueNameFor = (service: DomainServiceName): string => `assurance-events.${service}`;

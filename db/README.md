@@ -16,6 +16,7 @@ Prisma schema and SQL migrations for the `assurance` Postgres schema (same Supab
 3. `20261227000200_assurance_telemetry`: hand-written partitioned `telemetry`, `telemetry_rollups`, partition maintenance and retention functions.
 4. `20261228000000_mqtt_uplink`: `gateway_mqtt_accounts`, append-only `telemetry_message_rejections`, `telemetry_ingest_batches.transport` (generated with `prisma migrate diff` from the previous schema, plus hand-written CHECKs and trigger; see docs/maintenance-assurance/20-iot-foundation-mqtt.md §6).
 5. `20261229000000_engineering_knowledge`: knowledge item governance columns, `knowledge_item_sources`, `knowledge_links`, `engineering_document_versions`, document governance on `engineering_references` (generated with `prisma migrate diff`, plus hand-written platform unique index, full-text GIN indexes, CHECKs and immutability triggers; see docs/maintenance-assurance/22-engineering-knowledge.md §2).
+6. `20261230000000_rule_triggers_events`: `asset_events`, `TriggerKind` CYCLE_BASED and EVENT_BASED, the recommendation `basis` and `basis_sha256` (generated with `prisma migrate diff`, plus hand-written CHECKs and the event and basis guard triggers; see docs/maintenance-assurance/23-rules-and-requirements.md §8).
 
 The verifier applies the whole chain to PGlite and compares the resulting tables, columns, enums, indexes and keys with what `prisma/schema.prisma` generates from empty, so a schema change without a migration fails. Tables created only by SQL (`telemetry`, its partitions, `telemetry_rollups`) are allowed extras.
 

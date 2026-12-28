@@ -1,4 +1,4 @@
-import type { Comparator, Condition, EngineeringRule, LimitLevel, Operand, RuleInput } from '@tscrm/assurance-contracts';
+import type { AssetEventType, Comparator, Condition, EngineeringRule, LimitLevel, Operand, RuleInput } from '@tscrm/assurance-contracts';
 import { configurationMatches, EngineeringContext, resolveLimit, resolveSetting } from './engineering-context';
 import { aggregate, Sample, slopePerHour } from './telemetry';
 
@@ -20,6 +20,27 @@ export interface MaintenanceHistoryEntry {
   lastAssuredAt?: string | null;
   /** Running hours accumulated since lastAssuredAt (or since commissioning). */
   runtimeHoursSince?: number | null;
+  /**
+   * false = telemetry does not cover the whole period, so runtimeHoursSince is a lower bound.
+   * Absent = complete (a value supplied without coverage information is taken as exact).
+   */
+  runtimeComplete?: boolean;
+}
+
+/** Starts counted from telemetry since a requirement's reference time (a lower bound when incomplete). */
+export interface UsageCount {
+  count: number;
+  complete: boolean;
+  /** Why the count is incomplete, e.g. a gap in telemetry. */
+  note?: string;
+}
+
+/** A recorded asset event (asset_events), voided records excluded. */
+export interface AssetEventInput {
+  id: string;
+  eventType: AssetEventType;
+  occurredAt: string;
+  componentType?: string | null;
 }
 
 export interface RuleEvaluationInput {
@@ -30,6 +51,12 @@ export interface RuleEvaluationInput {
   maintenanceHistory?: Record<string, MaintenanceHistoryEntry>;
   /** Used as the time-based reference when a requirement has never been assured. */
   commissionedAt?: string | null;
+  /** Starts per `${requirementKey}|${parameterKey}` since the requirement's reference time. */
+  cycles?: Record<string, UsageCount>;
+  /** The asset's run-status parameter, the default for cycle counting. */
+  runStatusKey?: string | null;
+  /** Recorded asset events; undefined = not available (event-based conditions are then UNKNOWN). */
+  events?: AssetEventInput[];
 }
 
 export interface EvaluationOptions {
@@ -47,8 +74,15 @@ export interface RuleEvaluation {
   observed: Record<string, { value: number | boolean | string; parameterKey: string; sampleCount: number; newestAt: string }>;
   limitsUsed: Record<string, { value: number; unit: string; limitSetId: string; version: number }>;
   settingsUsed: Record<string, { value: number; unit: string; settingId: string; version: number }>;
+  /** Asset events an event-based condition counted. */
+  eventsUsed: AssetEventInput[];
   trace: string[];
   explanation: string;
+}
+
+/** The reference time of a usage or event condition: the last assured completion, else commissioning. */
+export function usageReference(input: Pick<RuleEvaluationInput, 'maintenanceHistory' | 'commissionedAt'>, requirementKey: string): string | null {
+  return input.maintenanceHistory?.[requirementKey]?.lastAssuredAt ?? input.commissionedAt ?? null;
 }
 
 type Val = { truth: 'VALUE'; value: number | boolean | string } | { truth: 'UNKNOWN' };
@@ -59,6 +93,7 @@ class Evaluator {
   readonly observed: RuleEvaluation['observed'] = {};
   readonly limitsUsed: RuleEvaluation['limitsUsed'] = {};
   readonly settingsUsed: RuleEvaluation['settingsUsed'] = {};
+  readonly eventsUsed: AssetEventInput[] = [];
   private readonly inputs: Map<string, RuleInput>;
 
   constructor(private readonly rule: EngineeringRule, private readonly ctx: EngineeringContext, private readonly input: RuleEvaluationInput) {
@@ -115,6 +150,20 @@ class Evaluator {
     }
     this.trace.push(`${label}: ${String(x)} ${op} ${String(y)} -> ${r}`);
     return r ? 'TRUE' : 'FALSE';
+  }
+
+  /**
+   * Compare a count that may be a lower bound (incomplete telemetry): the true value is >= v.
+   * gt/gte that already hold stay TRUE, lt/lte that already fail stay FALSE; anything the
+   * missing data could still change is UNKNOWN.
+   */
+  private compareLowerBound(v: number, complete: boolean, op: Comparator, b: Val, label: string, note: string): Truth {
+    const r = this.compare({ truth: 'VALUE', value: v }, op, b, label);
+    if (complete || r === 'UNKNOWN') return r;
+    if ((op === 'gt' || op === 'gte') && r === 'TRUE') return 'TRUE';
+    if ((op === 'lt' || op === 'lte') && r === 'FALSE') return 'FALSE';
+    this.reasons.push(`${label}: ${note}`);
+    return 'UNKNOWN';
   }
 
   evaluate(c: Condition): Truth {
@@ -181,7 +230,38 @@ class Evaluator {
         return 'UNKNOWN';
       }
       this.observed[`runtime.${c.runtimeSince.requirementKey}`] = { value: hours, parameterKey: c.runtimeSince.requirementKey, sampleCount: 1, newestAt: this.input.now };
-      return this.compare({ truth: 'VALUE', value: hours }, c.runtimeSince.op, this.operand(c.runtimeSince.right), 'runtime hours');
+      return this.compareLowerBound(hours, h?.runtimeComplete !== false, c.runtimeSince.op, this.operand(c.runtimeSince.right), 'runtime hours',
+        'telemetry does not cover the whole period since the last assured completion, so the runtime is only a lower bound');
+    }
+    if ('cyclesSince' in c) {
+      const pk = c.cyclesSince.parameterKey ?? this.input.runStatusKey ?? null;
+      if (!pk) { this.reasons.push(`${c.cyclesSince.requirementKey}: no run-status parameter to count starts on`); return 'UNKNOWN'; }
+      const u = this.input.cycles?.[`${c.cyclesSince.requirementKey}|${pk}`];
+      if (!u) { this.reasons.push(`${c.cyclesSince.requirementKey}: starts since last assured completion unknown`); return 'UNKNOWN'; }
+      this.observed[`cycles.${c.cyclesSince.requirementKey}`] = { value: u.count, parameterKey: pk, sampleCount: 1, newestAt: this.input.now };
+      return this.compareLowerBound(u.count, u.complete, c.cyclesSince.op, this.operand(c.cyclesSince.right), 'starts',
+        u.note ?? 'telemetry does not cover the whole period since the last assured completion, so the start count is only a lower bound');
+    }
+    if ('eventSince' in c) {
+      const e = c.eventSince;
+      if (!this.input.events) { this.reasons.push(`${e.requirementKey}: asset events not available`); return 'UNKNOWN'; }
+      const ref = usageReference(this.input, e.requirementKey);
+      const now = Date.parse(this.input.now);
+      const matching = this.input.events.filter((x) =>
+        e.eventTypes.includes(x.eventType) &&
+        (!e.componentTypes?.length || (x.componentType != null && e.componentTypes.includes(x.componentType))) &&
+        Date.parse(x.occurredAt) <= now &&
+        (ref === null || Date.parse(x.occurredAt) > Date.parse(ref)));
+      const newest = matching.map((x) => x.occurredAt).sort().at(-1);
+      this.observed[`events.${e.requirementKey}`] = { value: matching.length, parameterKey: e.requirementKey, sampleCount: matching.length, newestAt: newest ?? ref ?? this.input.now };
+      for (const x of matching) if (!this.eventsUsed.some((y) => y.id === x.id)) this.eventsUsed.push(x);
+      const since = ref ? `since ${ref}` : 'ever (never assured, no commissioning date)';
+      if (!e.op || !e.right) {
+        // Structural, not a threshold: "any such event after the last assured completion".
+        this.trace.push(`${e.eventTypes.join('/')} ${since}: ${matching.length} event(s) -> ${matching.length > 0}`);
+        return matching.length > 0 ? 'TRUE' : 'FALSE';
+      }
+      return this.compare({ truth: 'VALUE', value: matching.length }, e.op, this.operand(e.right), `${e.eventTypes.join('/')} events ${since}`);
     }
     // state
     const v = this.inputValue(c.state.input);
@@ -214,13 +294,14 @@ function renderExplanation(rule: EngineeringRule, ev: Evaluator, outcome: RuleOu
   if (obs) parts.push(`Observed: ${obs}.`);
   if (lim) parts.push(`Approved limits: ${lim}.`);
   if (set) parts.push(`Approved settings: ${set}.`);
+  if (ev.eventsUsed.length) parts.push(`Events: ${ev.eventsUsed.map((e) => `${e.eventType}${e.componentType ? ` (${e.componentType})` : ''} at ${e.occurredAt}`).join(', ')}.`);
   if (outcome === 'NOT_EVALUABLE' && ev.reasons.length) parts.push(`Not evaluable because: ${ev.reasons.join('; ')}.`);
   return parts.join(' ');
 }
 
 export function evaluateRule(rule: EngineeringRule, ctx: EngineeringContext, input: RuleEvaluationInput, opts: EvaluationOptions = {}): RuleEvaluation {
   const base = { ruleKey: rule.ruleKey, ruleVersion: rule.version, evaluatedAt: input.now, simulation: rule.status !== 'APPROVED' };
-  const empty = { observed: {}, limitsUsed: {}, settingsUsed: {}, trace: [] as string[] };
+  const empty = { observed: {}, limitsUsed: {}, settingsUsed: {}, eventsUsed: [] as AssetEventInput[], trace: [] as string[] };
 
   if (rule.status !== 'APPROVED' && !opts.allowUnapprovedRule) {
     return { ...base, ...empty, outcome: 'NOT_EVALUABLE', reasons: [`Rule status is ${rule.status}; only APPROVED rules drive decisions`], explanation: `${rule.ruleKey} v${rule.version} is ${rule.status} and was not evaluated.` };
@@ -238,6 +319,7 @@ export function evaluateRule(rule: EngineeringRule, ctx: EngineeringContext, inp
     observed: ev.observed,
     limitsUsed: ev.limitsUsed,
     settingsUsed: ev.settingsUsed,
+    eventsUsed: outcome === 'TRIGGERED' ? ev.eventsUsed : [],
     trace: ev.trace,
     explanation: renderExplanation(rule, ev, outcome),
   };
@@ -247,6 +329,22 @@ export function evaluateRule(rule: EngineeringRule, ctx: EngineeringContext, inp
 export function evaluateClearCondition(rule: EngineeringRule, ctx: EngineeringContext, input: RuleEvaluationInput): Truth | null {
   if (!rule.clearCondition) return null;
   return new Evaluator(rule, ctx, input).evaluate(rule.clearCondition);
+}
+
+/** What usage and event history the service must gather before evaluating this rule. */
+export function requiredHistory(rule: EngineeringRule): { runtime: string[]; cycles: { requirementKey: string; parameterKey?: string }[]; events: boolean } {
+  const out = { runtime: new Set<string>(), cycles: new Map<string, { requirementKey: string; parameterKey?: string }>(), events: false };
+  const visit = (c: Condition): void => {
+    if ('all' in c) c.all.forEach(visit);
+    else if ('any' in c) c.any.forEach(visit);
+    else if ('not' in c) visit(c.not);
+    else if ('runtimeSince' in c) out.runtime.add(c.runtimeSince.requirementKey);
+    else if ('cyclesSince' in c) out.cycles.set(`${c.cyclesSince.requirementKey}|${c.cyclesSince.parameterKey ?? ''}`, { requirementKey: c.cyclesSince.requirementKey, ...(c.cyclesSince.parameterKey ? { parameterKey: c.cyclesSince.parameterKey } : {}) });
+    else if ('eventSince' in c) out.events = true;
+  };
+  visit(rule.condition);
+  if (rule.clearCondition) visit(rule.clearCondition);
+  return { runtime: [...out.runtime], cycles: [...out.cycles.values()], events: out.events };
 }
 
 /** Which parameters and look-back windows the service must fetch before evaluating this rule. */

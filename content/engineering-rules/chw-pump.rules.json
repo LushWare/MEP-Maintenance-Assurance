@@ -137,5 +137,139 @@
     },
     "sourceReferences": [{ "referenceKey": "PENDING.OEM.PUMP_MANUAL", "section": "Lubrication schedule" }],
     "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "CHWP.FAULT_OR_ABNORMAL_SHUTDOWN",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Pump fault or abnormal shutdown since the last assured inspection",
+    "description": "An equipment fault or abnormal shutdown has been recorded after the last ASSURED pump and bearing inspection: bearings, seal, coupling and alignment must be inspected for the cause.",
+    "ruleType": "EVENT_BASED",
+    "applicability": {
+      "equipmentTypes": [
+        "CHW_PUMP"
+      ],
+      "componentTypes": [
+        "BEARING_HOUSING",
+        "MECHANICAL_SEAL",
+        "COUPLING"
+      ]
+    },
+    "inputs": [],
+    "condition": {
+      "eventSince": {
+        "requirementKey": "CHWP.REQ.PUMP_BEARING_INSPECT",
+        "eventTypes": [
+          "EQUIPMENT_FAULT",
+          "ABNORMAL_SHUTDOWN"
+        ]
+      }
+    },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "FAULT_INSPECTION_DUE",
+      "recommendedAction": "Inspect the pump bearings, seal, coupling and alignment for the cause of the fault or shutdown.",
+      "recommendedRequirementKeys": [
+        "CHWP.REQ.PUMP_BEARING_INSPECT"
+      ],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [
+      {
+        "referenceKey": "PENDING.FACILITY.MAINTENANCE_STANDARD",
+        "note": "Post-fault inspection policy"
+      }
+    ],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "CHWP.COMMISSIONING_BASELINE_DUE",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Performance baseline due after commissioning",
+    "description": "The pump has been commissioned or recommissioned since the last ASSURED performance inspection: a performance inspection records the baseline that later verification compares against.",
+    "ruleType": "EVENT_BASED",
+    "applicability": {
+      "equipmentTypes": [
+        "CHW_PUMP"
+      ],
+      "componentTypes": [
+        "IMPELLER"
+      ]
+    },
+    "inputs": [],
+    "condition": {
+      "eventSince": {
+        "requirementKey": "CHWP.REQ.PERFORMANCE_INSPECT",
+        "eventTypes": [
+          "COMMISSIONED",
+          "RECOMMISSIONED"
+        ]
+      }
+    },
+    "severity": "INFO",
+    "outcome": {
+      "anomalyType": "BASELINE_DUE",
+      "recommendedAction": "Carry out the pump performance inspection to record the post-commissioning baseline.",
+      "recommendedRequirementKeys": [
+        "CHWP.REQ.PERFORMANCE_INSPECT"
+      ],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [
+      {
+        "referenceKey": "PENDING.COMMISSIONING.PUMP_BASELINE"
+      }
+    ],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "CHWP.BEARING_INSPECTION_START_CYCLES_DUE",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Pump and bearing inspection due by start cycles",
+    "description": "Starts counted from run-status telemetry since the last ASSURED pump and bearing inspection have reached the approved start-cycle interval (for pumps that cycle frequently, where starts wear the coupling and bearings more than running hours).",
+    "ruleType": "CYCLE_BASED",
+    "applicability": {
+      "equipmentTypes": [
+        "CHW_PUMP"
+      ],
+      "componentTypes": [
+        "BEARING_HOUSING",
+        "COUPLING"
+      ]
+    },
+    "inputs": [],
+    "condition": {
+      "cyclesSince": {
+        "requirementKey": "CHWP.REQ.PUMP_BEARING_INSPECT",
+        "op": "gte",
+        "right": {
+          "setting": "maintenance.bearing_inspection.start_cycles"
+        }
+      }
+    },
+    "severity": "INFO",
+    "outcome": {
+      "anomalyType": "MAINTENANCE_DUE",
+      "recommendedAction": "Schedule the pump and bearing inspection procedure.",
+      "recommendedRequirementKeys": [
+        "CHWP.REQ.PUMP_BEARING_INSPECT"
+      ],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [
+      {
+        "referenceKey": "PENDING.OEM.PUMP_MANUAL",
+        "section": "Starts per hour and maintenance intervals"
+      }
+    ],
+    "approval": null
   }
 ]

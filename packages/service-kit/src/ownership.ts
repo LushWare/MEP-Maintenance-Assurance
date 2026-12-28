@@ -14,7 +14,7 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
   'asset-service': [
     'facility', 'building', 'operationalArea', 'equipmentSystem', 'equipmentType', 'equipmentTemplate',
     'equipmentTemplateVersion', 'asset', 'assetSystemMembership', 'assetAreaService', 'assetDependency',
-    'assetComponent', 'assetSpecification', 'parameter', 'parameterLimitSet', 'assetSetting',
+    'assetComponent', 'assetEvent', 'assetSpecification', 'parameter', 'parameterLimitSet', 'assetSetting',
     'engineeringReference', 'contextProfile', 'environmentalRequirement', 'operatingSchedule',
     'operatingScheduleRule', 'operatingScheduleException', 'criticalityAssessment',
     'configurationChange', 'userAssuranceRole',

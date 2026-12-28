@@ -161,6 +161,22 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** ADR-016 deferred semantic retrieval until an embedding model is chosen. Milestone 1 needs search. **Decision.** Structured filters and exact keys first, then Postgres full-text search (`english`, GIN indexes) over items and extracted document text, with snippets and page hints. Results are APPROVED-only unless drafts are asked for, and the response states when nothing approved matches. pgvector embeddings (the optional `knowledge_chunks`) and AI-written answers come with Milestone 5, after a provider decision. **Consequences.** Search is deterministic, explainable and free of external calls. It misses synonyms and paraphrases that embeddings would catch; exact keys and the relationship context cover the engineering lookups that matter most.
 
+### ADR-032: Asset events as an append-only, voidable log in asset-service
+
+**Context.** Event-based rules need faults, shutdowns, replacements and commissioning, and the brief forbids overwriting evidence. **Decision.** `asset_events` is owned by asset-service, next to the asset and its components. Rows are never updated or deleted, apart from a single void with a reason, and triggers and CHECKs enforce this. Recording or voiding emits `AssetEventRecorded`, and monitoring re-evaluates on it. A rule counts the valid events after the requirement's last ASSURED completion. **Consequences.** Mistakes stay visible, with who voided them and why. Event-based anomalies raise and clear within seconds. Telemetry-derived events (`source = TELEMETRY`) can be added later without a schema change.
+
+### ADR-033: Usage computed in telemetry-service SQL, as a lower bound under gaps
+
+**Context.** Runtime and start counts were placeholders (`runtimeHoursSince: null`). Moving months of samples to monitoring for each evaluation would not scale. **Decision.** telemetry-service computes runtime, starts and missing time in one window-function query over the mapped run-status readings. The earlier reading holds for at most the data point's staleness setting. `usageFromSamples` in assurance-core is the reference, and the live check compares the two. An incomplete count is a lower bound: comparisons that a larger true value could not overturn are decided, and the rest are NOT_EVALUABLE. **Consequences.** Telemetry gaps cannot silently postpone due maintenance, and they never make a maintenance item look not due when it is. Long periods on many assets will need a daily usage rollup.
+
+### ADR-034: Context-aware priority that criticality can only raise
+
+**Context.** The brief asks for priority that reflects the asset's and the area's importance. A low criticality must not hide a critical finding. **Decision.** Severity gives the base. The higher of the asset's and the served areas' assessed criticality raises it: HIGH raises it one level, up to HIGH, and CRITICAL raises it one level, up to EMERGENCY. LOW, MEDIUM and unassessed keep the base. The reasons are recorded. **Consequences.** It is explainable and conservative. The supervisor can still change the priority. Occupancy is recorded in the context, but it does not change the priority yet.
+
+### ADR-035: A frozen, hashed recommendation basis assembled from records
+
+**Context.** Approved rules must produce *traceable* requirements, and AI must not invent engineering content. **Decision.** When a recommendation is proposed, assurance-service assembles its basis from records: trigger, requirement, procedure output for the asset's configuration, cited sources with their status, the tenant's approved knowledge, priority reasons, and gaps. It stores the basis with its SHA-256, and a trigger refuses later changes. Reads re-verify the hash. **Consequences.** Anyone can see why the work was proposed and what is still unapproved, as it stood at that moment. Later approvals do not rewrite history; a new anomaly produces a new basis.
+
 ---
 
 ## Alternatives considered
@@ -211,3 +227,9 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 030 | Store files in Postgres (`bytea`) | Bloats backups and the shared database; content-addressed files keep the same integrity guarantee. |
 | 030 | External extraction service (Tika, cloud document AI) | Another service or an external call for every upload; the in-process readers cover the formats engineers use now. |
 | 031 | pgvector now, with a local embedding model | Model choice and hosting are undecided (ADR-016), and embeddings would be computed again when the model changes. |
+| 032 | Edit or delete wrong events | Destroys the evidence of what was believed when work was proposed; voiding keeps it. |
+| 032 | Events in monitoring-service | Events reference components and are entered with the asset; monitoring only reads them. |
+| 033 | Fetch raw samples into monitoring | Months of readings per evaluation; the database computes the same totals in one query. |
+| 033 | Treat gaps as not running (or as running) | Either guess changes the outcome; a lower bound decides only what the data supports. |
+| 034 | Criticality lowers priority too | A low-criticality label would suppress a critical finding. |
+| 035 | Recompute the basis on each view | The explanation would change as content changes, and could no longer show what the decision rested on. |

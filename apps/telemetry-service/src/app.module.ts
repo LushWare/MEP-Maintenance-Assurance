@@ -14,12 +14,13 @@ import { MqttIngestionService } from './mqtt/mqtt-ingestion.service';
 import { TelemetryMessageHandler } from './mqtt/telemetry-message.handler';
 import { SamplesController } from './samples/samples.controller';
 import { SamplesService } from './samples/samples.service';
+import { UsageService } from './samples/usage.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'telemetry-service' })],
   controllers: [GatewaysController, IngestController, SamplesController, InternalController, MqttController],
   providers: [
-    GatewaysService, IngestService, PartitionMaintenance, SamplesService, AssetDirectory,
+    GatewaysService, IngestService, PartitionMaintenance, SamplesService, UsageService, AssetDirectory,
     // MQTT uplink (doc 20). null when MQTT_URL is unset: the service then runs HTTPS-only, as before.
     { provide: MQTT_CONFIG, useFactory: (c: ServiceConfig) => loadMqttConfig(process.env, c.isProduction, c.port), inject: [SERVICE_CONFIG] },
     TelemetryMessageHandler, MqttIngestionService, BrokerAdminService,

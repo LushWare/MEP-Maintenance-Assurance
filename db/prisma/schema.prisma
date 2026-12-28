@@ -279,6 +279,24 @@ enum TriggerKind {
   RUNTIME_BASED
   MANUAL
   CORRECTIVE
+  CYCLE_BASED
+  EVENT_BASED
+}
+
+/// Recorded equipment events that event-based rules react to (doc 23).
+enum AssetEventType {
+  EQUIPMENT_FAULT
+  ABNORMAL_SHUTDOWN
+  COMPONENT_REPLACED
+  COMMISSIONED
+  RECOMMISSIONED
+  MAJOR_REPAIR
+}
+
+enum AssetEventSource {
+  MANUAL
+  TELEMETRY
+  SYSTEM
 }
 
 enum Priority {
@@ -610,6 +628,7 @@ model Asset {
   recommendations    MaintenanceRecommendation[]
   records            AssuranceRecord[]
   criticalityHistory CriticalityAssessment[]
+  events             AssetEvent[]
 
   @@unique([companyId, assetTag])
   @@unique([companyId, fsmEquipmentId])
@@ -679,9 +698,39 @@ model AssetComponent {
   asset    Asset            @relation(fields: [assetId], references: [id])
   parent   AssetComponent?  @relation("ComponentTree", fields: [parentComponentId], references: [id])
   children AssetComponent[] @relation("ComponentTree")
+  events   AssetEvent[]
 
   @@unique([assetId, templateComponentKey])
   @@map("asset_components")
+}
+
+/// Append-only log of equipment events (fault, abnormal shutdown, component replacement,
+/// commissioning). A wrong record is voided (reason kept), never edited or deleted.
+model AssetEvent {
+  id            String           @id @default(uuid())
+  companyId     String           @map("company_id")
+  assetId       String           @map("asset_id")
+  componentId   String?          @map("component_id")
+  /// Copied from the component (or given) so event rules can match on it.
+  componentType String?          @map("component_type")
+  eventType     AssetEventType   @map("event_type")
+  occurredAt    DateTime         @map("occurred_at")
+  source        AssetEventSource @default(MANUAL)
+  description   String?
+  /// External reference: BMS alarm id, work order number, commissioning report key.
+  externalRef   String?          @map("external_ref")
+  recordedBy    String           @map("recorded_by")
+  recordedAt    DateTime         @default(now()) @map("recorded_at")
+  voidedAt      DateTime?        @map("voided_at")
+  voidedBy      String?          @map("voided_by")
+  voidReason    String?          @map("void_reason")
+
+  asset     Asset           @relation(fields: [assetId], references: [id])
+  component AssetComponent? @relation(fields: [componentId], references: [id])
+
+  @@index([assetId, occurredAt])
+  @@index([companyId, occurredAt])
+  @@map("asset_events")
 }
 
 // ============================================================ specifications, parameters, limits, settings
@@ -792,38 +841,38 @@ model AssetSetting {
 /// calculation. Files are kept as append-only versions (engineering_document_versions).
 /// `status` is the approval of the record; `verified` mirrors it for Phase 1 callers.
 model EngineeringReference {
-  id                 String         @id @default(uuid())
-  companyId          String?        @map("company_id")
-  referenceKey       String         @map("reference_key")
-  kind               KnowledgeKind
-  title              String
+  id                String         @id @default(uuid())
+  companyId         String?        @map("company_id")
+  referenceKey      String         @map("reference_key")
+  kind              KnowledgeKind
+  title             String
   /// Manufacturer or issuing organisation.
-  publisher          String?
-  documentNumber     String?        @map("document_number")
-  edition            String?
-  section            String?
-  url                String?
+  publisher         String?
+  documentNumber    String?        @map("document_number")
+  edition           String?
+  section           String?
+  url               String?
   /// Object storage key (MinIO/GCS) of the controlled copy.
-  storageKey         String?        @map("storage_key")
-  sha256             String?
-  verified           Boolean        @default(false)
-  verifiedBy         String?        @map("verified_by")
-  createdAt          DateTime       @default(now()) @map("created_at")
-  description        String?
-  publicationDate    DateTime?      @map("publication_date")
-  effectiveDate      DateTime?      @map("effective_date")
-  equipmentTypeKeys  String[]       @default([]) @map("equipment_type_keys")
-  componentTypes     String[]       @default([]) @map("component_types")
-  parameterKeys      String[]       @default([]) @map("parameter_keys")
-  status             ApprovalStatus @default(DRAFT)
-  createdBy          String?        @map("created_by")
-  submittedBy        String?        @map("submitted_by")
-  submittedAt        DateTime?      @map("submitted_at")
-  approvalId         String?        @map("approval_id")
-  approvedBy         String?        @map("approved_by")
-  approvedAt         DateTime?      @map("approved_at")
-  lastReviewedAt     DateTime?      @map("last_reviewed_at")
-  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at")
+  storageKey        String?        @map("storage_key")
+  sha256            String?
+  verified          Boolean        @default(false)
+  verifiedBy        String?        @map("verified_by")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  description       String?
+  publicationDate   DateTime?      @map("publication_date")
+  effectiveDate     DateTime?      @map("effective_date")
+  equipmentTypeKeys String[]       @default([]) @map("equipment_type_keys")
+  componentTypes    String[]       @default([]) @map("component_types")
+  parameterKeys     String[]       @default([]) @map("parameter_keys")
+  status            ApprovalStatus @default(DRAFT)
+  createdBy         String?        @map("created_by")
+  submittedBy       String?        @map("submitted_by")
+  submittedAt       DateTime?      @map("submitted_at")
+  approvalId        String?        @map("approval_id")
+  approvedBy        String?        @map("approved_by")
+  approvedAt        DateTime?      @map("approved_at")
+  lastReviewedAt    DateTime?      @map("last_reviewed_at")
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at")
 
   specifications AssetSpecification[]
   knowledgeItems KnowledgeItem[]
@@ -1631,6 +1680,10 @@ model MaintenanceRecommendation {
   decidedBy            String?              @map("decided_by")
   decidedAt            DateTime?            @map("decided_at")
   decisionComment      String?              @map("decision_comment")
+  /// What the recommendation rests on (doc 23 §5): trigger, requirement, procedure output,
+  /// sources, priority reasons and gaps. Written once with its SHA-256.
+  basis                Json?
+  basisSha256          String?              @map("basis_sha256")
 
   asset              Asset                         @relation(fields: [assetId], references: [id])
   requirementVersion MaintenanceRequirementVersion @relation(fields: [requirementVersionId], references: [id])

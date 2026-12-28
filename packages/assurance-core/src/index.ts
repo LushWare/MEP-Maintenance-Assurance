@@ -7,3 +7,6 @@ export * from './templates';
 export * from './procedures';
 export * from './records';
 export * from './operating-mode';
+export * from './usage';
+export * from './schedule';
+export * from './recommendation';

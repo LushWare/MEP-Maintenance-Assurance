@@ -1,6 +1,6 @@
 # 21. Phase 3 assessment: engineering knowledge and digital inspection
 
-**Status:** Assessment completed 2026-12-28. Milestone 1 (engineering knowledge foundation) implemented, see [22](22-engineering-knowledge.md). Milestones 2 to 6 not started.
+**Status:** Assessment completed 2026-12-28. Milestone 1 (engineering knowledge foundation) implemented, see [22](22-engineering-knowledge.md). Milestone 2 (event and cycle rules, context-aware priority, traceable requirements) implemented, see [23](23-rules-and-requirements.md). Milestones 3 to 6 not started.
 
 This document compares the Phase 3 brief with what the repository already contains. Phase 3 builds on what exists; nothing here is rebuilt.
 
