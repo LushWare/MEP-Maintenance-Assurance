@@ -15,7 +15,10 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-export const KNOWLEDGE_KINDS = ['OEM_MANUAL', 'DATASHEET', 'STANDARD', 'GUIDELINE', 'SOP', 'ENGINEERING_NOTE', 'LESSON_LEARNED'] as const;
+export const KNOWLEDGE_KINDS = [
+  'OEM_MANUAL', 'DATASHEET', 'STANDARD', 'GUIDELINE', 'SOP', 'ENGINEERING_NOTE', 'LESSON_LEARNED',
+  'DESIGN_DOCUMENT', 'COMMISSIONING_REPORT', 'FACILITY_REQUIREMENT', 'MAINTENANCE_HISTORY',
+] as const;
 
 export class CreateReferenceDto {
   @ApiProperty({ example: 'OEM.ACME.AHU-IOM-2024' }) @IsString() @Matches(/^[A-Za-z0-9][A-Za-z0-9_.:-]{2,80}$/) referenceKey!: string;

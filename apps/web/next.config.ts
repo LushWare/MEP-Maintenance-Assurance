@@ -11,9 +11,9 @@ const config: NextConfig = {
   // The browser never calls the services directly: pages and server actions call the API gateway
   // server-side with the user's Supabase access token (backend-for-frontend).
   experimental: {
-    // Inspection evidence (photos, PDFs) is uploaded through a server action; the assurance
-    // service accepts files up to 10 MB.
-    serverActions: { bodySizeLimit: '11mb' },
+    // Files are uploaded through server actions: inspection evidence (the assurance service
+    // accepts up to 10 MB) and engineering documents (the asset service accepts up to 20 MB).
+    serverActions: { bodySizeLimit: '21mb' },
   },
 };
 

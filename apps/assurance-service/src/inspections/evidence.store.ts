@@ -1,9 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
-import { readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { findUp } from '@tscrm/service-kit';
+import { FileStore, FileStoreError, findUp, type StoredFile } from '@tscrm/service-kit';
 
 /** Accepted evidence types and the leading bytes each must start with (the declared type is not trusted). */
 const SIGNATURES: Record<string, (b: Buffer) => boolean> = {
@@ -19,20 +16,20 @@ export const UPLOAD_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'appl
 export const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
 
 /**
- * Content-addressed evidence storage on the local file system (EVIDENCE_DIR, default
+ * Inspection evidence on the shared content-addressed file store (EVIDENCE_DIR, default
  * <repo>/.data/evidence). The storage key is the SHA-256 of the content, so a stored file can
- * always be checked against the hash recorded with the evidence item. Replace with object
- * storage (Supabase Storage / S3) for deployment; the interface stays the same.
+ * always be checked against the hash recorded with the evidence item.
  */
 @Injectable()
 export class EvidenceStore {
   private readonly log = new Logger('EvidenceStore');
+  private readonly files: FileStore;
   readonly dir: string;
 
   constructor() {
     const root = findUp('pnpm-workspace.yaml') ?? process.cwd();
     this.dir = path.resolve(process.env.EVIDENCE_DIR?.trim() || path.join(root, '.data', 'evidence'));
-    if (!existsSync(this.dir)) mkdirSync(this.dir, { recursive: true });
+    this.files = new FileStore(this.dir);
     this.log.log(`evidence directory ${this.dir}`);
   }
 
@@ -44,30 +41,20 @@ export class EvidenceStore {
     if (!check(bytes)) throw new BadRequestException(`File content is not a valid ${mimeType}`);
   }
 
-  async put(bytes: Buffer, mimeType: string): Promise<{ storageKey: string; sha256: string; sizeBytes: number }> {
+  async put(bytes: Buffer, mimeType: string): Promise<StoredFile> {
     this.validate(bytes, mimeType);
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const file = this.pathOf(sha256);
-    if (!existsSync(file)) {
-      mkdirSync(path.dirname(file), { recursive: true });
-      const tmp = `${file}.${process.pid}.tmp`;
-      await writeFile(tmp, bytes);
-      await rename(tmp, file);
-    }
-    return { storageKey: `sha256/${sha256.slice(0, 2)}/${sha256}`, sha256, sizeBytes: bytes.length };
+    return this.files.put(bytes);
   }
 
   /** Reads a stored file and checks it still matches its recorded hash. */
   async read(storageKey: string, sha256: string): Promise<Buffer> {
-    if (!/^sha256\/[0-9a-f]{2}\/[0-9a-f]{64}$/.test(storageKey)) throw new NotFoundException('Evidence not found');
-    const file = this.pathOf(sha256);
-    if (!existsSync(file)) throw new NotFoundException('Evidence content missing from storage');
-    const bytes = await readFile(file);
-    if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new NotFoundException('Evidence content does not match its recorded hash');
-    return bytes;
-  }
-
-  private pathOf(sha256: string): string {
-    return path.join(this.dir, 'sha256', sha256.slice(0, 2), sha256);
+    try {
+      return await this.files.read(storageKey, sha256);
+    } catch (e) {
+      if (e instanceof FileStoreError) {
+        throw new NotFoundException(e.code === 'NOT_FOUND' ? 'Evidence not found' : e.code === 'MISSING' ? 'Evidence content missing from storage' : 'Evidence content does not match its recorded hash');
+      }
+      throw e;
+    }
   }
 }

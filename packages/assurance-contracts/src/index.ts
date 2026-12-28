@@ -15,6 +15,7 @@ export const SCHEMA_FILES = {
   engineeringRule: 'engineering-rule.schema.json',
   maintenanceProcedure: 'maintenance-procedure.schema.json',
   maintenanceRequirement: 'maintenance-requirement.schema.json',
+  knowledgeItem: 'knowledge-item.schema.json',
   telemetryBatch: 'telemetry-batch.schema.json',
   gatewayStatus: 'gateway-status.schema.json',
   telemetryAck: 'telemetry-ack.schema.json',

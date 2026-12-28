@@ -11,6 +11,7 @@ export const EVENT_TYPES = {
   InspectionCompleted: 'hvactor.assurance.InspectionCompleted.v1',
   MaintenanceVerified: 'hvactor.assurance.MaintenanceVerified.v1',
   AssuranceOutcomeGenerated: 'hvactor.assurance.AssuranceOutcomeGenerated.v1',
+  EngineeringKnowledgeApproved: 'hvactor.assurance.EngineeringKnowledgeApproved.v1',
 } as const;
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 

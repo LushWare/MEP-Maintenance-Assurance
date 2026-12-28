@@ -24,7 +24,7 @@ Gateways ──MQTT/TLS :8883──> Mosquitto ──> telemetry-service (option
 
 | Service | Gateway prefix | Owns |
 |---|---|---|
-| asset-service | `/api/asset` | facilities, buildings, assets, components, parameters, templates, limit sets, settings, specifications, engineering references, configuration-change audit |
+| asset-service | `/api/asset` | facilities, buildings, assets, components, parameters, templates, limit sets, settings, specifications, engineering references and document files, engineering knowledge (items, sources, links, search and context), configuration-change audit |
 | telemetry-service | `/api/telemetry` | gateways, gateway MQTT accounts, data points, sensor mappings, ingest batches, refused messages, telemetry samples (partitioned) |
 | monitoring-service | `/api/monitoring` | rule catalogue and versions, rule evaluations and state, anomalies, alerts |
 | assurance-service | `/api/assurance` | procedures, requirements, recommendations, assurance records and their event chain |
@@ -50,7 +50,8 @@ Each table has exactly one owning service (`packages/service-kit/src/ownership.t
 ## Engineering governance in the software
 
 - Limits, settings, specifications and rule versions are created IN_REVIEW. Only a **different** HVAC_ENGINEER can approve them. Approval writes an `approvals` row, supersedes the previous approved version, and appends to the hash-chained configuration audit.
-- Content files (templates, rules, procedures, requirements) are synced on startup as platform DRAFT rows. Code never marks content APPROVED.
+- Content files (templates, rules, procedures, requirements, knowledge) are synced on startup as platform DRAFT rows. Code never marks content APPROVED.
+- Knowledge items and engineering documents follow the same four-eyes approval; an item needs approved sources, and approved items, sources, links and files are frozen by triggers (doc 22).
 - A rule without an approved tenant version runs in **simulation** when `ALLOW_DRAFT_SIMULATION=true` (refused in production). Simulation writes evaluations and rule state only, never anomalies, alerts or events (ADR-024). With no approved limit, a rule reports NOT_EVALUABLE.
 
 ## Web app
@@ -60,7 +61,7 @@ Each table has exactly one owning service (`packages/service-kit/src/ownership.t
 - Pages are server components, and changes go through server actions. Both call the gateway with the user's access token.
 - No service URL or secret reaches the browser.
 - `proxy.ts` only refreshes the Supabase session and redirects to `/login`.
-- Screens: dashboard, facilities, equipment and asset detail, condition monitoring, recommendations, assurance records (with verification), inspection, engineering approvals, rules and IoT devices.
+- Screens: dashboard, facilities, equipment and asset detail, condition monitoring, recommendations, assurance records (with verification), inspection, engineering approvals, rules, engineering knowledge (library, documents, search and context) and IoT devices.
 
 ## Inspection and verification
 
@@ -123,7 +124,8 @@ On Windows, if `supabase start` fails with `docker-credential-desktop` not found
 ## Deliberately not built yet
 
 - Sealing a final record (snapshot validated against `assurance-record.schema.json` and hashed), and a manual way to raise a recommendation.
-- Object storage for evidence (Supabase Storage or S3); evidence is on local disk for now.
+- Object storage for evidence and engineering documents (Supabase Storage or S3); both are on local disk for now (`EVIDENCE_DIR`, `DOCUMENT_DIR`).
+- Malware scanning and OCR for uploaded documents (doc 22 §4).
 - Offline capture on the technician's device; the client mutation ids are in place for it.
 - An FSM adapter that turns an issued assurance record into an FSM job.
 - A role administration screen. Roles are set in Supabase `app_metadata` (for local development, by `seed:dev`).

@@ -18,6 +18,9 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     'engineeringReference', 'contextProfile', 'environmentalRequirement', 'operatingSchedule',
     'operatingScheduleRule', 'operatingScheduleException', 'criticalityAssessment',
     'configurationChange', 'userAssuranceRole',
+    // engineering knowledge (ADR-028; moved from monitoring-service, which never used it)
+    'knowledgeItem', 'knowledgeItemSource', 'knowledgeLink', 'engineeringDocumentVersion',
+    'failureMode', 'failureSymptom', 'failureModeSymptom', 'correctiveAction',
   ],
   'telemetry-service': [
     'gateway', 'device', 'dataPoint', 'sensorConfiguration', 'sensorMapping', 'sensorCalibration',
@@ -25,7 +28,6 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     // raw SQL tables (not Prisma models): telemetry, telemetry_rollups
   ],
   'monitoring-service': [
-    'knowledgeItem', 'failureMode', 'failureSymptom', 'failureModeSymptom', 'correctiveAction',
     'engineeringRule', 'engineeringRuleVersion', 'ruleEvaluation', 'ruleState', 'anomaly', 'alert',
     'alertAcknowledgement',
   ],

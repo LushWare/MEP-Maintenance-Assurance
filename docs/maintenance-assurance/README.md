@@ -24,5 +24,7 @@ Start with the [completion report](18-phase-1-completion-report.md). To run the 
 | 18 | [Phase 1 completion report](18-phase-1-completion-report.md) |
 | 19 | [Software architecture and running the system](19-software-architecture.md) |
 | 20 | [IoT foundation: MQTT uplink (Phase 2, Milestone 1)](20-iot-foundation-mqtt.md) |
+| 21 | [Phase 3 assessment: engineering knowledge and digital inspection](21-phase-3-assessment.md) |
+| 22 | [Engineering knowledge (Phase 3, Milestone 1)](22-engineering-knowledge.md) |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

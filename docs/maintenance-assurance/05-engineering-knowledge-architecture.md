@@ -1,6 +1,6 @@
 # 05. Engineering knowledge architecture
 
-**Status:** Schema-design completed (knowledge tables, content schemas, governance). Rules and procedures as content: Prototype (DRAFT, illustrative). Retrieval / AI assistance: Deferred.
+**Status:** Schema-design completed (knowledge tables, content schemas, governance). Rules and procedures as content: Prototype (DRAFT, illustrative). Knowledge repository, documents and full-text retrieval: Implemented (Phase 3 Milestone 1, [doc 22](22-engineering-knowledge.md)). AI assistance: Deferred.
 
 ## 1. Kinds of knowledge and where each lives
 
@@ -11,9 +11,9 @@
 | Maintenance requirements | JSON (`maintenance-requirement/v1`) | `maintenance_requirements` + versions | Engineer / maintenance manager, approved |
 | Maintenance procedures (= inspection templates) | JSON (`maintenance-procedure/v1`) | `maintenance_procedures` + versions | Engineer, approved |
 | Asset-specific values | Typed rows | `asset_specifications`, `parameter_limit_sets`, `asset_settings` | Engineer, approved, cited |
-| Sources | Reference records + controlled copies | `engineering_references` (+ object storage) | Engineer verifies |
-| Failure knowledge | Structured | `failure_modes`, `failure_symptoms`, `failure_mode_symptoms`, `corrective_actions` | Engineer, approved |
-| Narrative knowledge (manual excerpts, SOP text, lessons learned) | Text | `knowledge_items` (+ optional `knowledge_chunks` with pgvector) | Engineer, approved |
+| Sources | Document records + immutable, hashed file versions | `engineering_references` + `engineering_document_versions` (doc 22 §4) | Engineer registers, a second engineer approves |
+| Failure knowledge | FAILURE-category knowledge items + typed links (ADR-029; the `failure_*` tables are unused) | `knowledge_items`, `knowledge_links` | Engineer, approved |
+| Knowledge items (equipment, component, parameter, failure, maintenance, operational) | Text + citations + relationships | `knowledge_items`, `knowledge_item_sources`, `knowledge_links` (+ optional `knowledge_chunks` with pgvector, Milestone 5) | Engineer, approved by a second engineer |
 
 The structured layers make decisions. The narrative layer only helps people find and read things.
 
@@ -67,6 +67,8 @@ AI may, through the existing `packages/ai` gateway (same provider controls, usag
 
 The optional `knowledge_chunks` table ([db/optional/knowledge_chunks_pgvector.sql](../../db/optional/knowledge_chunks_pgvector.sql)) needs the `vector` extension and a chosen embedding model. It is outside the migration chain until those are decided (ADR-016).
 
-## 6. Failure-mode knowledge (model ready, content Not started)
+## 6. Failure-mode knowledge (superseded by doc 22 and ADR-029)
+
+> Phase 3 models failure knowledge as knowledge items and typed links instead of the tables below; the tables remain but are not used.
 
 `failure_modes` (per equipment type and component) ↔ `failure_symptoms` (linked to parameter keys and rule keys) with relation SUPPORTS / STRONGLY_SUPPORTS / CONTRADICTS, and `corrective_actions` pointing at requirement/procedure keys. In the MVP, rules map directly to requirements (`recommendedRequirementKeys`); the failure-mode graph is for explanation and later diagnostics. Content requires engineering authorship and is Awaiting engineering input.

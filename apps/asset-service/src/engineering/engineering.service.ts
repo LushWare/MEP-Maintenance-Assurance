@@ -23,7 +23,7 @@ export class EngineeringService {
 
   async createReference(p: Principal, dto: CreateReferenceDto) {
     return this.prisma.$transaction(async (tx) => {
-      const r = await tx.engineeringReference.create({ data: { ...dto, companyId: p.companyId } });
+      const r = await tx.engineeringReference.create({ data: { ...dto, companyId: p.companyId, createdBy: p.id } });
       await this.audit.record(tx, p, { entityType: 'engineering_reference', entityId: r.id, action: 'CREATE', after: r });
       return r;
     });

@@ -9,10 +9,17 @@ import { EngineeringController } from './engineering/engineering.controller';
 import { EngineeringService } from './engineering/engineering.service';
 import { FacilitiesController } from './facilities/facilities.controller';
 import { InternalController } from './internal/internal.controller';
+import { DocumentsController } from './knowledge/documents.controller';
+import { DocumentsService } from './knowledge/documents.service';
+import { KnowledgeCatalogueSync } from './knowledge/knowledge-catalogue.sync';
+import { KnowledgeController } from './knowledge/knowledge.controller';
+import { KnowledgeService } from './knowledge/knowledge.service';
+import { RetrievalService } from './knowledge/retrieval.service';
+import { VocabularyService } from './knowledge/vocabulary.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'asset-service' })],
-  controllers: [TemplatesController, FacilitiesController, AssetsController, EngineeringController, InternalController],
-  providers: [CatalogueSync, AssetsService, EngineeringService, AuditService],
+  controllers: [TemplatesController, FacilitiesController, AssetsController, EngineeringController, KnowledgeController, DocumentsController, InternalController],
+  providers: [CatalogueSync, KnowledgeCatalogueSync, AssetsService, EngineeringService, AuditService, VocabularyService, KnowledgeService, DocumentsService, RetrievalService],
 })
 export class AppModule {}
