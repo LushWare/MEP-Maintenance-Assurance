@@ -46,7 +46,7 @@ export default async function DevicesPage() {
 
   return (
     <>
-      <PageHeader
+      <PageHeader hideTitle
         title="IoT devices"
         subtitle="Gateways upload telemetry over HTTPS or MQTT (TLS, one credential per gateway). Field devices are read-only and must be installed by qualified personnel with appropriate isolation and protection."
       />
@@ -55,13 +55,13 @@ export default async function DevicesPage() {
           {!gateways.ok ? <ApiError result={gateways} what="gateways" /> : gateways.data.length === 0 ? <Card><Empty>No gateways provisioned.</Empty></Card> : gateways.data.map((g, i) => {
             const d = details[i];
             return (
-              <Card key={g.id} title={<>{g.serialNumber} · {g.name} <Badge status={g.status} /> <MqttBadge account={g.mqttAccount} /></>} action={<span className="text-xs text-slate-500">last seen {fmtDate(g.lastSeenAt)}</span>}>
+              <Card key={g.id} title={<>{g.serialNumber} · {g.name} <Badge status={g.status} /> <MqttBadge account={g.mqttAccount} /></>} action={<span className="text-xs text-muted">last seen {fmtDate(g.lastSeenAt)}</span>}>
                 {!d?.ok ? d && <ApiError result={d} what="gateway" /> : (
                   <>
                     <Table head={['Data point', 'Source', 'Unit', 'Last reading', 'Mapped']}>
                       {d.data.dataPoints.map((p) => (
                         <tr key={p.id}>
-                          <Td className="font-mono text-xs">{p.externalRef}<div className="text-slate-400">{p.id}</div></Td>
+                          <Td className="font-mono text-xs">{p.externalRef}<div className="text-subtle">{p.id}</div></Td>
                           <Td>{p.source}</Td>
                           <Td>{p.unit}</Td>
                           <Td className="text-xs">{fmtDate(p.lastMeasuredAt)}</Td>
@@ -70,7 +70,7 @@ export default async function DevicesPage() {
                       ))}
                     </Table>
                     {d.data.mqtt && (
-                      <p className="mt-3 text-xs text-slate-500">
+                      <p className="mt-3 text-xs text-muted">
                         MQTT {d.data.mqtt.url} · username {d.data.mqtt.username} · publishes <span className="font-mono">{d.data.mqtt.topics.telemetry}</span> · acks on <span className="font-mono">{d.data.mqtt.topics.ack}</span>
                       </p>
                     )}
@@ -139,19 +139,19 @@ export default async function DevicesPage() {
               <Card title="MQTT ingestion (technical)">
                 {!mqttStatus.ok ? <ApiError result={mqttStatus} what="MQTT ingestion status" /> : (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-                    <dt className="text-slate-500">Connection</dt>
+                    <dt className="text-muted">Connection</dt>
                     <dd><Badge status={mqttStatus.data.state === 'connected' ? 'ONLINE' : mqttStatus.data.state === 'disabled' ? 'UNKNOWN' : 'OFFLINE'} label={mqttStatus.data.state} /></dd>
-                    <dt className="text-slate-500">Broker</dt><dd className="font-mono">{mqttStatus.data.broker ?? 'not configured (HTTPS only)'}</dd>
-                    <dt className="text-slate-500">Client</dt><dd className="font-mono">{mqttStatus.data.clientId ?? '—'}{mqttStatus.data.sessionPresent ? ' (session resumed)' : ''}</dd>
-                    <dt className="text-slate-500">Subscribed</dt><dd className="font-mono">{mqttStatus.data.subscriptions.join(', ') || '—'}</dd>
-                    <dt className="text-slate-500">Connected since</dt><dd>{fmtDate(mqttStatus.data.connectedSince)}</dd>
-                    <dt className="text-slate-500">Last disconnect</dt><dd>{fmtDate(mqttStatus.data.lastDisconnectAt)} · {mqttStatus.data.reconnects} reconnects</dd>
-                    <dt className="text-slate-500">Last message</dt><dd>{fmtDate(mqttStatus.data.lastMessageAt)}</dd>
-                    {Object.entries(mqttStatus.data.counters).map(([k, v]) => (<Fragment key={k}><dt className="text-slate-500">{k}</dt><dd>{v}</dd></Fragment>))}
-                    {mqttStatus.data.lastError && <><dt className="text-slate-500">Last error</dt><dd className="text-bad">{mqttStatus.data.lastError}</dd></>}
+                    <dt className="text-muted">Broker</dt><dd className="font-mono">{mqttStatus.data.broker ?? 'not configured (HTTPS only)'}</dd>
+                    <dt className="text-muted">Client</dt><dd className="font-mono">{mqttStatus.data.clientId ?? '—'}{mqttStatus.data.sessionPresent ? ' (session resumed)' : ''}</dd>
+                    <dt className="text-muted">Subscribed</dt><dd className="font-mono">{mqttStatus.data.subscriptions.join(', ') || '—'}</dd>
+                    <dt className="text-muted">Connected since</dt><dd>{fmtDate(mqttStatus.data.connectedSince)}</dd>
+                    <dt className="text-muted">Last disconnect</dt><dd>{fmtDate(mqttStatus.data.lastDisconnectAt)} · {mqttStatus.data.reconnects} reconnects</dd>
+                    <dt className="text-muted">Last message</dt><dd>{fmtDate(mqttStatus.data.lastMessageAt)}</dd>
+                    {Object.entries(mqttStatus.data.counters).map(([k, v]) => (<Fragment key={k}><dt className="text-muted">{k}</dt><dd>{v}</dd></Fragment>))}
+                    {mqttStatus.data.lastError && <><dt className="text-muted">Last error</dt><dd className="text-bad">{mqttStatus.data.lastError}</dd></>}
                   </dl>
                 )}
-                <p className="mt-2 text-xs text-slate-500">Counters are for this service replica since it started, across all tenants.</p>
+                <p className="mt-2 text-xs text-muted">Counters are for this service replica since it started, across all tenants.</p>
               </Card>
             )}
             {admin && <>

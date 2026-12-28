@@ -68,7 +68,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
         }
       />
       {unconfigured > 0 && (
-        <div role="note" className="mb-6 rounded-lg border border-line bg-side p-3 text-sm">
+        <div role="note" className="mb-6 rounded-lg border border-line bg-inset p-3 text-sm">
           <strong>{unconfigured}</strong> limits and settings are unconfigured. Rules that depend on them report <Badge status="NOT_EVALUABLE" /> until an HVAC engineer enters values from OEM documentation and a second engineer approves them. Nothing is defaulted.
         </div>
       )}
@@ -83,10 +83,10 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
                     <span className="font-medium">{r.name}</span>
                     {r.lastOutcome && <Badge status={r.lastOutcome} />}
                     {r.lastEvaluation?.simulation && <Badge status="SIMULATION" label="simulation: rule not approved" />}
-                    <span className="text-xs text-slate-500">{r.lastEvaluation?.operatingMode} · {fmtDate(r.lastEvaluation?.evaluatedAt)}</span>
+                    <span className="text-xs text-muted">{r.lastEvaluation?.operatingMode} · {fmtDate(r.lastEvaluation?.evaluatedAt)}</span>
                   </div>
-                  <p className="mt-1 text-slate-600">{r.lastEvaluation?.explanation}</p>
-                  {r.lastEvaluation?.reasons?.length ? <details className="mt-1 text-xs text-slate-500"><summary className="cursor-pointer">Why?</summary><ul className="ml-4 list-disc">{r.lastEvaluation.reasons.map((x) => <li key={x}>{x}</li>)}</ul></details> : null}
+                  <p className="mt-1 text-soft">{r.lastEvaluation?.explanation}</p>
+                  {r.lastEvaluation?.reasons?.length ? <details className="mt-1 text-xs text-muted"><summary className="cursor-pointer">Why?</summary><ul className="ml-4 list-disc">{r.lastEvaluation.reasons.map((x) => <li key={x}>{x}</li>)}</ul></details> : null}
                 </li>
               ))}
             </ul>
@@ -98,7 +98,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
             <Table head={['Parameter', 'Value', 'Quality', 'Measured']}>
               {latest.data.parameters.map((p) => (
                 <tr key={p.dataPoint.externalRef}>
-                  <Td>{p.parameterKey}<div className="text-xs text-slate-500">{p.dataPoint.externalRef}</div></Td>
+                  <Td>{p.parameterKey}<div className="text-xs text-muted">{p.dataPoint.externalRef}</div></Td>
                   <Td>{p.latest ? `${String(p.latest.value)} ${p.unit}` : '—'}</Td>
                   <Td>{p.latest ? <Badge status={p.latest.quality} /> : <Badge status="UNKNOWN" label="no data" />}{p.stale && <> <Badge status="STALE" label="stale" /></>}</Td>
                   <Td className="text-xs">{fmtDate(p.latest?.measuredAt)}</Td>
@@ -115,12 +115,12 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
                 <div key={r.data.procedure.key}>
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-medium">{procs[i]!.title}</span>
-                    <span className="text-xs text-slate-500">{r.data.procedure.key} v{r.data.procedure.version}</span>
+                    <span className="text-xs text-muted">{r.data.procedure.key} v{r.data.procedure.version}</span>
                     <Badge status={r.data.procedure.status} />
                     {r.data.issuable ? <Badge status="APPROVED" label="issuable" /> : <Badge status="NOT_EVALUABLE" label={`${r.data.gaps.filter((g) => g.blocking).length} blocking gaps`} />}
                   </div>
                   {r.data.gaps.length > 0 && (
-                    <ul className="mt-1 ml-4 list-disc text-xs text-slate-600">{r.data.gaps.map((g) => <li key={`${g.kind}:${g.key}`}><span className="font-mono">{g.kind}</span> {g.key}: {g.detail}</li>)}</ul>
+                    <ul className="mt-1 ml-4 list-disc text-xs text-soft">{r.data.gaps.map((g) => <li key={`${g.kind}:${g.key}`}><span className="font-mono">{g.kind}</span> {g.key}: {g.detail}</li>)}</ul>
                   )}
                 </div>
               ))}
@@ -134,7 +134,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
               <tr key={p.id}>
                 <Td className="font-mono text-xs">{p.key}</Td>
                 <Td>{p.unit}</Td>
-                <Td><Badge status={p.limitStatus} />{p.approvedLimitSet && <div className="mt-1 text-xs text-slate-600">{limitsText(p.approvedLimitSet, p.unit)}</div>}{p.pendingLimitSet && <div className="mt-1 text-xs text-warn">pending {limitsText(p.pendingLimitSet, p.unit)}</div>}</Td>
+                <Td><Badge status={p.limitStatus} />{p.approvedLimitSet && <div className="mt-1 text-xs text-soft">{limitsText(p.approvedLimitSet, p.unit)}</div>}{p.pendingLimitSet && <div className="mt-1 text-xs text-warn">pending {limitsText(p.pendingLimitSet, p.unit)}</div>}</Td>
               </tr>
             ))}
           </Table>
@@ -159,7 +159,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           <Table head={['Setting', 'Value', 'Status']}>
             {a.settings.map((s) => (
               <tr key={s.key}>
-                <Td><span className="font-mono text-xs">{s.key}</span><div className="text-xs text-slate-500">{s.purpose}</div></Td>
+                <Td><span className="font-mono text-xs">{s.key}</span><div className="text-xs text-muted">{s.purpose}</div></Td>
                 <Td>{s.approved ? `${s.approved.valueNumber} ${s.unit}` : '—'}</Td>
                 <Td><Badge status={s.status} /></Td>
               </tr>
@@ -183,7 +183,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           <Table head={['Field', 'Group', 'Value', 'Verified']}>
             {a.specifications.map((s) => (
               <tr key={s.key}>
-                <Td>{s.label}<div className="font-mono text-xs text-slate-500">{s.key}</div></Td>
+                <Td>{s.label}<div className="font-mono text-xs text-muted">{s.key}</div></Td>
                 <Td>{s.group}</Td>
                 <Td>{s.value === null ? '—' : `${String(s.value)}${s.unit ? ` ${s.unit}` : ''}`}</Td>
                 <Td>{s.value === null ? <Badge status="UNKNOWN" label="not recorded" /> : s.verified ? <Badge status="APPROVED" label="verified" /> : <Badge status="IN_REVIEW" label="unverified" />}</Td>
@@ -208,7 +208,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
         </Card>
 
         <Card title="Components">
-          <ul className="grid grid-cols-2 gap-1 text-sm">{a.components.map((c) => <li key={c.id}>{c.label} <span className="text-xs text-slate-500">{c.type}</span></li>)}</ul>
+          <ul className="grid grid-cols-2 gap-1 text-sm">{a.components.map((c) => <li key={c.id}>{c.label} <span className="text-xs text-muted">{c.type}</span></li>)}</ul>
         </Card>
         <Card title="Mandatory sensor slots">
           <ul className="space-y-1 text-sm">{a.sensorSlots.filter((s) => s.classification === 'MANDATORY').map((s) => <li key={s.key}><span className="font-mono text-xs">{s.parameterKey}</span></li>)}</ul>

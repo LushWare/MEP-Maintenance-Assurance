@@ -20,18 +20,18 @@ export default async function AssetsPage() {
 
   return (
     <>
-      <PageHeader title="Equipment" subtitle="Assets are created from equipment templates. Every limit, setting and OEM value starts unconfigured." />
+      <PageHeader hideTitle title="Equipment" subtitle="Assets are created from equipment templates. Every limit, setting and OEM value starts unconfigured." />
       <div className="grid gap-6 xl:grid-cols-3">
         <Card title="Assets" className="xl:col-span-2">
           {!assets.ok ? <ApiError result={assets} what="assets" /> : assets.data.length === 0 ? <Empty>No assets yet.</Empty> : (
             <Table head={['Tag', 'Name', 'Type', 'Facility', 'Template', 'Monitoring']}>
               {assets.data.map((a) => (
                 <tr key={a.id}>
-                  <Td className="font-medium"><Link className="text-brand hover:underline" href={`/assets/${a.id}`}>{a.assetTag}</Link></Td>
+                  <Td className="whitespace-nowrap font-medium"><Link className="text-brand hover:underline" href={`/assets/${a.id}`}>{a.assetTag}</Link></Td>
                   <Td>{a.name}</Td>
                   <Td>{a.equipmentType}</Td>
-                  <Td>{a.facility.code}</Td>
-                  <Td><span className="mr-1">{a.template.key}@{a.template.version}</span><Badge status={a.template.status} /></Td>
+                  <Td className="whitespace-nowrap">{a.facility.code}</Td>
+                  <Td className="whitespace-nowrap"><span className="mr-1">{a.template.key}@{a.template.version}</span><Badge status={a.template.status} /></Td>
                   <Td>{a.monitoringEnabled ? <Badge status="ONLINE" label="on" /> : <Badge status="UNKNOWN" label="off" />}</Td>
                 </tr>
               ))}
@@ -58,7 +58,7 @@ export default async function AssetsPage() {
                 </Field>
                 <details className="text-sm">
                   <summary className="cursor-pointer font-medium">Configuration options</summary>
-                  <p className="my-2 text-xs text-slate-500">Leave blank to use the template default. Options that do not belong to the chosen template are rejected.</p>
+                  <p className="my-2 text-xs text-muted">Leave blank to use the template default. Options that do not belong to the chosen template are rejected.</p>
                   <div className="space-y-2">
                     {configOptions.map((o) => (
                       <Field key={o.key} label={o.label}>

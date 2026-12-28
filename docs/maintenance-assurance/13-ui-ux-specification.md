@@ -2,7 +2,9 @@
 
 **Status:** Schema-design completed (8 page specifications and wireframes). Not started: implementation (Phase 2, weeks 9–13).
 
-## 1. Design system (reuse the admin dashboard's, no new theme)
+## 1. Design system
+
+**Light and dark theme (implemented in `apps/web`, 2026-12-28).** The web app has a light and a dark theme. Components use semantic tokens only (`canvas`, `surface`, `inset`, `raised`, `line`, `ink`, `soft`, `muted`, `subtle`, `brand`, `ok`, `warn`, `bad`, `info`, `accent`), defined per theme in `apps/web/app/globals.css`. The theme follows the system preference until the user picks one with the top-bar toggle; the choice is kept in `localStorage` and applied by an inline script before first paint. Layout: a sidebar with the active section marked, a sticky top bar (section title, date, refresh, theme toggle, user menu), cards with an optional icon in the title, stat tiles with a tinted icon, uppercase table headers. Status colours are lighter in the dark theme so they keep their contrast; badges still always carry text and an icon. The token table below is the light theme and the original reference.
 
 Admin dashboard stack: React 19 + Vite + Tailwind 3 + TanStack Query + lucide-react icons + recharts, Poppins. Existing tokens:
 

@@ -18,7 +18,7 @@ export default async function RulesPage() {
   const tenantKeys = new Set(rules.ok ? rules.data.filter((r) => r.scope === 'TENANT').map((r) => r.ruleKey) : []);
   return (
     <>
-      <PageHeader
+      <PageHeader hideTitle
         title="Engineering rules"
         subtitle="Platform rules are drafts. An HVAC engineer adopts a rule for this company; a different engineer approves it. Until then it runs in simulation and never raises anomalies."
       />
@@ -27,13 +27,13 @@ export default async function RulesPage() {
           <Table head={['Rule', 'Scope', 'Versions', 'Action']}>
             {rules.data.map((r) => (
               <tr key={r.id}>
-                <Td><span className="font-medium">{r.name}</span><div className="font-mono text-xs text-slate-500">{r.ruleKey} · {r.ruleType}</div></Td>
+                <Td><span className="font-medium">{r.name}</span><div className="font-mono text-xs text-muted">{r.ruleKey} · {r.ruleType}</div></Td>
                 <Td><Badge status={r.scope === 'TENANT' ? 'OPEN' : 'UNKNOWN'} label={r.scope.toLowerCase()} /></Td>
                 <Td>{r.versions.map((v) => <div key={v.id} className="text-xs">v{v.version} <Badge status={v.status} /></div>)}</Td>
                 <Td>
                   {engineer && r.scope === 'PLATFORM' && !tenantKeys.has(r.ruleKey) && <ActionForm action={adopt.bind(null, r.ruleKey)} submitLabel="Adopt for review" submitClassName={ghostButtonCls} />}
                   {engineer && r.scope === 'TENANT' && r.versions.filter((v) => v.status === 'IN_REVIEW').map((v) =>
-                    v.createdBy === session.userId ? <p key={v.id} className="text-xs text-slate-500">You adopted v{v.version}: another engineer approves.</p> : (
+                    v.createdBy === session.userId ? <p key={v.id} className="text-xs text-muted">You adopted v{v.version}: another engineer approves.</p> : (
                       <div key={v.id} className="flex gap-2">
                         <ActionForm action={decideRule.bind(null, v.id, 'APPROVED')} submitLabel={`Approve v${v.version}`} submitClassName={ghostButtonCls} />
                         <ActionForm action={decideRule.bind(null, v.id, 'REJECTED')} submitLabel="Reject" submitClassName={ghostButtonCls} />

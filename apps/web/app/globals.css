@@ -1,17 +1,107 @@
 @import "tailwindcss";
 
-/* Admin dashboard tokens (docs/maintenance-assurance/13-ui-ux-specification.md §1). */
-@theme {
-  --color-brand: #2563eb;
-  --color-ok: #047857;
-  --color-warn: #b45309;
-  --color-bad: #d12c2c;
-  --color-ink: #0f172a;
-  --color-line: #e8ebf0;
-  --color-side: #eff3f9;
+/*
+ * Dual theme (13-ui-ux-specification.md §1). Components use semantic tokens only; each theme sets
+ * the values. `data-theme` on <html> is set before first paint by the script in app/layout.tsx.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-sidebar: var(--sidebar);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-on-brand: #ffffff;
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-info: var(--info);
+  --color-accent: var(--accent);
   --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
 }
 
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f3f5fa;
+  --surface: #ffffff;
+  --inset: #f5f7fb;
+  --raised: #eef2f8;
+  --line: #e3e8f0;
+  --line-strong: #cfd7e3;
+  --ink: #0f172a;
+  --soft: #334155;
+  --muted: #64748b;
+  --subtle: #94a3b8;
+  --sidebar: #ffffff;
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --ok: #047857;
+  --warn: #b45309;
+  --bad: #d12c2c;
+  --info: #0e7490;
+  --accent: #7c3aed;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.04);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #111827;
+  --surface: #19223a;
+  --inset: #1f2944;
+  --raised: #26314f;
+  --line: #2a3554;
+  --line-strong: #37446a;
+  --ink: #e8ecf5;
+  --soft: #c3cadb;
+  --muted: #949db4;
+  --subtle: #6d7794;
+  --sidebar: #141c30;
+  --brand: #3b82f6;
+  --brand-strong: #60a5fa;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --info: #22d3ee;
+  --accent: #a78bfa;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
 body {
-  @apply bg-white text-ink antialiased;
+  @apply bg-canvas text-ink antialiased;
+}
+
+/* Native controls follow the theme; checkboxes and radios use the brand colour. */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--brand);
+}
+
+::selection {
+  background: color-mix(in oklab, var(--brand) 30%, transparent);
+}
+
+* {
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+/* Disclosure rows ("Propose limits", "Recent batches", …) read as interactive in both themes. */
+details > summary {
+  cursor: pointer;
+  transition: color 120ms;
+}
+details > summary:not([data-plain]):hover {
+  color: var(--brand);
+}
+details > summary::marker {
+  color: var(--subtle);
 }

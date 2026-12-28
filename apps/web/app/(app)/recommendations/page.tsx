@@ -19,18 +19,18 @@ export default async function RecommendationsPage() {
     <li className="py-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <Badge status={r.status} />
-        <span className="rounded bg-side px-1.5 py-0.5 text-xs">{r.priority}</span>
+        <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-soft">{r.priority}</span>
         <span className="font-medium">{r.requirementVersion.requirement.title}</span>
-        <span className="text-xs text-slate-500">{r.requirementVersion.requirement.requirementKey} v{r.requirementVersion.version} · {r.triggerKind} · {fmtDate(r.proposedAt)}</span>
+        <span className="text-xs text-muted">{r.requirementVersion.requirement.requirementKey} v{r.requirementVersion.version} · {r.triggerKind} · {fmtDate(r.proposedAt)}</span>
         <Link href={`/assets/${r.assetId}`} className="text-xs text-brand hover:underline">asset</Link>
       </div>
-      <p className="mt-1 whitespace-pre-line text-slate-700">{r.explanation}</p>
+      <p className="mt-1 whitespace-pre-line text-soft">{r.explanation}</p>
       {children}
     </li>
   );
   return (
     <>
-      <PageHeader title="Recommendations" subtitle="The engine proposes; a maintenance supervisor decides. Nothing becomes work without that decision." />
+      <PageHeader hideTitle title="Recommendations" subtitle="The engine proposes; a maintenance supervisor decides. Nothing becomes work without that decision." />
       <div className="space-y-6">
         <Card title="Proposed">
           {!proposed.ok ? <ApiError result={proposed} what="recommendations" /> : proposed.data.length === 0 ? <Empty>Nothing proposed.</Empty> : (
@@ -39,8 +39,8 @@ export default async function RecommendationsPage() {
                 <Row key={r.id} r={r}>
                   {supervisor && (
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <ActionForm action={decide.bind(null, r.id, 'APPROVED')} submitLabel="Approve" submitClassName={ghostButtonCls} className="flex gap-2"><input name="comment" placeholder="Comment" className="rounded-md border border-line px-2 py-1 text-sm" /></ActionForm>
-                      <ActionForm action={decide.bind(null, r.id, 'REJECTED')} submitLabel="Reject" submitClassName={ghostButtonCls} className="flex gap-2"><input name="comment" placeholder="Reason" className="rounded-md border border-line px-2 py-1 text-sm" /></ActionForm>
+                      <ActionForm action={decide.bind(null, r.id, 'APPROVED')} submitLabel="Approve" submitClassName={ghostButtonCls} className="flex gap-2"><input name="comment" placeholder="Comment" className="min-w-0 rounded-lg border border-line bg-inset px-2.5 py-1.5 text-sm text-ink placeholder:text-subtle focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" /></ActionForm>
+                      <ActionForm action={decide.bind(null, r.id, 'REJECTED')} submitLabel="Reject" submitClassName={ghostButtonCls} className="flex gap-2"><input name="comment" placeholder="Reason" className="min-w-0 rounded-lg border border-line bg-inset px-2.5 py-1.5 text-sm text-ink placeholder:text-subtle focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" /></ActionForm>
                     </div>
                   )}
                 </Row>

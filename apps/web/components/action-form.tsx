@@ -1,5 +1,6 @@
 'use client';
 import { useActionState, type ReactNode } from 'react';
+import { buttonCls } from './styles';
 
 export type ActionState = { ok: boolean; message: string } | null;
 
@@ -12,7 +13,7 @@ export function ActionForm({
   children,
   submitLabel,
   className = '',
-  submitClassName = 'inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand/90 disabled:opacity-50',
+  submitClassName = buttonCls,
 }: {
   action: (prev: ActionState, data: FormData) => Promise<ActionState>;
   children?: ReactNode;

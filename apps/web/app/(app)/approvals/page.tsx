@@ -21,16 +21,16 @@ export default async function ApprovalsPage() {
   const [pending, refs] = await Promise.all([api<Pending>('/api/asset/v1/approvals/pending'), api<Reference[]>('/api/asset/v1/references')]);
 
   const Decide = ({ type, id, author }: { type: string; id: string; author: string }) =>
-    !engineer ? null : author === session.userId ? <p className="text-xs text-slate-500">You proposed this: another engineer must approve it.</p> : (
+    !engineer ? null : author === session.userId ? <p className="text-xs text-muted">You proposed this: another engineer must approve it.</p> : (
       <div className="flex flex-wrap gap-2">
-        <ActionForm action={decide.bind(null, type, id, 'APPROVED')} submitLabel="Approve" submitClassName={ghostButtonCls} className="flex gap-2"><input name="comment" placeholder="Comment" className="rounded-md border border-line px-2 py-1 text-sm" /></ActionForm>
+        <ActionForm action={decide.bind(null, type, id, 'APPROVED')} submitLabel="Approve" submitClassName={ghostButtonCls} className="flex gap-2"><input name="comment" placeholder="Comment" className="min-w-0 rounded-lg border border-line bg-inset px-2.5 py-1.5 text-sm text-ink placeholder:text-subtle focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" /></ActionForm>
         <ActionForm action={decide.bind(null, type, id, 'REJECTED')} submitLabel="Reject" submitClassName={ghostButtonCls} />
       </div>
     );
 
   return (
     <>
-      <PageHeader title="Engineering approvals" subtitle="Limits, settings and OEM values take effect only after a second HVAC engineer approves them. Approved values are immutable; changes are new versions." />
+      <PageHeader hideTitle title="Engineering approvals" subtitle="Limits, settings and OEM values take effect only after a second HVAC engineer approves them. Approved values are immutable; changes are new versions." />
       {!pending.ok ? <ApiError result={pending} what="pending approvals" /> : (
         <div className="space-y-6">
           <Card title={`Limit sets (${pending.data.limitSets.length})`}>
@@ -40,7 +40,7 @@ export default async function ApprovalsPage() {
                   <tr key={l.id}>
                     <Td><span className="font-mono text-xs">{l.parameter.parameterKey}</span><div><Link href={`/assets/${l.parameter.assetId}`} className="text-xs text-brand">asset</Link> · v{l.version}</div></Td>
                     <Td className="text-xs">{[['design', l.designValue], ['warn low', l.warningLow], ['warn high', l.warningHigh], ['crit low', l.criticalLow], ['crit high', l.criticalHigh]].filter(([, v]) => v != null).map(([k, v]) => `${k} ${v}`).join(' · ')} {l.unit}</Td>
-                    <Td className="max-w-xs text-xs">{l.rationale}<div className="text-slate-500">refs: {l.sourceReferenceIds?.join(', ')}</div></Td>
+                    <Td className="max-w-xs text-xs">{l.rationale}<div className="text-muted">refs: {l.sourceReferenceIds?.join(', ')}</div></Td>
                     <Td className="text-xs">{fmtDate(l.createdAt)}</Td>
                     <Td><Decide type="LIMIT_SET" id={l.id} author={l.createdBy} /></Td>
                   </tr>
@@ -82,7 +82,7 @@ export default async function ApprovalsPage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card title="Engineering references">
           {!refs.ok ? <ApiError result={refs} what="references" /> : refs.data.length === 0 ? <Empty>No references. Every approved value must cite one.</Empty> : (
-            <ul className="space-y-1 text-sm">{refs.data.map((r) => <li key={r.id}><span className="font-medium">{r.referenceKey}</span> · {r.title} <span className="text-xs text-slate-500">({r.kind}) id {r.id}</span></li>)}</ul>
+            <ul className="space-y-1 text-sm">{refs.data.map((r) => <li key={r.id}><span className="font-medium">{r.referenceKey}</span> · {r.title} <span className="text-xs text-muted">({r.kind}) id {r.id}</span></li>)}</ul>
           )}
         </Card>
         {engineer && (

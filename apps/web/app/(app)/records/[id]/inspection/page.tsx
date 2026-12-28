@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { ArrowLeft, Camera, FileText, PenLine, ShieldAlert } from 'lucide-react';
 import { ActionForm } from '@/components/action-form';
-import { ApiError, Badge, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader } from '@/components/ui';
+import { ApiError, Badge, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, smallButtonCls, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
 import type { InspectionView, ProcedureStep } from '@/lib/inspection-types';
 import { hasRole, requireSession } from '@/lib/session';
@@ -14,8 +14,8 @@ const PHASE_LABEL: Record<string, string> = {
   PREPARATION: 'Preparation', PRE_MEASUREMENT: 'Measure before', INSPECTION: 'Inspect', EXECUTION: 'Do the work', POST_MEASUREMENT: 'Measure after', CLOSE_OUT: 'Close out',
 };
 const METHOD_LABEL: Record<string, string> = { MANUAL_INSTRUMENT: 'Hand-held instrument', BMS_READING: 'BMS reading', VFD_READING: 'VFD display', TELEMETRY_WINDOW: 'Telemetry' };
-const smallBtn = 'inline-flex items-center gap-1.5 rounded-md bg-brand px-2.5 py-1.5 text-xs font-medium text-white hover:bg-brand/90 disabled:opacity-50';
-const smallGhost = 'inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-xs font-medium hover:bg-side disabled:opacity-50';
+const smallBtn = smallButtonCls;
+const smallGhost = smallGhostCls;
 
 type Inputs = NonNullable<InspectionView['inputs']>;
 
@@ -48,7 +48,7 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
         <Card title="Not started">
           {rec.executionStatus === 'NOT_STARTED' && fieldRole ? (
             <ActionForm action={startInspection.bind(null, id)} submitLabel="Start inspection" className="space-y-3">
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-soft">
                 Starting opens the inspection form for this asset&apos;s configuration and sets execution to IN PROGRESS. You will be recorded as a person who performed the work, so you cannot verify it later.
               </p>
             </ActionForm>
@@ -73,22 +73,22 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
     <>
       {header}
       <div className="mb-6 grid gap-4 md:grid-cols-4">
-        <Card><p className="text-xs uppercase tracking-wide text-slate-500">Inspection</p><div className="mt-2"><Badge status={ins.status === 'SUBMITTED' || ins.status === 'LOCKED' ? 'APPROVED' : ins.status === 'RETURNED' ? 'WARNING' : 'OPEN'} label={ins.status.replaceAll('_', ' ')} /></div></Card>
-        <Card><p className="text-xs uppercase tracking-wide text-slate-500">Required steps</p><p className="mt-1 text-lg font-semibold">{done} / {required.length}</p></Card>
-        <Card><p className="text-xs uppercase tracking-wide text-slate-500">Open findings</p><p className="mt-1 text-lg font-semibold">{openFindings.length}</p></Card>
-        <Card><p className="text-xs uppercase tracking-wide text-slate-500">Execution</p><div className="mt-2"><Badge status={rec.executionStatus} /></div></Card>
+        <Card><p className="text-xs uppercase tracking-wide text-muted">Inspection</p><div className="mt-2"><Badge status={ins.status === 'SUBMITTED' || ins.status === 'LOCKED' ? 'APPROVED' : ins.status === 'RETURNED' ? 'WARNING' : 'OPEN'} label={ins.status.replaceAll('_', ' ')} /></div></Card>
+        <Card><p className="text-xs uppercase tracking-wide text-muted">Required steps</p><p className="mt-1 text-lg font-semibold">{done} / {required.length}</p></Card>
+        <Card><p className="text-xs uppercase tracking-wide text-muted">Open findings</p><p className="mt-1 text-lg font-semibold">{openFindings.length}</p></Card>
+        <Card><p className="text-xs uppercase tracking-wide text-muted">Execution</p><div className="mt-2"><Badge status={rec.executionStatus} /></div></Card>
       </div>
 
       {ins.status === 'RETURNED' && (
-        <div role="status" className="mb-6 rounded-lg border border-warn/30 bg-warn/5 p-3 text-sm text-warn">
+        <div role="status" className="mb-6 rounded-lg border border-warn/30 bg-warn/10 p-3 text-sm text-warn">
           Returned for rework. See the reviewer&apos;s note in the record history, correct the affected steps, and submit again.
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
           {ins.sections.map((section) => (
-            <Card key={section.key} title={<>{section.title} <span className="ml-2 text-xs font-normal text-slate-500">{PHASE_LABEL[section.phase] ?? section.phase}</span></>}>
+            <Card key={section.key} title={<>{section.title} <span className="ml-2 text-xs font-normal text-muted">{PHASE_LABEL[section.phase] ?? section.phase}</span></>}>
               <ol className="space-y-4">
                 {section.steps.map((step) => (
                   <StepCard key={step.key} recordId={id} step={step} inputs={inputs} evidence={v.evidence.filter((e) => e.stepKey === step.key)} editable={editable} signOffStatement={v.signOffStatement} email={session.email} />
@@ -103,10 +103,10 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
             {proc && (proc.missingSteps.length || proc.missingEvidence.length) ? (
               <div className="space-y-3 text-sm">
                 {proc.missingSteps.length > 0 && (
-                  <div><p className="font-medium">Required steps not done</p><ul className="mt-1 list-disc pl-5 text-slate-600">{proc.missingSteps.map((k) => <li key={k}><a className="hover:underline" href={`#step-${k}`}>{titleOf(allSteps, k)}</a></li>)}</ul></div>
+                  <div><p className="font-medium">Required steps not done</p><ul className="mt-1 list-disc pl-5 text-soft">{proc.missingSteps.map((k) => <li key={k}><a className="hover:underline" href={`#step-${k}`}>{titleOf(allSteps, k)}</a></li>)}</ul></div>
                 )}
                 {proc.missingEvidence.length > 0 && (
-                  <div><p className="font-medium">Evidence missing</p><ul className="mt-1 list-disc pl-5 text-slate-600">{proc.missingEvidence.map((k) => { const [s, kind] = k.split(':'); return <li key={k}><a className="hover:underline" href={`#step-${s}`}>{titleOf(allSteps, s!)}</a>: {kind?.toLowerCase()}</li>; })}</ul></div>
+                  <div><p className="font-medium">Evidence missing</p><ul className="mt-1 list-disc pl-5 text-soft">{proc.missingEvidence.map((k) => { const [s, kind] = k.split(':'); return <li key={k}><a className="hover:underline" href={`#step-${s}`}>{titleOf(allSteps, s!)}</a>: {kind?.toLowerCase()}</li>; })}</ul></div>
                 )}
               </div>
             ) : (
@@ -118,21 +118,21 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
             {editable && (
               <div className="mt-4 border-t border-line pt-4">
                 <ActionForm action={submitInspection.bind(null, id)} submitLabel="Submit for verification" className="space-y-2">
-                  <p className="text-xs text-slate-500">Execution becomes COMPLETED and the verification engine evaluates the record. Answers cannot be changed after submitting unless a reviewer returns the inspection.</p>
+                  <p className="text-xs text-muted">Execution becomes COMPLETED and the verification engine evaluates the record. Answers cannot be changed after submitting unless a reviewer returns the inspection.</p>
                 </ActionForm>
               </div>
             )}
-            {ins.submittedAt && <p className="mt-3 text-xs text-slate-500">Submitted {fmtDate(ins.submittedAt)}</p>}
+            {ins.submittedAt && <p className="mt-3 text-xs text-muted">Submitted {fmtDate(ins.submittedAt)}</p>}
           </Card>
 
           <Card title="Findings">
             {inputs.findings.length === 0 ? <Empty>No findings</Empty> : (
               <ul className="space-y-3 text-sm">
                 {inputs.findings.map((f) => (
-                  <li key={f.id} className="rounded-md border border-line p-2">
-                    <div className="flex items-center gap-2"><Badge status={f.resolved ? 'APPROVED' : f.defect === 'MINOR' ? 'WARNING' : 'CRITICAL'} label={f.resolved ? `${f.defect} · resolved` : f.defect} /><span className="text-xs text-slate-500">{titleOf(allSteps, f.stepKey)}</span></div>
+                  <li key={f.id} className="rounded-lg border border-line p-2">
+                    <div className="flex items-center gap-2"><Badge status={f.resolved ? 'APPROVED' : f.defect === 'MINOR' ? 'WARNING' : 'CRITICAL'} label={f.resolved ? `${f.defect} · resolved` : f.defect} /><span className="text-xs text-muted">{titleOf(allSteps, f.stepKey)}</span></div>
                     {f.description && <p className="mt-1">{f.description}</p>}
-                    {f.resolved && f.resolutionNote && <p className="mt-1 text-xs text-slate-600">Resolution: {f.resolutionNote}</p>}
+                    {f.resolved && f.resolutionNote && <p className="mt-1 text-xs text-soft">Resolution: {f.resolutionNote}</p>}
                     {!f.resolved && reviewer && !rec.sealedAt && rec.verificationStatus !== 'VERIFIED' && (
                       <ActionForm action={resolveFinding.bind(null, id, f.id)} submitLabel="Resolve" submitClassName={smallGhost} className="mt-2 space-y-2">
                         <textarea name="note" required minLength={10} rows={2} placeholder="What was done about it (min 10 characters)" className={inputCls} />
@@ -160,9 +160,9 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
 
           <Card title="Asset configuration">
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-              {Object.entries(ins.configuration).map(([k, val]) => <div key={k} className="contents"><dt className="text-slate-500">{k}</dt><dd>{val}</dd></div>)}
+              {Object.entries(ins.configuration).map(([k, val]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd>{val}</dd></div>)}
             </dl>
-            <p className="mt-2 text-xs text-slate-500">The form shows only the steps that apply to this configuration, fixed when the inspection started.</p>
+            <p className="mt-2 text-xs text-muted">The form shows only the steps that apply to this configuration, fixed when the inspection started.</p>
           </Card>
         </aside>
       </div>
@@ -193,14 +193,14 @@ function StepCard({
   if (step.stepType === 'PHOTO' && !uploadKinds.some((e) => e.kind === 'PHOTO')) uploadKinds.push({ kind: 'PHOTO', minCount: 0, label: 'Photo' });
 
   return (
-    <li id={`step-${step.key}`} className={`scroll-mt-6 rounded-lg border p-4 ${step.safetyCritical || step.stepType === 'SAFETY_GATE' ? 'border-warn/40 bg-warn/5' : 'border-line'}`}>
+    <li id={`step-${step.key}`} className={`scroll-mt-6 rounded-lg border p-4 ${step.safetyCritical || step.stepType === 'SAFETY_GATE' ? 'border-warn/40 bg-warn/10' : 'border-line'}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-1.5 text-sm font-semibold">
             {(step.safetyCritical || step.stepType === 'SAFETY_GATE') && <ShieldAlert className="h-4 w-4 text-warn" aria-label="Safety-critical" />}
             {step.title}
           </h3>
-          <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{step.instruction}</p>
+          <p className="mt-1 whitespace-pre-line text-sm text-soft">{step.instruction}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {!step.required && <Badge status="NEUTRAL" label="optional" />}
@@ -208,8 +208,8 @@ function StepCard({
         </div>
       </div>
       {resp && resp.revision > 0 && (
-        <p className="mt-1 text-xs text-slate-500">
-          {resp.value !== null && resp.value !== undefined && <>Answer: <span className="font-medium text-slate-700">{labelOf(step, resp.value)}</span> · </>}
+        <p className="mt-1 text-xs text-muted">
+          {resp.value !== null && resp.value !== undefined && <>Answer: <span className="font-medium text-soft">{labelOf(step, resp.value)}</span> · </>}
           revision {resp.revision} · {fmtDate(resp.respondedAt)}{resp.notes ? ` · ${resp.notes}` : ''}
         </p>
       )}
@@ -252,7 +252,7 @@ function StepCard({
         {step.stepType === 'SIGNOFF' && (
           <div className="space-y-2">
             {evidence.filter((e) => e.kind === 'SIGNATURE').map((e) => (
-              <p key={e.id} className="flex items-center gap-1.5 text-xs text-slate-600"><PenLine className="h-3.5 w-3.5" aria-hidden /> Signed {fmtDate(e.capturedAt)} · <a className="underline" href={`/evidence/${e.id}`}>attestation</a> · <span className="font-mono">{e.sha256.slice(0, 12)}…</span></p>
+              <p key={e.id} className="flex items-center gap-1.5 text-xs text-soft"><PenLine className="h-3.5 w-3.5" aria-hidden /> Signed {fmtDate(e.capturedAt)} · <a className="underline" href={`/evidence/${e.id}`}>attestation</a> · <span className="font-mono">{e.sha256.slice(0, 12)}…</span></p>
             ))}
             {editable && !completed && (
               <ActionForm action={signOff.bind(null, recordId, step.key)} submitLabel={`Sign as ${email ?? 'me'}`} submitClassName={smallBtn} className="space-y-2">
@@ -305,25 +305,25 @@ function MeasurementBlock({ recordId, step, current, editable }: { recordId: str
   const telemetry = m.methods.includes('TELEMETRY_WINDOW') && m.parameterKey && m.telemetryWindowSeconds;
   return (
     <div className="space-y-3">
-      <div className="rounded-md bg-side px-3 py-2 text-sm">
+      <div className="rounded-lg bg-inset px-3 py-2 text-sm">
         {current ? (
           <>
             <span className="text-lg font-semibold">{+current.value.toFixed(4)}</span> {current.unit}
-            {current.uncertainty != null && <span className="text-slate-500"> ± {current.uncertainty}</span>}
-            <span className="ml-2 text-xs text-slate-500">
+            {current.uncertainty != null && <span className="text-muted"> ± {current.uncertainty}</span>}
+            <span className="ml-2 text-xs text-muted">
               {METHOD_LABEL[current.method ?? ''] ?? current.method} · {fmtDate(current.measuredAt)}
               {current.sampleCount != null && ` · mean of ${current.sampleCount} samples`} · revision {current.revision}
             </span>
           </>
         ) : (
-          <span className="text-slate-500">Not measured · {m.quantity.replaceAll('_', ' ').toLowerCase()} in {m.unit} ({m.phase === 'PRE' ? 'before the work' : m.phase === 'POST' ? 'after the work' : 'during the work'})</span>
+          <span className="text-muted">Not measured · {m.quantity.replaceAll('_', ' ').toLowerCase()} in {m.unit} ({m.phase === 'PRE' ? 'before the work' : m.phase === 'POST' ? 'after the work' : 'during the work'})</span>
         )}
       </div>
-      {m.operatingCondition && <p className="text-xs text-slate-600">Measure under: <span className="font-medium">{m.operatingCondition}</span></p>}
+      {m.operatingCondition && <p className="text-xs text-soft">Measure under: <span className="font-medium">{m.operatingCondition}</span></p>}
       {editable && (
         <div className="grid gap-3 md:grid-cols-2">
           {manual.length > 0 && (
-            <ActionForm action={measure.bind(null, recordId, step.key, m.unit)} submitLabel={current ? 'Record new value' : 'Record value'} submitClassName={smallBtn} className="space-y-2 rounded-md border border-line p-3">
+            <ActionForm action={measure.bind(null, recordId, step.key, m.unit)} submitLabel={current ? 'Record new value' : 'Record value'} submitClassName={smallBtn} className="space-y-2 rounded-lg border border-line p-3">
               <input type="hidden" name="cmid" value={randomUUID()} />
               <div className="flex items-center gap-2">
                 <input name="value" type="number" step="any" required inputMode="decimal" aria-label={`Value in ${m.unit}`} className={inputCls} />
@@ -336,9 +336,9 @@ function MeasurementBlock({ recordId, step, current, editable }: { recordId: str
             </ActionForm>
           )}
           {telemetry && (
-            <ActionForm action={captureTelemetry.bind(null, recordId, step.key)} submitLabel="Capture from telemetry" submitClassName={smallGhost} className="space-y-2 rounded-md border border-line p-3">
+            <ActionForm action={captureTelemetry.bind(null, recordId, step.key)} submitLabel="Capture from telemetry" submitClassName={smallGhost} className="space-y-2 rounded-lg border border-line p-3">
               <input type="hidden" name="cmid" value={randomUUID()} />
-              <p className="text-xs text-slate-600">Mean of good-quality samples of <span className="font-mono">{m.parameterKey}</span> over the last {m.telemetryWindowSeconds} s.</p>
+              <p className="text-xs text-soft">Mean of good-quality samples of <span className="font-mono">{m.parameterKey}</span> over the last {m.telemetryWindowSeconds} s.</p>
               {m.operatingCondition && <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="operatingConditionConfirmed" required /> Operating condition confirmed</label>}
             </ActionForm>
           )}
@@ -357,7 +357,7 @@ function EvidenceBlock({ recordId, step, kinds, evidence, editable }: { recordId
           <div key={req.kind} className="space-y-2">
             <p className="flex items-center gap-1.5 text-xs font-medium">
               {req.kind === 'PHOTO' ? <Camera className="h-3.5 w-3.5" aria-hidden /> : <FileText className="h-3.5 w-3.5" aria-hidden />}
-              {req.label} {req.minCount > 0 && <span className={have.length >= req.minCount ? 'text-ok' : 'text-slate-500'}>({have.length}/{req.minCount})</span>}
+              {req.label} {req.minCount > 0 && <span className={have.length >= req.minCount ? 'text-ok' : 'text-muted'}>({have.length}/{req.minCount})</span>}
             </p>
             {have.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -365,10 +365,10 @@ function EvidenceBlock({ recordId, step, kinds, evidence, editable }: { recordId
                   e.mimeType.startsWith('image/') ? (
                     <a key={e.id} href={`/evidence/${e.id}`} target="_blank" rel="noreferrer" title={`SHA-256 ${e.sha256}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element -- evidence served through the authenticated route, not the image optimiser */}
-                      <img src={`/evidence/${e.id}`} alt={`${req.label} (${fmtDate(e.capturedAt)})`} className="h-20 w-20 rounded-md border border-line object-cover" />
+                      <img src={`/evidence/${e.id}`} alt={`${req.label} (${fmtDate(e.capturedAt)})`} className="h-20 w-20 rounded-lg border border-line object-cover" />
                     </a>
                   ) : (
-                    <a key={e.id} href={`/evidence/${e.id}`} className="rounded-md border border-line px-2 py-1 text-xs underline" title={`SHA-256 ${e.sha256}`}>{e.mimeType} · {(e.sizeBytes / 1024).toFixed(0)} kB</a>
+                    <a key={e.id} href={`/evidence/${e.id}`} className="rounded-lg border border-line px-2 py-1 text-xs underline" title={`SHA-256 ${e.sha256}`}>{e.mimeType} · {(e.sizeBytes / 1024).toFixed(0)} kB</a>
                   ),
                 )}
               </div>

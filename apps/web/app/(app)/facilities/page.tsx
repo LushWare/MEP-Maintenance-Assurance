@@ -12,7 +12,7 @@ export default async function FacilitiesPage() {
   const facilities = await api<Facility[]>('/api/asset/v1/facilities');
   return (
     <>
-      <PageHeader title="Facilities" subtitle="Sites whose equipment is under maintenance assurance." />
+      <PageHeader hideTitle title="Facilities" subtitle="Sites whose equipment is under maintenance assurance." />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title="All facilities" className="lg:col-span-2">
           {!facilities.ok ? <ApiError result={facilities} what="facilities" /> : facilities.data.length === 0 ? <Empty>No facilities yet.</Empty> : (
