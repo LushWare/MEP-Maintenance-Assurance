@@ -436,6 +436,8 @@ enum ReportScope {
   SYSTEM
   FACILITY
   CUSTOMER
+  /// One assurance record (the verification report).
+  RECORD
 }
 
 // ============================================================ asset structure
@@ -1748,6 +1750,7 @@ model AssuranceRecord {
   inspections        InspectionInstance[]
   evidence           EvidenceItem[]
   evaluations        VerificationEvaluation[]
+  clarifications     ClarificationRequest[]
   events             AssuranceRecordEvent[]
 
   @@unique([companyId, recordNumber])
@@ -1801,6 +1804,7 @@ model InspectionInstance {
   measurements     InspectionMeasurement[]
   findings         InspectionFinding[]
   syncBatches      InspectionSyncBatch[]
+  clarifications   ClarificationRequest[]
 
   @@index([assuranceRecordId])
   @@map("inspection_instances")
@@ -2101,4 +2105,53 @@ model IdempotencyKey {
 
   @@unique([companyId, key])
   @@map("idempotency_keys")
+}
+
+/// A reviewer's question about a submitted inspection, answered once by someone who performed
+/// the work (doc 26 §2). Open questions block verification; the question never changes and the
+/// answer, once given, never changes.
+model ClarificationRequest {
+  id                String    @id @default(uuid())
+  companyId         String    @map("company_id")
+  assuranceRecordId String    @map("assurance_record_id")
+  inspectionId      String    @map("inspection_id")
+  /// The step the question is about, if any.
+  stepKey           String?   @map("step_key")
+  question          String
+  requestedBy       String    @map("requested_by")
+  requestedAt       DateTime  @default(now()) @map("requested_at")
+  answer            String?
+  answeredBy        String?   @map("answered_by")
+  answeredAt        DateTime? @map("answered_at")
+
+  record     AssuranceRecord    @relation(fields: [assuranceRecordId], references: [id])
+  inspection InspectionInstance @relation(fields: [inspectionId], references: [id])
+
+  @@index([assuranceRecordId, requestedAt])
+  @@map("clarification_requests")
+}
+
+/// What the knowledge assistant answered, from which approved passages (doc 26 §4). Append-only,
+/// so an answer someone acted on can always be traced to the knowledge versions it cited.
+model KnowledgeAnswer {
+  id             String   @id @default(uuid())
+  companyId      String   @map("company_id")
+  askedBy        String   @map("asked_by")
+  question       String
+  /// Equipment type, component and parameter the question was narrowed to.
+  filters        Json
+  /// EXTRACTIVE (quoted passages, no model) or MODEL (written by a language model, checked).
+  mode           String
+  model          String?
+  /// The approved passages offered as evidence, with item/document versions and hashes.
+  passages       Json
+  /// Statements of the answer, each with the passage ids it rests on.
+  statements     Json
+  answered       Boolean
+  /// Why a model answer was discarded and the extractive answer returned instead.
+  fallbackReason String?  @map("fallback_reason")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, createdAt])
+  @@map("knowledge_answers")
 }

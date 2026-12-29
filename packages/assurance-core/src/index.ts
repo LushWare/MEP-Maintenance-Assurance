@@ -12,3 +12,4 @@ export * from './schedule';
 export * from './recommendation';
 export * from './procedure-builder';
 export * from './form-logic';
+export * from './grounding';

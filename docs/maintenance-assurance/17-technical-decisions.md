@@ -201,6 +201,18 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** The brief asks for date/time, multi-select, file and QR fields. Validation spread over the web, the DTOs and the service would drift. **Decision.** New step types MULTI_SELECT, DATE (date or date-time with offset), SCAN and FILE. `checkAnswer` in assurance-core normalises and checks every value answer. A SCAN step can require the code to identify the asset: its tag, its id, or a link carrying either. A FILE step is completed only once a DOCUMENT is attached. Codes are read with the browser's own BarcodeDetector where available, and typed otherwise. **Consequences.** Online and synced input are checked identically. A wrong-unit scan is refused at the point of work. No scanning library was added, and browsers without BarcodeDetector need the code typed.
 
+### ADR-042: Clarification is a question on the record, not a status
+
+**Context.** Doc 21 found no way to ask the technician something without returning the work, which reopens the inspection and resets the outcome. **Decision.** A clarification request is its own row (`clarification_requests`) on the submitted inspection, asked by a reviewer who did not perform the work and answered once by someone who did. Neither the question nor the answer can change (trigger), and both go into the hash-chained history. Open questions block VERIFY and the engineering review; REJECT and RETURN stay available. No new verification status was added. **Consequences.** A reviewer can resolve a doubt in minutes without unpicking the inspection, and the exchange is part of the evidence. An answer is text: further evidence still means returning the work.
+
+### ADR-043: The verification report is canonical JSON, issued as an immutable file; print for PDF
+
+**Context.** The report must be one document an auditor can trust, and the phase forbids new services. The Phase 1 table `assurance_reports` (content-addressed file, SHA-256) had not been used. **Decision.** The report is built from the stored records as `hvactor.assurance.verification-report/v1` JSON and re-hashes every evidence file while it is built. Issuing stores the canonical bytes in the content-addressed file store, records them in `assurance_reports` (new scope `RECORD`, append-only), and writes `REPORT_ISSUED` with the hash into the record history. Reads re-hash the file. The web page is a printable layout, and the browser makes the PDF. **Consequences.** No PDF library, no headless browser and no new table. The JSON is the authoritative form, and its hash can be checked by anyone with `canonicalJson`. A printed PDF is a convenience copy, not hashed.
+
+### ADR-044: Knowledge answers are quoted by default; a model is optional and checked
+
+**Context.** ADR-016 and ADR-031 deferred AI-assisted answers until a provider decision. The brief allows AI assistance but forbids invented thresholds, and only approved knowledge is authoritative. **Decision.** The assistant answers only from passages of approved items and approved document versions that are relevant to the question, and every statement cites its passages. The default answer quotes sentences verbatim (no model, no external call). A model (Anthropic, `claude-opus-5-6` by default, through the official SDK) is used only when `KNOWLEDGE_ANSWER_PROVIDER=anthropic`. Whatever it writes passes `checkGrounding`: every statement cites offered passages, and every number appears in a passage it cites. Otherwise the quoted answer is returned with the reason. Every question and answer is logged append-only with its passages. Server-side model fallbacks are not used: the quoted answer is the fallback. **Consequences.** Without a model, answers are deterministic, cheap and verifiable, but terse. With one, answers read better, and a value that the approved knowledge does not contain cannot reach the user. The check cannot judge meaning, so the citations stay visible. Embeddings are still deferred.
+
 ---
 
 ## Alternatives considered
@@ -267,3 +279,10 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 040 | Last write wins by arrival time | A device syncing late would overwrite newer answers with older ones. |
 | 040 | Drop refused offline items | Field input would disappear without a trace; the batch keeps every item and why it was refused. |
 | 041 | A JavaScript barcode library | A new dependency and bundle size for a convenience; typing the printed code always works. |
+| 042 | A new verification status (CLARIFICATION_REQUESTED) | Another state in a model whose transitions are already safety rules; questions on a record are data, not a state. |
+| 042 | Use RETURN for questions | Reopens the inspection and resets the outcome for what may be a one-line answer. |
+| 043 | Server-side PDF (headless browser or PDF library) | A heavy dependency or a new service for a copy that cannot be hashed more usefully than the JSON. |
+| 043 | Store only the hash, rebuild the report on demand | The rebuilt report would change as records change; the issued bytes are what was stated. |
+| 044 | Let the model answer from its own knowledge, with citations where possible | Unapproved engineering knowledge would reach technicians looking authoritative. |
+| 044 | Trust the model's citations | A cited passage that lacks the stated value is exactly an invented threshold; the check makes it a refusal. |
+| 044 | OR-ed full-text matching without a relevance rule | One shared word ("causes") made unrelated approved text an answer. |

@@ -3,6 +3,7 @@ import type { OutcomeStatus } from '@tscrm/assurance-contracts';
 import { PrismaService, type Principal } from '@tscrm/service-kit';
 import { RecordStatusService, systemPrincipal } from '../records/record-status';
 import { RecordsService } from '../records/records.service';
+import { ClarificationsService } from './clarifications.service';
 import type { EngineeringReviewDto, ReviewDto } from './inspections.dto';
 
 const TX = { timeout: 20_000 };
@@ -28,6 +29,8 @@ export class ReviewService {
       const note = dto.note?.trim();
 
       if (dto.decision === 'VERIFY') {
+        const open = await ClarificationsService.open(tx, record.id);
+        if (open) throw new ConflictException(`${open} clarification request(s) are still unanswered; the procedure cannot be verified until they are answered`);
         const r = await this.status.apply(tx, p, record, { verification: 'VERIFIED' }, { justification: note, payload: { inspectionId: inspection.id } });
         await tx.inspectionInstance.update({ where: { id: inspection.id }, data: { status: 'LOCKED' } });
         return r;
@@ -71,6 +74,8 @@ export class ReviewService {
       if (record.verificationStatus !== 'VERIFIED') throw new ConflictException('The procedure must be verified before engineering review');
       if (record.outcomeStatus === 'PENDING_MEASUREMENT') throw new ConflictException('The outcome is still being measured');
       if (record.performedBy.includes(p.id)) throw new ForbiddenException('Segregation of duties: the person who performed the work cannot review it');
+      const open = await ClarificationsService.open(tx, record.id);
+      if (open) throw new ConflictException(`${open} clarification request(s) are still unanswered`);
 
       const justification = dto.justification.trim();
       const data = { engineeringReviewedBy: p.id, engineeringReviewedAt: new Date() };

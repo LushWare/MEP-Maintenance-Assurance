@@ -360,6 +360,31 @@ await expectOk('evidence with a client mutation id', () => evidence('ev-c1', 'cm
 await expectReject('a retried upload is stored once', () => evidence('ev-c2', 'cm-ev1'), /unique|duplicate/i);
 await expectReject('evidence cannot be dated after it was received', () => evidence('ev-c3', 'cm-ev3', "now() + interval '1 hour'"), /evidence_items_not_future/);
 
+console.log('10. clarifications, issued reports, knowledge answers');
+await rec('mar2', 'MAR-2026-00002');
+const clarify = (id, ins, rec = 'mar1', question = 'Which filter grade was fitted on the second bank?') => q(`INSERT INTO clarification_requests (id, company_id, assurance_record_id, inspection_id, step_key, question, requested_by)
+  VALUES ($1, $2, $3, $4, 'exec.install', $5, 'sup-1')`, [id, C, rec, ins, question]);
+await expectOk('a reviewer asks a question about a step', () => clarify('cl1', 'ins1'));
+await expectReject('a question needs some substance', () => clarify('cl0', 'ins1', 'mar1', 'why?'), /clarification_requests_question/);
+await expectReject("the inspection belongs to the question's record", () => clarify('cl2', 'ins1', 'mar2'), /does not belong/);
+await expectReject('an answer needs who and when', () => q(`UPDATE clarification_requests SET answer = 'F7 on both banks' WHERE id = 'cl1'`), /clarification_requests_answer/);
+await expectReject('the question cannot be changed', () => q(`UPDATE clarification_requests SET question = 'Something else entirely, asked later' WHERE id = 'cl1'`), /cannot be changed/);
+await expectOk('the technician answers once', () => q(`UPDATE clarification_requests SET answer = 'F7 on both banks, see the label photo', answered_by = 'tech-1', answered_at = now() WHERE id = 'cl1'`));
+await expectReject('an answer cannot be changed', () => q(`UPDATE clarification_requests SET answer = 'G4' WHERE id = 'cl1'`), /already answered/);
+await expectReject('clarifications are never deleted', () => q(`DELETE FROM clarification_requests WHERE id = 'cl1'`), /not allowed/);
+const report = (id, sha) => q(`INSERT INTO assurance_reports (id, company_id, scope, scope_id, period_start, period_end, parameters, storage_key, sha256, generated_by)
+  VALUES ($1, $2, 'RECORD', 'mar1', now() - interval '1 day', now(), '{"kind":"VERIFICATION_REPORT"}', 'sha256/aa/' || $3, $3, 'sup-1')`, [id, C, sha]);
+await expectOk('a verification report is issued for a record', () => report('rp1', 'a'.repeat(64)));
+await expectReject('a report hash is a SHA-256', () => report('rp2', 'not-a-hash'), /assurance_reports_sha256/);
+await expectReject('an issued report is append-only', () => q(`UPDATE assurance_reports SET sha256 = repeat('c', 64) WHERE id = 'rp1'`), /append-only/);
+const answer = (id, mode, model, statements, answered, fallback = null) => q(`INSERT INTO knowledge_answers (id, company_id, asked_by, question, filters, mode, model, passages, statements, answered, fallback_reason)
+  VALUES ($1, $2, 'tech-1', 'How is filter loading detected?', '{}', $3, $4, '[]', $5, $6, $7)`, [id, C, mode, model, statements, answered, fallback]);
+await expectOk('an extractive answer is logged', () => answer('ka1', 'EXTRACTIVE', null, '[{"text":"x","citations":["P1"]}]', true));
+await expectOk('a model answer that fell back is logged as extractive', () => answer('ka2', 'EXTRACTIVE', null, '[]', false, 'statement 1 cites no passage'));
+await expectReject('a model answer names its model', () => answer('ka3', 'MODEL', null, '[]', false), /knowledge_answers_mode/);
+await expectReject('answered means there are statements', () => answer('ka4', 'EXTRACTIVE', null, '[]', true), /knowledge_answers_answered/);
+await expectReject('knowledge answers are append-only', () => q(`UPDATE knowledge_answers SET answered = false WHERE id = 'ka1'`), /append-only/);
+
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -133,7 +133,7 @@ export function AppShell({ email, roles, children }: { email: string | null; rol
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-sidebar lg:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-sidebar lg:flex print:hidden">
         <Brand />
         <Nav pathname={pathname} />
       </aside>
@@ -152,7 +152,7 @@ export function AppShell({ email, roles, children }: { email: string | null; rol
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur">
+        <header className="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur print:hidden">
           <div className="flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
             <button type="button" onClick={() => setOpen(true)} className={`${iconButtonCls} lg:hidden`} aria-label="Open navigation"><Menu aria-hidden className="h-4 w-4" /></button>
             <div className="min-w-0 flex-1">

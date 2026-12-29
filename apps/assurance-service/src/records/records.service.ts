@@ -14,7 +14,7 @@ interface EventInput {
   payload?: Record<string, unknown>;
 }
 
-const entryOf = (r: {
+export const entryOf = (r: {
   assuranceRecordId: string; seq: number; eventType: string; statusKind: string | null; fromStatus: string | null; toStatus: string | null;
   actorId: string; actorRoles: readonly string[]; justification: string | null; payload: unknown; occurredAt: Date;
 }) => ({

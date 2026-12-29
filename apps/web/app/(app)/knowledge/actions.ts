@@ -198,3 +198,28 @@ export async function decideDocument(id: string, decision: 'APPROVED' | 'REJECTE
 export async function archiveDocument(id: string, _: ActionState, form: FormData): Promise<ActionState> {
   return call(`${D}/${encodeURIComponent(id)}/archive`, 'POST', { reason: str(form, 'reason') }, 'Archived', () => refreshDocument(id));
 }
+
+export interface AskPassage {
+  id: string; source: 'ITEM' | 'DOCUMENT'; title: string; text: string; cited: boolean;
+  itemId?: string; knowledgeKey?: string; version?: number; category?: string; scope?: string; approvedAt?: string | null;
+  references?: { referenceId: string; referenceKey: string; title: string; locator: string | null }[];
+  referenceId?: string; referenceKey?: string; versionId?: string; versionNo?: number; sha256?: string; fileName?: string; page?: number | null;
+}
+export interface AskAnswer {
+  id: string; question: string; mode: 'EXTRACTIVE' | 'MODEL'; model: string | null; answered: boolean;
+  statements: { text: string; citations: string[] }[]; passages: AskPassage[];
+  fallbackReason: string | null; notice: string | null; caveat: string; askedAt: string;
+}
+export type AskState = { ok: true; answer: AskAnswer } | { ok: false; message: string } | null;
+
+/** Asks the knowledge assistant. Only approved knowledge is used; every statement cites a passage. */
+export async function askKnowledge(_: AskState, form: FormData): Promise<AskState> {
+  const question = str(form, 'question');
+  if (question.length < 3) return { ok: false, message: 'Write a question (at least 3 characters)' };
+  const r = await api<AskAnswer>(`${K}/ask`, {
+    method: 'POST',
+    body: { question, equipmentType: opt(form, 'equipmentType'), componentType: opt(form, 'componentType'), parameterKey: opt(form, 'parameterKey') },
+  });
+  if (!r.ok) return { ok: false, message: r.message };
+  return { ok: true, answer: r.data };
+}

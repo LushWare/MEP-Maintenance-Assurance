@@ -20,7 +20,7 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     'configurationChange', 'userAssuranceRole',
     // engineering knowledge (ADR-028; moved from monitoring-service, which never used it)
     'knowledgeItem', 'knowledgeItemSource', 'knowledgeLink', 'engineeringDocumentVersion',
-    'failureMode', 'failureSymptom', 'failureModeSymptom', 'correctiveAction',
+    'failureMode', 'failureSymptom', 'failureModeSymptom', 'correctiveAction', 'knowledgeAnswer',
   ],
   'telemetry-service': [
     'gateway', 'device', 'dataPoint', 'sensorConfiguration', 'sensorMapping', 'sensorCalibration',
@@ -34,7 +34,7 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
   'assurance-service': [
     'maintenanceRequirement', 'maintenanceRequirementVersion', 'maintenanceProcedure',
     'maintenanceProcedureVersion', 'maintenanceRecommendation', 'assuranceRecord', 'fsmWorkOrderLink',
-    'inspectionInstance', 'inspectionResponse', 'inspectionMeasurement', 'inspectionFinding', 'inspectionSyncBatch',
+    'inspectionInstance', 'inspectionResponse', 'inspectionMeasurement', 'inspectionFinding', 'inspectionSyncBatch', 'clarificationRequest',
     'evidenceItem', 'verificationEvaluation', 'assuranceRecordEvent', 'assuranceReport',
     'measurementInstrument',
   ],

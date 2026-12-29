@@ -94,3 +94,20 @@ export async function reevaluate(id: string): Promise<ActionState> {
 export async function engineeringReview(id: string, _: ActionState, form: FormData): Promise<ActionState> {
   return post(id, '/verification/engineering-review', { resolution: str(form, 'resolution'), justification: str(form, 'justification') }, 'Engineering review recorded');
 }
+
+export async function requestClarification(id: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const stepKey = str(form, 'stepKey').trim();
+  return post(id, '/clarifications', { question: str(form, 'question').trim(), stepKey: stepKey || undefined }, 'Question sent to the technician');
+}
+
+export async function answerClarification(id: string, clarificationId: string, _: ActionState, form: FormData): Promise<ActionState> {
+  return post(id, `/clarifications/${encodeURIComponent(clarificationId)}/answer`, { answer: str(form, 'answer').trim() }, 'Answer recorded');
+}
+
+export async function issueReport(id: string): Promise<ActionState> {
+  const r = await api<{ id: string; sha256: string }>(`/api/assurance/v1/records/${encodeURIComponent(id)}/verification-report`, { method: 'POST', body: {} });
+  if (!r.ok) return { ok: false, message: r.message };
+  revalidatePath(`/records/${id}`);
+  revalidatePath(`/records/${id}/report`);
+  return { ok: true, message: `Issued, sha256 ${r.data.sha256.slice(0, 16)}…` };
+}

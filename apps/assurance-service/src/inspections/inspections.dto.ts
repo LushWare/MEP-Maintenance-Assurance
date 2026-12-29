@@ -85,6 +85,15 @@ export class SignOffDto {
 
 export const REVIEW_DECISIONS = ['VERIFY', 'REJECT', 'RETURN'] as const;
 
+export class ClarificationDto {
+  @ApiProperty({ description: 'What the reviewer needs to know (10-2000 characters)' }) @IsString() @Length(10, 2000) question!: string;
+  @ApiPropertyOptional({ description: 'The step the question is about' }) @IsOptional() @IsString() @Length(1, 120) stepKey?: string;
+}
+
+export class AnswerClarificationDto {
+  @ApiProperty({ description: 'The answer (2-4000 characters)' }) @IsString() @Length(2, 4000) answer!: string;
+}
+
 export class ReviewDto {
   @ApiProperty({ enum: REVIEW_DECISIONS }) @IsIn(REVIEW_DECISIONS) decision!: (typeof REVIEW_DECISIONS)[number];
   @ApiPropertyOptional({ description: 'Required to reject or return' })
