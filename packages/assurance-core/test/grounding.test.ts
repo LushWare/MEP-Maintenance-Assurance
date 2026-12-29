@@ -89,6 +89,13 @@ describe('grounded answers', () => {
     }
   });
 
+  it('prefers a sentence to a heading that matches as well (title line before the first page)', () => {
+    const doc = 'AHU filter bank guidance\n[page 1]\nFilter loading raises the pressure drop across the filter bank. Inspect the frames and seals.';
+    expect(bestPassage(doc, 'filter bank loading')).toEqual({ text: 'Filter loading raises the pressure drop across the filter bank. Inspect the frames and seals.', page: 1 });
+    const out = extractiveAnswer('filter bank', [{ id: 'P1', source: 'DOCUMENT', title: 'Guide', text: 'AHU filter bank guidance\nThe filter bank is inspected for bypass at the seals.' }]);
+    expect(out[0]?.text).toBe('The filter bank is inspected for bypass at the seals.');
+  });
+
   it('caps the number of statements', () => {
     const many = Array.from({ length: 9 }, () => ({ text: 'Filter loading raises the pressure drop.', citations: ['P1'] }));
     expect(checkGrounding(many, P).ok).toBe(false);

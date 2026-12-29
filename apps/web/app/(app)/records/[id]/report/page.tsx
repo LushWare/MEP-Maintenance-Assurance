@@ -14,7 +14,7 @@ type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 
 interface ReportStep {
   key: string; title: string; stepType: string; required: boolean; applies: 'YES' | 'NO' | 'UNDETERMINED'; notApplicableReason: string | null;
-  answer: { completed: boolean; value: Json; notes: string | null; respondedBy: string; respondedAt: string; revision: number; revisions: number; offline: boolean } | null;
+  answer: { completed: boolean; value: Json; notes: string | null; respondedBy: string; respondedAt: string; revision: number; revisions: number; offline: boolean; earlier?: { revision: number; completed: boolean; value: Json; notes: string | null; respondedBy: string; respondedAt: string }[] } | null;
 }
 interface Report {
   schema: string; generatedAt: string; generatedBy: { id: string; roles: string[] }; simulation: boolean; contentSha256: string;
@@ -28,7 +28,7 @@ interface Report {
   inspection: {
     status: string; startedAt: string | null; startedBy: string | null; submittedAt: string | null; submittedBy: string | null;
     sections: { key: string; title: string; steps: ReportStep[] }[];
-    measurements: { key: string; phase: string; value: number; unit: string; uncertainty: number | null; method: string; measuredAt: string; recordedBy: string; revision: number; revisions: number; telemetryWindow: { start: string; end: string | null; samples: number | null } | null; offline: boolean }[];
+    measurements: { key: string; phase: string; value: number; unit: string; uncertainty: number | null; method: string; measuredAt: string; recordedBy: string; revision: number; revisions: number; earlier?: { revision: number; value: number; unit: string; method: string; measuredAt: string; recordedBy: string }[]; telemetryWindow: { start: string; end: string | null; samples: number | null } | null; offline: boolean }[];
     evidence: { id: string; stepKey: string | null; kind: string; mimeType: string; sizeBytes: number; sha256: string; capturedAt: string; capturedBy: string; offline: boolean; fileIntegrity: string }[];
     findings: { id: string; stepKey: string; defect: string; description: string | null; resolved: boolean; resolvedBy: string | null; resolvedAt: string | null; resolutionNote: string | null }[];
     offlineSync: { id: string; deviceId: string | null; receivedAt: string; itemCount: number; applied: number; replayed: number; rejected: number }[];
@@ -161,7 +161,7 @@ export default async function ReportPage(props: PageProps<'/records/[id]/report'
                         <C>{st.applies === 'YES' ? 'yes' : <span className="text-muted">{st.applies === 'NO' ? 'no' : 'undetermined'}{st.notApplicableReason ? `: ${st.notApplicableReason}` : ''}</span>}</C>
                         <C>{st.answer ? <>{st.answer.completed ? '✓ ' : '✗ '}{show(st.answer.value)}{st.answer.notes && <span className="block text-muted">“{st.answer.notes}”</span>}</> : <span className="text-muted">no answer</span>}</C>
                         <C>{st.answer ? <>{st.answer.respondedBy}<span className="block text-muted">{fmtDate(st.answer.respondedAt)}{st.answer.offline ? ' · offline' : ''}</span></> : '—'}</C>
-                        <C>{st.answer ? st.answer.revisions : '—'}</C>
+                        <C>{st.answer ? <>{st.answer.revisions}{(st.answer.earlier ?? []).map((e) => <span key={e.revision} className="block text-muted">r{e.revision}: {show(e.value)} · {fmtDate(e.respondedAt)}</span>)}</> : '—'}</C>
                       </tr>
                     ))}
                   </T>
@@ -179,7 +179,7 @@ export default async function ReportPage(props: PageProps<'/records/[id]/report'
                       <C>{num(m.value)} {m.unit}{m.uncertainty !== null && ` ± ${num(m.uncertainty)}`}</C>
                       <C>{nice(m.method)}{m.telemetryWindow && <span className="block text-muted">{m.telemetryWindow.samples} samples, {fmtDate(m.telemetryWindow.start)} to {fmtDate(m.telemetryWindow.end)}</span>}</C>
                       <C>{fmtDate(m.measuredAt)} · {m.recordedBy}{m.offline ? ' · offline' : ''}</C>
-                      <C>{m.revisions}</C>
+                      <C>{m.revisions}{(m.earlier ?? []).map((e) => <span key={e.revision} className="block text-muted">r{e.revision}: {num(e.value)} {e.unit} · {fmtDate(e.measuredAt)}</span>)}</C>
                     </tr>
                   ))}
                 </T>

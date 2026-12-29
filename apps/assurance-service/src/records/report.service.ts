@@ -91,9 +91,15 @@ export class ReportService {
       const sections = (inspection.renderedForm as unknown as RenderedSection[]) ?? [];
       const inputs = await this.verification.inputs(this.prisma, inspection.id);
       const activity = formActivity(sections, inputs.responses);
+      // The current revision of each answer and measurement, with every earlier one kept beside it:
+      // a correction never hides what was recorded first (rows are ordered by revision).
       const latestBy = <T extends { revision: number }>(rows: T[], key: (r: T) => string) => {
-        const m = new Map<string, { row: T; revisions: number }>();
-        for (const r of rows) { const k = key(r); const prev = m.get(k); m.set(k, { row: r, revisions: (prev?.revisions ?? 0) + 1 }); }
+        const m = new Map<string, { row: T; revisions: number; earlier: T[] }>();
+        for (const r of rows) {
+          const k = key(r);
+          const prev = m.get(k);
+          m.set(k, { row: r, revisions: (prev?.revisions ?? 0) + 1, earlier: prev ? [...prev.earlier, prev.row] : [] });
+        }
         return m;
       };
       const answers = latestBy(responses, (r) => r.stepKey);
@@ -120,13 +126,17 @@ export class ReportService {
               key: st.key, title: st.title, stepType: st.stepType, required: st.required ?? false,
               applies: act ? (act.active ? 'YES' : act.undetermined ? 'UNDETERMINED' : 'NO') : 'YES',
               notApplicableReason: act && !act.active ? act.reason : null,
-              answer: a ? { completed: a.row.completed, value: a.row.value, notes: a.row.notes, respondedBy: a.row.respondedBy, respondedAt: a.row.respondedAt.toISOString(), revision: a.row.revision, revisions: a.revisions, offline: a.row.syncBatchId !== null } : null,
+              answer: a ? {
+                completed: a.row.completed, value: a.row.value, notes: a.row.notes, respondedBy: a.row.respondedBy, respondedAt: a.row.respondedAt.toISOString(), revision: a.row.revision, revisions: a.revisions, offline: a.row.syncBatchId !== null,
+                earlier: a.earlier.map((e) => ({ revision: e.revision, completed: e.completed, value: e.value, notes: e.notes, respondedBy: e.respondedBy, respondedAt: e.respondedAt.toISOString() })),
+              } : null,
             };
           }),
         })),
-        measurements: [...values.values()].map(({ row: m, revisions }) => ({
+        measurements: [...values.values()].map(({ row: m, revisions, earlier }) => ({
           key: m.measurementKey, phase: m.phase, value: m.value, unit: m.unit, uncertainty: m.uncertainty, method: m.method, instrumentId: m.instrumentId,
           measuredAt: m.measuredAt.toISOString(), recordedBy: m.recordedBy, revision: m.revision, revisions,
+          earlier: earlier.map((e) => ({ revision: e.revision, value: e.value, unit: e.unit, method: e.method, measuredAt: e.measuredAt.toISOString(), recordedBy: e.recordedBy })),
           telemetryWindow: m.telemetryWindowStart ? { start: m.telemetryWindowStart.toISOString(), end: m.telemetryWindowEnd?.toISOString() ?? null, samples: m.sampleCount } : null,
           operatingConditionConfirmed: m.operatingConditionConfirmed, offline: m.syncBatchId !== null,
         })),

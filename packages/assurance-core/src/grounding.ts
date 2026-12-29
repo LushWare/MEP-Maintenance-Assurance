@@ -59,6 +59,9 @@ export function sentences(text: string): string[] {
     .filter((s) => s.length >= 12);
 }
 
+/** A real sentence ends in punctuation; a heading or label line ("AHU filter guidance") does not. */
+const punctuated = (s: string) => /[.!?;:]["')\]]?$/.test(s);
+
 /** How many of the question's terms a text contains. */
 export function matchCount(question: string, text: string): number {
   const t = new Set(terms(text));
@@ -89,12 +92,15 @@ export function bestPassage(text: string, question: string, maxChars = 1500): { 
   const parts = text.split(/\[page (\d+)\]/);
   const pages: { page: number | null; sentences: string[] }[] = [{ page: null, sentences: sentences(parts[0] ?? '') }];
   for (let i = 1; i < parts.length; i += 2) pages.push({ page: Number(parts[i]), sentences: sentences(parts[i + 1] ?? '') });
-  let best: { p: number; s: number; hits: number } | null = null;
+  // On equal matches a sentence beats a heading, so a title line before the first page marker
+  // does not take the place of the page that says the same thing.
+  let best: { p: number; s: number; hits: number; score: number } | null = null;
   pages.forEach((pg, p) => pg.sentences.forEach((sentence, s) => {
     const hits = matchCount(question, sentence);
-    if (!best || hits > best.hits) best = { p, s, hits };
+    const score = hits + (punctuated(sentence) ? 0.5 : 0);
+    if (!best || score > best.score) best = { p, s, hits, score };
   }));
-  const found = best as { p: number; s: number; hits: number } | null;
+  const found = best as { p: number; s: number; hits: number; score: number } | null;
   if (!found || found.hits === 0) return null;
   const { sentences: list, page } = pages[found.p]!;
   // Whole page when it fits, else a window of sentences around the best one.
@@ -144,10 +150,10 @@ export function extractiveAnswer(question: string, passages: Passage[], maxState
           if (own.has(w)) ownHits++;
           if (own.has(w) || title.has(w)) hits++;
         }
-        return { s, hits, ownHits };
+        return { s, hits, ownHits, sentence: punctuated(s) ? 1 : 0 };
       })
       .filter((x) => x.ownHits > 0 && x.hits >= need)
-      .sort((a, b) => b.hits - a.hits || a.s.length - b.s.length)[0];
+      .sort((a, b) => b.hits - a.hits || b.sentence - a.sentence || a.s.length - b.s.length)[0];
     return best ? [{ passage: p, sentence: best.s, hits: best.hits, order }] : [];
   });
   scored.sort((a, b) => b.hits - a.hits || a.order - b.order);

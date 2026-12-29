@@ -385,6 +385,28 @@ await expectReject('a model answer names its model', () => answer('ka3', 'MODEL'
 await expectReject('answered means there are statements', () => answer('ka4', 'EXTRACTIVE', null, '[]', true), /knowledge_answers_answered/);
 await expectReject('knowledge answers are append-only', () => q(`UPDATE knowledge_answers SET answered = false WHERE id = 'ka1'`), /append-only/);
 
+console.log('11. evidence integrity: nothing submitted is overwritten or deleted');
+const measurement = (id, rev, value) => q(`INSERT INTO inspection_measurements (id, company_id, inspection_id, measurement_key, phase, value, unit, method, measured_at, recorded_by, client_mutation_id, revision)
+  VALUES ($1, $2, 'ins1', 'post.ff_dp', 'POST', $3, 'Pa', 'MANUAL_INSTRUMENT', now() - interval '10 minutes', 'tech-1', 'cm-' || $1, $4)`, [id, C, value, rev]);
+await expectOk('a measurement is recorded (revision 1)', () => measurement('m1', 1, 310));
+await expectOk('a correction is a new revision; the original row stays', () => measurement('m2', 2, 130));
+await expectReject('a revision number is used once', () => measurement('m3', 2, 125), /unique|duplicate/i);
+await expectReject('a measured value cannot be changed', () => q(`UPDATE inspection_measurements SET value = 130 WHERE id = 'm1'`), /append-only/);
+await expectReject('a measurement cannot be deleted', () => q(`DELETE FROM inspection_measurements WHERE id = 'm1'`), /append-only/);
+await expectReject('a step answer cannot be changed', () => q(`UPDATE inspection_responses SET value = '["B"]' WHERE id = 'r-online'`), /append-only/);
+await expectReject('a step answer cannot be deleted', () => q(`DELETE FROM inspection_responses WHERE id = 'r-online'`), /append-only/);
+await expectReject('evidence cannot be pointed at other bytes', () => q(`UPDATE evidence_items SET sha256 = repeat('c', 64) WHERE id = 'ev-c1'`), /append-only/);
+await expectReject('evidence cannot be moved to another step', () => q(`UPDATE evidence_items SET step_key = 'other.step' WHERE id = 'ev-c1'`), /append-only/);
+await expectReject('evidence cannot be deleted', () => q(`DELETE FROM evidence_items WHERE id = 'ev-c1'`), /append-only/);
+const evaluation = (id) => q(`INSERT INTO verification_evaluations (id, company_id, assurance_record_id, procedure_version_id, trigger, evaluated_at, criteria, outcome, outcome_explanation, suggested_verification_status, engineering_review_required, caveats, inputs_sha256, engine_version)
+  VALUES ($1, $2, 'mar1', 'mpv1', 'SUBMISSION', now(), '[{"criterionKey":"ff_dp_below_warning","result":"FAIL"}]', 'UNSUCCESSFUL', 'Final filter DP above the approved warning limit', 'PENDING_REVIEW', true, '{}', repeat('d', 64), 'test')`, [id, C]);
+await expectOk('an evaluation with a failed criterion is stored', () => evaluation('ve1'));
+await expectReject('a stored evaluation cannot be rewritten as a pass', () => q(`UPDATE verification_evaluations SET outcome = 'SUCCESSFUL', criteria = '[]' WHERE id = 've1'`), /append-only/);
+await expectReject('a stored evaluation cannot be deleted', () => q(`DELETE FROM verification_evaluations WHERE id = 've1'`), /append-only/);
+await expectReject('a record event cannot be rewritten', () => q(`UPDATE assurance_record_events SET justification = 'edited' WHERE id = 'e1'`), /append-only/);
+const kept = await db.query(`SELECT count(*)::int AS n FROM inspection_measurements WHERE inspection_id = 'ins1' AND measurement_key = 'post.ff_dp'`);
+if (kept.rows[0].n === 2) ok('both revisions of the corrected measurement are kept'); else { failed++; console.log(`  FAIL both revisions of the corrected measurement are kept (${kept.rows[0].n})`); }
+
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

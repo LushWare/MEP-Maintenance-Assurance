@@ -45,8 +45,8 @@ A clarification does not reopen the inspection and cannot change evidence. If th
 `GET /v1/records/{id}/verification-report` builds the report from the stored records: schema `hvactor.assurance.verification-report/v1`. Any role that can read the record can preview it. It contains:
 
 - the record and its four statuses, the asset (tag, equipment type, configuration), the requirement and the procedure version with its document SHA-256. A record on an unapproved procedure is marked `simulation: true`, and the page shows a SIMULATION banner.
-- every step of the rendered form: whether it applied (yes, no, undetermined, with the reason from the answer conditions), the current answer with who and when, the number of revisions, and whether it was captured offline;
-- the current value of every measurement (method, telemetry window and sample count, revisions, offline);
+- every step of the rendered form: whether it applied (yes, no, undetermined, with the reason from the answer conditions), the current answer with who and when, the number of revisions, the earlier revisions (`earlier`: value, who and when; added in Milestone 6), and whether it was captured offline;
+- the current value of every measurement (method, telemetry window and sample count, revisions with their earlier values in `earlier`, offline);
 - every evidence item with its SHA-256. **Each file is re-read and re-hashed** while the report is built, and its `fileIntegrity` is VERIFIED, MISSING or HASH_MISMATCH;
 - findings and their resolution, sign-offs (attestation and recorded-data hashes), clarifications, offline sync batches;
 - the latest engine evaluation (criteria with approved values and their sources, inputs SHA-256, engine version) and the number of evaluations;
@@ -69,7 +69,7 @@ The report is not the sealed record snapshot (`final_snapshot`, written once whe
 1. The question's terms (stop words removed) are OR-ed into a Postgres `to_tsquery`, so a natural question finds passages that contain some of its words. Candidates are ranked with `ts_rank_cd`.
 2. Items: APPROVED, in effect, the tenant's own version in place of the platform's, filtered by equipment type, component and parameter. Documents: the newest APPROVED file version of each APPROVED reference.
 3. A candidate is kept only if it shares enough terms with the question (`isRelevant`: all terms of a one- or two-term question, otherwise at least two and at least 40 %). One shared word such as "causes" or "pump" is not evidence that a text answers the question.
-4. Long texts are cut to a passage (`bestPassage`): the page holding the best-matching sentence (from the `[page N]` markers of text extraction), and the sentences around it, up to 2000 characters.
+4. Long texts are cut to a passage (`bestPassage`): the page holding the best-matching sentence (from the `[page N]` markers of text extraction), and the sentences around it, up to 2000 characters. When a heading and a sentence match equally well, the sentence wins (Milestone 6), so a document title before `[page 1]` is never quoted as an answer.
 
 Each passage gets an id (P1, P2, …) and carries what is needed to follow and check it: the item id, key, version, category, scope and the approved sources it cites; or the document reference, the file version id and number, its SHA-256, the file name and the page.
 

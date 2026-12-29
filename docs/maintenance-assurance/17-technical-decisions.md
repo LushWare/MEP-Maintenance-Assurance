@@ -213,6 +213,10 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** ADR-016 and ADR-031 deferred AI-assisted answers until a provider decision. The brief allows AI assistance but forbids invented thresholds, and only approved knowledge is authoritative. **Decision.** The assistant answers only from passages of approved items and approved document versions that are relevant to the question, and every statement cites its passages. The default answer quotes sentences verbatim (no model, no external call). A model (Anthropic, `claude-opus-5-6` by default, through the official SDK) is used only when `KNOWLEDGE_ANSWER_PROVIDER=anthropic`. Whatever it writes passes `checkGrounding`: every statement cites offered passages, and every number appears in a passage it cites. Otherwise the quoted answer is returned with the reason. Every question and answer is logged append-only with its passages. Server-side model fallbacks are not used: the quoted answer is the fallback. **Consequences.** Without a model, answers are deterministic, cheap and verifiable, but terse. With one, answers read better, and a value that the approved knowledge does not contain cannot reach the user. The check cannot judge meaning, so the citations stay visible. Embeddings are still deferred.
 
+### ADR-045: Scenarios run through the API in a local tenant with labelled test values
+
+**Context.** The brief asks for end-to-end demonstrations, which need approved limits, settings and OEM values, but the platform content must stay DRAFT with no numbers (ADR-010). **Decision.** `pnpm scenarios` drives the five scenarios through the gateway as the six local users. It refuses to run against anything but localhost. Each value a workflow needs is proposed by one engineer and approved by another through the normal API, from `scripts/scenarios/fixtures.mjs`. Every value is labelled "SCENARIO TEST VALUE: local test data, not engineering guidance" and cites the local document `SCENARIO.TEST.SOURCE`. The database is used only to check what the API must refuse. **Consequences.** The scenarios exercise the same approval, readiness and verification paths as real work, and nothing in `content/` gains a number. Each run leaves append-only records in the local tenant, which only a database reset removes.
+
 ---
 
 ## Alternatives considered
@@ -286,3 +290,5 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 044 | Let the model answer from its own knowledge, with citations where possible | Unapproved engineering knowledge would reach technicians looking authoritative. |
 | 044 | Trust the model's citations | A cited passage that lacks the stated value is exactly an invented threshold; the check makes it a refusal. |
 | 044 | OR-ed full-text matching without a relevance rule | One shared word ("causes") made unrelated approved text an answer. |
+| 045 | Seed approved values and records directly in the database for the scenarios | Would bypass the four-eyes approval, readiness and status checks the scenarios exist to prove. |
+| 045 | Put example limits in platform content for the demo | Illustrative numbers would read as engineering guidance (ADR-010). |
