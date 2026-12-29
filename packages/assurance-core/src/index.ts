@@ -10,3 +10,4 @@ export * from './operating-mode';
 export * from './usage';
 export * from './schedule';
 export * from './recommendation';
+export * from './procedure-builder';

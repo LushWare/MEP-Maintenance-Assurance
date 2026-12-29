@@ -1645,17 +1645,30 @@ model MaintenanceProcedure {
 
 /// A procedure version IS the digital inspection template version. Immutable once APPROVED.
 model MaintenanceProcedureVersion {
-  id             String         @id @default(uuid())
-  procedureId    String         @map("procedure_id")
-  version        String
-  status         ApprovalStatus @default(DRAFT)
-  document       Json
-  documentSha256 String         @map("document_sha256")
-  approvalId     String?        @map("approval_id")
-  createdBy      String?        @map("created_by")
-  createdAt      DateTime       @default(now()) @map("created_at")
+  id               String         @id @default(uuid())
+  procedureId      String         @map("procedure_id")
+  version          String
+  status           ApprovalStatus @default(DRAFT)
+  document         Json
+  documentSha256   String         @map("document_sha256")
+  approvalId       String?        @map("approval_id")
+  createdBy        String?        @map("created_by")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  /// Builder workflow (doc 24): the version this one was copied from, what changed and why.
+  basedOnVersionId String?        @map("based_on_version_id")
+  changeNote       String?        @map("change_note")
+  /// Everyone who edited the document; none of them may approve it (CHECK in SQL).
+  contributors     String[]       @default([])
+  updatedBy        String?        @map("updated_by")
+  updatedAt        DateTime?      @map("updated_at")
+  submittedBy      String?        @map("submitted_by")
+  submittedAt      DateTime?      @map("submitted_at")
+  approvedBy       String?        @map("approved_by")
+  approvedAt       DateTime?      @map("approved_at")
 
-  procedure   MaintenanceProcedure @relation(fields: [procedureId], references: [id])
+  procedure   MaintenanceProcedure          @relation(fields: [procedureId], references: [id])
+  basedOn     MaintenanceProcedureVersion?  @relation("ProcedureVersionLineage", fields: [basedOnVersionId], references: [id])
+  derived     MaintenanceProcedureVersion[] @relation("ProcedureVersionLineage")
   records     AssuranceRecord[]
   inspections InspectionInstance[]
 

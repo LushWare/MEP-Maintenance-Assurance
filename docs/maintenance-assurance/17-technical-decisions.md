@@ -177,6 +177,18 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** Approved rules must produce *traceable* requirements, and AI must not invent engineering content. **Decision.** When a recommendation is proposed, assurance-service assembles its basis from records: trigger, requirement, procedure output for the asset's configuration, cited sources with their status, the tenant's approved knowledge, priority reasons, and gaps. It stores the basis with its SHA-256, and a trigger refuses later changes. Reads re-verify the hash. **Consequences.** Anyone can see why the work was proposed and what is still unapproved, as it stood at that moment. Later approvals do not rewrite history; a new anomaly produces a new basis.
 
+### ADR-036: Tenant procedure versions on the existing schema; approval publishes
+
+**Context.** Milestone 3 needs procedures that engineers can build and approve. Procedures already had a schema, version rows, approved-is-immutable triggers and an issue path, but no way to become APPROVED. **Decision.** Tenant procedures are rows in the same `maintenance_procedures` tables, keyed like the platform ones. A version moves DRAFT → IN_REVIEW → APPROVED, and approval by a second engineer is the publication: it supersedes the previous published version, and a partial unique index allows one published version per procedure. Platform versions are adopted, never edited. Work uses the published tenant version, then a tenant version under review (simulation), then the platform version, and never a tenant draft. **Consequences.** There is no new service, format or issue path, and readiness and inspections work unchanged with tenant content. There is no separate publish step: what a reviewer approves is what technicians get.
+
+### ADR-037: Four eyes over every editor, a frozen review and approved sources
+
+**Context.** A procedure is safety-critical engineering content, and the brief says only approved knowledge is authoritative. **Decision.** Every editor of a version is recorded. The approver must differ from the author, the editors and the submitter (CHECK and API). A version under review cannot change (trigger), and the approval stores the document's SHA-256. Submission requires clearing the `illustrative` flag, at least one source and a change note. Approval requires every cited source to be an APPROVED document in the catalogue, and re-runs the checks. **Consequences.** Approval binds to exactly what was reviewed, and adapting an illustrative example becomes a deliberate, attributable step. Teams need at least two HVAC engineers, and the cited documents must go through the document workflow first.
+
+### ADR-038: Save drafts as they are; one shared checker
+
+**Context.** A procedure is a large nested document, and building it step by step passes through states that fail validation. **Decision.** Drafts are saved even when they fail the checks, and the issues are returned. Only submission requires a clean check. The checks are a pure function (`checkProcedure`) in assurance-core, run against the templates and the catalogue, and asserted over the platform procedures. Preview and compare need a schema-valid document. **Consequences.** Engineers can save their work at any point, and the same rules apply to platform content and tenant versions. The contracts content test keeps its own copy of these checks, which must be kept in step.
+
 ---
 
 ## Alternatives considered
@@ -233,3 +245,7 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 033 | Treat gaps as not running (or as running) | Either guess changes the outcome; a lower bound decides only what the data supports. |
 | 034 | Criticality lowers priority too | A low-criticality label would suppress a critical finding. |
 | 035 | Recompute the basis on each view | The explanation would change as content changes, and could no longer show what the decision rested on. |
+| 036 | A separate publish step after approval | Two decisions for one fact; what the reviewer approved could differ from what is published. |
+| 036 | Let tenants edit platform procedures in place | Platform content is shared and illustrative; changes would leak across tenants and lose the origin. |
+| 037 | Approver only differs from the author | An engineer who edited a colleague's draft could approve their own changes. |
+| 038 | Validate on every save | Engineers could not save half-built procedures; work would be lost or kept outside the system. |

@@ -27,5 +27,6 @@ Start with the [completion report](18-phase-1-completion-report.md). To run the 
 | 21 | [Phase 3 assessment: engineering knowledge and digital inspection](21-phase-3-assessment.md) |
 | 22 | [Engineering knowledge (Phase 3, Milestone 1)](22-engineering-knowledge.md) |
 | 23 | [Rules, triggers and traceable requirements (Phase 3, Milestone 2)](23-rules-and-requirements.md) |
+| 24 | [Procedure builder (Phase 3, Milestone 3)](24-procedure-builder.md) |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

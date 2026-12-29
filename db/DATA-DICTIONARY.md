@@ -1089,6 +1089,15 @@ A procedure version IS the digital inspection template version. Immutable once A
 | `approval_id` | text | yes |  |
 | `created_by` | text | yes |  |
 | `created_at` | timestamp(3) |  | default now() |
+| `based_on_version_id` | text | yes | FK → `maintenance_procedure_versions`; Builder workflow (doc 24): the version this one was copied from, what changed and why. |
+| `change_note` | text | yes |  |
+| `contributors` | text[] |  | default []; Everyone who edited the document; none of them may approve it (CHECK in SQL). |
+| `updated_by` | text | yes |  |
+| `updated_at` | timestamp(3) | yes |  |
+| `submitted_by` | text | yes |  |
+| `submitted_at` | timestamp(3) | yes |  |
+| `approved_by` | text | yes |  |
+| `approved_at` | timestamp(3) | yes |  |
 
 Unique: (procedure_id, version)
 

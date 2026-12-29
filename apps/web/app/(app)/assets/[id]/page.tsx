@@ -53,7 +53,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
   ]);
   if (!asset.ok) return <ApiError result={asset} what="asset" />;
   const a = asset.data;
-  const procs = procedures.ok ? procedures.data.filter((p) => p.equipmentTypes.includes(a.equipmentType)) : [];
+  const procs = procedures.ok ? [...new Map(procedures.data.filter((p) => p.equipmentTypes.includes(a.equipmentType)).map((p) => [p.procedureKey, p])).values()] : [];
   const readiness = await Promise.all(procs.map((p) => api<Readiness>(`/api/assurance/v1/assets/${id}/procedures/${encodeURIComponent(p.procedureKey)}/readiness`)));
   const unconfigured = a.parameters.filter((p) => p.limitStatus === 'UNCONFIGURED').length + a.settings.filter((s) => s.status === 'UNCONFIGURED').length;
   const refHint = references.ok && references.data.length ? `Reference ids: ${references.data.map((r) => `${r.referenceKey}=${r.id}`).join(', ')}` : 'Create an engineering reference first (Engineering approvals page).';

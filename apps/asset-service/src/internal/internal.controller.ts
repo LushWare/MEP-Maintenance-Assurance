@@ -68,6 +68,42 @@ export class InternalController {
     return { knowledge, references };
   }
 
+  /**
+   * Equipment templates for the given equipment types: the newest usable version of each
+   * template the tenant can see (its own and platform). Used to check procedure documents.
+   */
+  @Get('templates')
+  async templates(@CurrentPrincipal() p: Principal, @Query('equipmentTypes') types?: string) {
+    const list = [...new Set((types ?? '').split(',').map((k) => k.trim()).filter(Boolean))];
+    if (!list.length || list.length > 20) throw new BadRequestException('equipmentTypes: 1 to 20 comma-separated keys');
+    const rows = await this.prisma.equipmentTemplate.findMany({
+      where: { OR: [{ companyId: null }, { companyId: p.companyId }], equipmentType: { key: { in: list } } },
+      include: { versions: { where: { status: { notIn: ['REJECTED', 'RETIRED'] } }, orderBy: { createdAt: 'desc' } } },
+    });
+    // An approved version wins over a newer draft.
+    return rows.flatMap((t) => {
+      const v = t.versions.find((x) => x.status === 'APPROVED') ?? t.versions[0];
+      return v ? [v.document] : [];
+    });
+  }
+
+  /** Catalogue status of reference keys (tenant entry first, then platform). */
+  @Get('references/status')
+  async referenceStatus(@CurrentPrincipal() p: Principal, @Query('keys') keys?: string) {
+    const list = [...new Set((keys ?? '').split(',').map((k) => k.trim()).filter(Boolean))];
+    if (list.length > 100) throw new BadRequestException('keys: at most 100');
+    if (!list.length) return [];
+    const rows = await this.prisma.engineeringReference.findMany({
+      where: { referenceKey: { in: list }, OR: [{ companyId: p.companyId }, { companyId: null }] },
+      select: { id: true, referenceKey: true, title: true, status: true },
+      orderBy: { companyId: { sort: 'asc', nulls: 'last' } },
+    });
+    return list.map((k) => {
+      const r = rows.find((x) => x.referenceKey === k);
+      return r ? { referenceKey: k, id: r.id, title: r.title, status: r.status } : { referenceKey: k, id: null, title: null, status: 'NOT_IN_CATALOGUE' };
+    });
+  }
+
   @Get('assets/:id/engineering-context')
   context(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
     return this.assets.engineeringContext(p.companyId, id);

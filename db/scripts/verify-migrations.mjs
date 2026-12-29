@@ -308,6 +308,29 @@ await expectReject('the basis of a recommendation cannot change', () => q(`UPDAT
 await expectOk('the recommendation can still be decided', () => q(`UPDATE maintenance_recommendations SET status = 'APPROVED', decided_by = 'sup-1', decided_at = now() WHERE id = 'rb1'`));
 await expectOk('cycle-based trigger kind exists', () => recommendation('rb2', null, null).then(() => q(`UPDATE maintenance_recommendations SET trigger_kind = 'CYCLE_BASED' WHERE id = 'rb2'`)));
 
+console.log('8. procedure builder');
+await q(`INSERT INTO maintenance_procedures (id, company_id, procedure_key, title, equipment_type_keys) VALUES ('tp1', $1, 'AHU.PROC.FILTER_INSPECT_REPLACE', 'Filter (tenant)', ARRAY['AHU'])`, [C]);
+const procVersion = (id, version, extra = '') => q(`INSERT INTO maintenance_procedure_versions (id, procedure_id, version, status, document, document_sha256, created_by, contributors, based_on_version_id)
+  VALUES ($1, 'tp1', $2, 'DRAFT', '{"v":1}', 'h1', 'eng-author', ARRAY['eng-author', 'eng-editor'], ${extra || 'NULL'})`, [id, version]);
+await expectOk('tenant procedure draft with lineage', () => procVersion('tpv1', '0.1.0', `'mpv1'`));
+await expectOk('a draft can be edited', () => q(`UPDATE maintenance_procedure_versions SET document = '{"v":2}', document_sha256 = 'h2', updated_by = 'eng-editor', updated_at = now() WHERE id = 'tpv1'`));
+await expectReject('a draft cannot jump to APPROVED', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'tpv1'`), /only from IN_REVIEW/);
+await expectOk('submitted for review', () => q(`UPDATE maintenance_procedure_versions SET status = 'IN_REVIEW', submitted_by = 'eng-author', submitted_at = now() WHERE id = 'tpv1'`));
+await expectReject('a version under review is frozen', () => q(`UPDATE maintenance_procedure_versions SET document = '{"v":3}', document_sha256 = 'h3' WHERE id = 'tpv1'`), /under review/);
+await expectReject('approval needs who and when', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1' WHERE id = 'tpv1'`), /procedure_versions_approval_complete/);
+await expectReject('an editor cannot approve', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-editor', approved_at = now() WHERE id = 'tpv1'`), /procedure_versions_approver_independent/);
+await expectReject('the submitter cannot approve', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-author', approved_at = now() WHERE id = 'tpv1'`), /procedure_versions_approver_independent/);
+await expectOk('another engineer approves (publishes) it', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'tpv1'`));
+await expectReject('the published version is immutable', () => q(`UPDATE maintenance_procedure_versions SET change_note = 'x' WHERE id = 'tpv1'`), /immutable/);
+await expectOk('next version drafted from it', () => procVersion('tpv2', '0.2.0', `'tpv1'`));
+await expectOk('next version submitted', () => q(`UPDATE maintenance_procedure_versions SET status = 'IN_REVIEW', submitted_by = 'eng-author', submitted_at = now() WHERE id = 'tpv2'`));
+await expectReject('only one published version per procedure', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'tpv2'`), /one_approved|unique|duplicate/i);
+await expectOk('superseding the old one first lets the new one be published', async () => {
+  await q(`UPDATE maintenance_procedure_versions SET status = 'SUPERSEDED' WHERE id = 'tpv1'`);
+  await q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'tpv2'`);
+});
+await expectOk('platform versions under review still sync from content', () => q(`UPDATE maintenance_procedure_versions SET status = 'IN_REVIEW' WHERE id = 'mpv1'`).then(() => q(`UPDATE maintenance_procedure_versions SET document = '{"p":2}', document_sha256 = 'hp2' WHERE id = 'mpv1'`)));
+
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
