@@ -30,7 +30,7 @@
     "trigger": {
       "type": "object", "required": ["kind"], "additionalProperties": false,
       "properties": {
-        "kind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "MANUAL", "CORRECTIVE"] },
+        "kind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "CYCLE_BASED", "EVENT_BASED", "MANUAL", "CORRECTIVE"] },
         "anomalyId": { "type": ["string", "null"] },
         "rule": {
           "type": ["object", "null"], "additionalProperties": false,

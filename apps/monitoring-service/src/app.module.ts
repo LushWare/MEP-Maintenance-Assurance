@@ -25,6 +25,12 @@ import { RulesService } from './rules/rules.service';
           const data = e.data as { assetIds: string[] };
           for (const assetId of data.assetIds) await evaluation.evaluateAsset(e.companyid, assetId, new Date(), { trigger: 'TELEMETRY', causationId: e.id });
         },
+        // A recorded (or voided) fault, replacement or commissioning can raise or clear an
+        // event-based rule at once, without waiting for telemetry or the scheduler.
+        [EVENT_TYPES.AssetEventRecorded]: async (e: DomainEvent) => {
+          const data = e.data as { assetId: string };
+          await evaluation.evaluateAsset(e.companyid, data.assetId, new Date(), { trigger: 'EVENT', causationId: e.id });
+        },
       }),
     },
   ],

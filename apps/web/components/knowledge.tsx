@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, FileText, Search, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, BookOpen, FileText, MessageSquareQuote, Search, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Badge, Chip } from './ui';
@@ -39,6 +39,7 @@ const TABS = [
   { href: '/knowledge', label: 'Library', icon: BookOpen },
   { href: '/knowledge/documents', label: 'Documents', icon: FileText },
   { href: '/knowledge/search', label: 'Search and context', icon: Search },
+  { href: '/knowledge/ask', label: 'Ask', icon: MessageSquareQuote },
 ] as const;
 
 export function KnowledgeTabs({ active }: { active: (typeof TABS)[number]['href'] }) {

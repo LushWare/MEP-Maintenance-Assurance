@@ -85,6 +85,13 @@ export class SearchQuery {
   @ApiPropertyOptional({ description: 'Also return drafts and items under review (labelled, never authoritative)' }) @IsOptional() @Transform(bool) @IsBoolean() includeDrafts?: boolean;
 }
 
+export class AskDto {
+  @ApiProperty({ description: 'A question in plain words', minLength: 3, maxLength: 500 }) @IsString() @MinLength(3) @MaxLength(500) question!: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(EQUIPMENT_TYPE) equipmentType?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(UPPER_KEY) componentType?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(PARAMETER_KEY) parameterKey?: string;
+}
+
 export class ContextQuery {
   @ApiProperty() @Matches(EQUIPMENT_TYPE) equipmentType!: string;
   @ApiPropertyOptional() @IsOptional() @Matches(UPPER_KEY) componentType?: string;

@@ -10,23 +10,31 @@ import { ReviewService } from './inspections/review.service';
 import { VerificationScheduler } from './inspections/verification.scheduler';
 import { VerificationService } from './inspections/verification.service';
 import { InternalController } from './internal/internal.controller';
+import { ProcedureBuilderController } from './procedures/procedure-builder.controller';
+import { ProcedureBuilderService } from './procedures/procedure-builder.service';
 import { ReadinessController } from './readiness/readiness.controller';
 import { RecommendationsController } from './recommendations/recommendations.controller';
 import { RecommendationsService } from './recommendations/recommendations.service';
-import { RecordsController } from './records/records.controller';
+import { RecordsController, ReportsController } from './records/records.controller';
+import { ReportService, ReportStore } from './records/report.service';
+import { ClarificationsService } from './inspections/clarifications.service';
 import { RecordStatusService } from './records/record-status';
 import { RecordsService } from './records/records.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'assurance-service' })],
-  controllers: [CatalogueController, ReadinessController, RecommendationsController, RecordsController, InspectionsController, EvidenceController, InternalController],
+  controllers: [CatalogueController, ProcedureBuilderController, ReadinessController, RecommendationsController, RecordsController, ReportsController, InspectionsController, EvidenceController, InternalController],
   providers: [
     CatalogueSync,
     ContentResolver,
+    ProcedureBuilderService,
     RecommendationsService,
     RecordsService,
     RecordStatusService,
     EvidenceStore,
+    ReportStore,
+    ReportService,
+    ClarificationsService,
     VerificationService,
     VerificationScheduler,
     InspectionsService,

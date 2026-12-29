@@ -27,7 +27,7 @@ export class InternalController {
     for (const r of assured) {
       const key = r.requirementVersion.requirement.requirementKey;
       const at = r.sealedAt!.toISOString();
-      if (!history[key]?.lastAssuredAt || history[key]!.lastAssuredAt! < at) history[key] = { lastAssuredAt: at, runtimeHoursSince: null };
+      if (!history[key]?.lastAssuredAt || history[key]!.lastAssuredAt! < at) history[key] = { lastAssuredAt: at }; // running hours since then: monitoring-service, from telemetry usage
     }
     return { maintenanceOverride: open > 0, history };
   }

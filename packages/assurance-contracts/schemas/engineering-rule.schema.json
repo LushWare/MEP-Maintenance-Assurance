@@ -16,7 +16,7 @@
     "illustrative": { "type": "boolean" },
     "ruleType": {
       "description": "Primary classification for the UI and reporting. Context dependence is expressed through applicability.context on any rule type.",
-      "enum": ["THRESHOLD", "OPERATING_RANGE", "TIME_BASED", "RUNTIME_BASED", "CONDITION_BASED", "TREND", "MULTI_PARAMETER"]
+      "enum": ["THRESHOLD", "OPERATING_RANGE", "TIME_BASED", "RUNTIME_BASED", "CYCLE_BASED", "EVENT_BASED", "CONDITION_BASED", "TREND", "MULTI_PARAMETER"]
     },
     "applicability": {
       "type": "object",
@@ -254,6 +254,38 @@
                 "op": { "$ref": "#/$defs/comparator" },
                 "right": { "$ref": "#/$defs/operand" }
               }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["cyclesSince"], "additionalProperties": false,
+          "properties": {
+            "cyclesSince": {
+              "description": "Cycle-count: starts (run status changing from not running to running) since the last ASSURED completion of a maintenance requirement, counted from telemetry. Unknown when telemetry does not cover the whole period and the count so far does not already satisfy the condition.",
+              "type": "object", "required": ["requirementKey", "op", "right"], "additionalProperties": false,
+              "properties": {
+                "requirementKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+                "parameterKey": { "description": "Boolean run-status parameter; defaults to the asset's run status.", "$ref": "common.schema.json#/$defs/key" },
+                "op": { "$ref": "#/$defs/comparator" },
+                "right": { "$ref": "#/$defs/operand" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["eventSince"], "additionalProperties": false,
+          "properties": {
+            "eventSince": {
+              "description": "Event-based: recorded asset events of these types (and components) after the last ASSURED completion of a maintenance requirement. Without op/right the condition holds when at least one such event exists; with them, the event count is compared against the operand (an approved setting).",
+              "type": "object", "required": ["requirementKey", "eventTypes"], "additionalProperties": false,
+              "properties": {
+                "requirementKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+                "eventTypes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/assetEventType" } },
+                "componentTypes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+                "op": { "$ref": "#/$defs/comparator" },
+                "right": { "$ref": "#/$defs/operand" }
+              },
+              "dependentRequired": { "op": ["right"], "right": ["op"] }
             }
           }
         },

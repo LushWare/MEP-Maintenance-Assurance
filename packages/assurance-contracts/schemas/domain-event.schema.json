@@ -21,7 +21,8 @@
         "hvactor.assurance.InspectionCompleted.v1",
         "hvactor.assurance.MaintenanceVerified.v1",
         "hvactor.assurance.AssuranceOutcomeGenerated.v1",
-        "hvactor.assurance.EngineeringKnowledgeApproved.v1"
+        "hvactor.assurance.EngineeringKnowledgeApproved.v1",
+        "hvactor.assurance.AssetEventRecorded.v1"
       ]
     },
     "source": { "description": "Emitting module, e.g. assurance-service/condition-monitoring", "type": "string" },
@@ -44,7 +45,8 @@
     { "if": { "properties": { "type": { "const": "hvactor.assurance.InspectionCompleted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/InspectionCompleted" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceVerified.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceVerified" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.AssuranceOutcomeGenerated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssuranceOutcomeGenerated" } } } },
-    { "if": { "properties": { "type": { "const": "hvactor.assurance.EngineeringKnowledgeApproved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/EngineeringKnowledgeApproved" } } } }
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.EngineeringKnowledgeApproved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/EngineeringKnowledgeApproved" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AssetEventRecorded.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssetEventRecorded" } } } }
   ],
   "$defs": {
     "TelemetryReceived": {
@@ -83,6 +85,23 @@
         "severity": { "enum": ["INFO", "WARNING", "CRITICAL"] }, "anomalyType": { "type": "string" },
         "observed": { "type": "object", "description": "alias -> {value, unit, measuredAt}" },
         "limitsUsed": { "type": "object", "description": "limit reference -> {value, unit, limitSetVersionId}" },
+        "settingsUsed": { "type": "object", "description": "setting key -> {value, unit, settingId, version}" },
+        "ruleType": { "type": "string" },
+        "triggerKind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "CYCLE_BASED", "EVENT_BASED"] },
+        "context": {
+          "type": "object", "additionalProperties": false, "description": "Asset context when the anomaly was raised (context-aware priority).",
+          "properties": {
+            "assetCriticality": { "type": ["string", "null"] }, "areaCriticality": { "type": ["string", "null"] },
+            "occupancyState": { "type": ["string", "null"] }, "operatingMode": { "type": ["string", "null"] }
+          }
+        },
+        "events": {
+          "type": "array", "description": "Asset events that made an event-based rule trigger.",
+          "items": {
+            "type": "object", "required": ["eventId", "eventType", "occurredAt"], "additionalProperties": false,
+            "properties": { "eventId": { "type": "string" }, "eventType": { "type": "string" }, "occurredAt": { "type": "string" }, "componentType": { "type": ["string", "null"] } }
+          }
+        },
         "explanation": { "type": "string" }
       }
     },
@@ -101,7 +120,8 @@
         "requirementKey": { "type": "string" }, "requirementVersionId": { "type": "string" },
         "anomalyId": { "type": ["string", "null"] },
         "priority": { "enum": ["LOW", "NORMAL", "HIGH", "EMERGENCY"] },
-        "triggerKind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "MANUAL"] },
+        "triggerKind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "CYCLE_BASED", "EVENT_BASED", "MANUAL", "CORRECTIVE"] },
+        "basisSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "explanation": { "type": "string" }
       }
     },
@@ -121,6 +141,17 @@
         "procedureVersionId": { "type": "string" }, "submittedBy": { "type": "string" },
         "submittedAt": { "type": "string", "format": "date-time" },
         "missingRequiredSteps": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "AssetEventRecorded": {
+      "type": "object", "required": ["eventId", "assetId", "eventType", "occurredAt", "source"], "additionalProperties": false,
+      "properties": {
+        "eventId": { "type": "string" }, "assetId": { "type": "string" },
+        "componentId": { "type": ["string", "null"] }, "componentType": { "type": ["string", "null"] },
+        "eventType": { "$ref": "common.schema.json#/$defs/assetEventType" },
+        "occurredAt": { "type": "string", "format": "date-time" },
+        "source": { "enum": ["MANUAL", "TELEMETRY", "SYSTEM"] },
+        "voided": { "type": "boolean", "description": "true when the event is the voiding of an earlier record" }
       }
     },
     "EngineeringKnowledgeApproved": {

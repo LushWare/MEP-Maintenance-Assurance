@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { ClipboardCheck } from 'lucide-react';
+import { ClipboardCheck, FileCheck2, MessageCircleQuestion } from 'lucide-react';
 import { ActionForm } from '@/components/action-form';
-import { ApiError, Badge, buttonCls, Card, dangerButtonCls, smallGhostCls, Empty, Field, fmtDate, inputCls, PageHeader, Table, Td } from '@/components/ui';
+import { ApiError, Badge, buttonCls, Card, ghostButtonCls, dangerButtonCls, smallGhostCls, Empty, Field, fmtDate, inputCls, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
 import type { Criterion, InspectionView } from '@/lib/inspection-types';
 import { hasRole, requireSession } from '@/lib/session';
-import { engineeringReview, reevaluate, review } from './actions';
+import { answerClarification, engineeringReview, reevaluate, requestClarification, review } from './actions';
 
 interface RecordDetail {
   recordNumber: string; assetId: string; executionStatus: string; verificationStatus: string; outcomeStatus: string; assuranceStatus: string; createdAt: string;
@@ -15,6 +15,8 @@ interface RecordDetail {
   historyIntegrity: { valid: boolean; brokenAt: number | null };
 }
 
+interface Clarification { id: string; stepKey: string | null; question: string; requestedBy: string; requestedAt: string; answer: string | null; answeredBy: string | null; answeredAt: string | null }
+
 const smallGhost = smallGhostCls;
 const dangerBtn = dangerButtonCls;
 const fmtNum = (n: number | null) => (n === null ? '—' : String(+n.toFixed(4)));
@@ -22,9 +24,10 @@ const fmtNum = (n: number | null) => (n === null ? '—' : String(+n.toFixed(4))
 export default async function RecordPage(props: PageProps<'/records/[id]'>) {
   const { id } = await props.params;
   const session = await requireSession();
-  const [r, iv] = await Promise.all([
+  const [r, iv, cl] = await Promise.all([
     api<RecordDetail>(`/api/assurance/v1/records/${encodeURIComponent(id)}`),
     api<InspectionView>(`/api/assurance/v1/records/${encodeURIComponent(id)}/inspection`),
+    api<Clarification[]>(`/api/assurance/v1/records/${encodeURIComponent(id)}/clarifications`),
   ]);
   if (!r.ok) return <ApiError result={r} what="record" />;
   const d = r.data;
@@ -34,6 +37,12 @@ export default async function RecordPage(props: PageProps<'/records/[id]'>) {
   const engineer = hasRole(session, 'HVAC_ENGINEER');
   const ev = v?.latestEvaluation ?? null;
   const sealed = Boolean(v?.record.sealedAt);
+  const clarifications = cl.ok ? cl.data : [];
+  const openQuestions = clarifications.filter((c) => c.answer === null).length;
+  const submitted = v?.inspection?.status === 'SUBMITTED' || v?.inspection?.status === 'LOCKED';
+  const canAsk = reviewer && !performer && !sealed && submitted;
+  const steps = v?.inspection?.sections.flatMap((s) => s.steps.map((st) => ({ key: st.key, title: st.title, section: s.title }))) ?? [];
+  const stepTitle = (k: string | null) => (k ? steps.find((s) => s.key === k)?.title ?? k : null);
 
   return (
     <>
@@ -41,9 +50,16 @@ export default async function RecordPage(props: PageProps<'/records/[id]'>) {
         title={d.recordNumber}
         subtitle={`${d.procedureVersion.procedure.title} v${d.procedureVersion.version} · ${d.requirementVersion.requirement.requirementKey}`}
         action={
-          <Link href={`/records/${id}/inspection`} className={buttonCls}>
-            <ClipboardCheck className="h-4 w-4" aria-hidden /> {v?.inspection ? 'Open inspection' : 'Inspection'}
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {v?.inspection && (
+              <Link href={`/records/${id}/report`} className={ghostButtonCls}>
+                <FileCheck2 className="h-4 w-4" aria-hidden /> Verification report
+              </Link>
+            )}
+            <Link href={`/records/${id}/inspection`} className={buttonCls}>
+              <ClipboardCheck className="h-4 w-4" aria-hidden /> {v?.inspection ? 'Open inspection' : 'Inspection'}
+            </Link>
+          </div>
         }
       />
       <div className="grid gap-4 lg:grid-cols-4">
@@ -116,10 +132,14 @@ export default async function RecordPage(props: PageProps<'/records/[id]'>) {
                   : performer ? <p className="text-sm text-soft">You recorded part of this work, so someone else must review it (segregation of duties).</p>
                   : (
                     <div className="space-y-4">
-                      <p className="text-sm text-soft">Check the steps, measurements and evidence in the <Link className="underline" href={`/records/${id}/inspection`}>inspection</Link>, then decide.</p>
-                      <ActionForm action={review.bind(null, id, 'VERIFY')} submitLabel="Verify procedure" className="space-y-2">
-                        <input name="note" placeholder="Comment (optional)" className={inputCls} />
-                      </ActionForm>
+                      <p className="text-sm text-soft">Check the steps, measurements and evidence in the <Link className="underline" href={`/records/${id}/inspection`}>inspection</Link>, then decide. To ask something without returning the work, use Clarifications below.</p>
+                      {openQuestions > 0 ? (
+                        <p role="note" className="rounded-lg bg-warn/10 p-3 text-sm text-warn">{openQuestions} question{openQuestions > 1 ? 's are' : ' is'} waiting for the technician. Verify once answered.</p>
+                      ) : (
+                        <ActionForm action={review.bind(null, id, 'VERIFY')} submitLabel="Verify procedure" className="space-y-2">
+                          <input name="note" placeholder="Comment (optional)" className={inputCls} />
+                        </ActionForm>
+                      )}
                       <details>
                         <summary className="cursor-pointer text-sm font-medium">Return or reject</summary>
                         <div className="mt-3 space-y-3">
@@ -144,6 +164,45 @@ export default async function RecordPage(props: PageProps<'/records/[id]'>) {
                 <ActionForm action={review.bind(null, id, 'RETURN')} submitLabel="Return for rework" submitClassName={smallGhost} className="space-y-2">
                   <textarea name="note" required minLength={10} rows={2} placeholder="What must be done (min 10 characters)" className={inputCls} />
                 </ActionForm>
+              </Card>
+            )}
+
+            {(clarifications.length > 0 || canAsk) && (
+              <Card title={<span className="inline-flex items-center gap-2"><MessageCircleQuestion aria-hidden className="h-4 w-4" /> Clarifications {openQuestions > 0 && <Badge status="PENDING" label={`${openQuestions} open`} />}</span>}>
+                {!cl.ok && <p className="text-sm text-bad">{cl.message}</p>}
+                {clarifications.length > 0 && (
+                  <ol className="mb-4 space-y-3 text-sm">
+                    {clarifications.map((c) => (
+                      <li key={c.id} className="rounded-lg border border-line p-3">
+                        {c.stepKey && <p className="text-xs text-muted">About: {stepTitle(c.stepKey)}</p>}
+                        <p className="font-medium">{c.question}</p>
+                        <p className="text-xs text-muted">Asked {fmtDate(c.requestedAt)} · {c.requestedBy}</p>
+                        {c.answer !== null ? (
+                          <div className="mt-2 rounded-md bg-inset p-2">
+                            <p>{c.answer}</p>
+                            <p className="text-xs text-muted">Answered {fmtDate(c.answeredAt)} · {c.answeredBy}</p>
+                          </div>
+                        ) : performer && !sealed ? (
+                          <ActionForm action={answerClarification.bind(null, id, c.id)} submitLabel="Send answer" submitClassName={smallGhost} className="mt-2 space-y-2">
+                            <textarea name="answer" required minLength={2} maxLength={4000} rows={2} className={inputCls} placeholder="Your answer (kept in the record; cannot be changed later)" />
+                          </ActionForm>
+                        ) : (
+                          <p className="mt-2 text-xs text-warn">Waiting for an answer from the people who performed the work.</p>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {canAsk && (
+                  <ActionForm action={requestClarification.bind(null, id)} submitLabel="Ask the technician" submitClassName={smallGhost} className="space-y-2">
+                    <select name="stepKey" className={inputCls} defaultValue="">
+                      <option value="">Whole inspection</option>
+                      {steps.map((s) => <option key={s.key} value={s.key}>{s.section}: {s.title}</option>)}
+                    </select>
+                    <textarea name="question" required minLength={10} maxLength={2000} rows={2} className={inputCls} placeholder="What do you need to know? (min 10 characters)" />
+                    <p className="text-xs text-muted">Verification waits until every question is answered. Questions and answers are kept in the record history.</p>
+                  </ActionForm>
+                )}
               </Card>
             )}
 

@@ -23,6 +23,7 @@ export default async function RecommendationsPage() {
         <span className="font-medium">{r.requirementVersion.requirement.title}</span>
         <span className="text-xs text-muted">{r.requirementVersion.requirement.requirementKey} v{r.requirementVersion.version} · {r.triggerKind} · {fmtDate(r.proposedAt)}</span>
         <Link href={`/assets/${r.assetId}`} className="text-xs text-brand hover:underline">asset</Link>
+        <Link href={`/recommendations/${r.id}`} className="text-xs text-brand hover:underline">basis</Link>
       </div>
       <p className="mt-1 whitespace-pre-line text-soft">{r.explanation}</p>
       {children}

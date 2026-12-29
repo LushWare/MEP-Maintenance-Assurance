@@ -85,7 +85,7 @@ export class VerificationService {
       const v = r.value as unknown;
       out.responses[r.stepKey] = {
         completed: r.completed,
-        value: typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? v : null,
+        value: typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? v : Array.isArray(v) ? v.map(String) : null,
         notes: r.notes,
         revision: r.revision,
         respondedBy: r.respondedBy,

@@ -1,7 +1,7 @@
 {
   "schema": "hvactor.assurance.maintenance-procedure/v1",
   "procedureKey": "AHU.PROC.FILTER_INSPECT_REPLACE",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "status": "DRAFT",
   "illustrative": true,
   "title": "AHU filter inspection and replacement",
@@ -52,6 +52,7 @@
       "key": "prep", "title": "Preparation", "phase": "PREPARATION",
       "steps": [
         { "key": "prep.notify", "title": "Notify operator", "stepType": "SAFETY_GATE", "required": true, "safetyCritical": true, "instruction": "Confirm the site work authorisation and that the facility operator accepts the AHU being stopped for the duration of the work." },
+        { "key": "prep.asset_label", "title": "Scan the asset label", "stepType": "SCAN", "required": false, "scan": { "format": "ANY", "mustMatch": "ASSET_TAG" }, "instruction": "Scan the QR code or barcode on the unit's asset label to confirm this is the unit the work order names. A code that identifies another unit is refused." },
         { "key": "prep.materials", "title": "Confirm replacement filters", "stepType": "CHECK", "required": true, "instruction": "Confirm replacement filters on site match the asset's specified classification, sizes and quantity." }
       ]
     },
@@ -105,13 +106,14 @@
           { "value": "BOTH", "label": "Pre-filters and final filters replaced" },
           { "value": "PRE_ONLY", "label": "Pre-filters only" },
           { "value": "FINAL_ONLY", "label": "Final filters only" },
-          { "value": "NONE", "label": "No replacement required (state reason in notes)" }
+          { "value": "NONE", "label": "No replacement required" }
         ] },
-        { "key": "exec.filter_spec_check", "title": "Replacement matches specification", "stepType": "CHECK", "required": true, "instruction": "Confirm each replacement filter matches the specified classification and size before installation.", "oemValueKeys": ["final_filter_classification", "prefilter_classification"] },
-        { "key": "exec.install", "title": "Install filters", "stepType": "INSTRUCTION", "required": true, "instruction": "Install filters in the airflow direction marked by the manufacturer, fully seated, with all clamps engaged and no gaps." },
-        { "key": "exec.batch", "title": "Record filter details", "stepType": "TEXT", "required": false, "instruction": "Record filter manufacturer, product code and batch where shown." },
-        { "key": "exec.after_photo", "title": "Installed filters photo", "stepType": "PHOTO", "required": true, "instruction": "Photograph the installed filters with clamps engaged.", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Filters as left" }] },
-        { "key": "exec.disposal", "title": "Dispose of used filters", "stepType": "CHECK", "required": true, "instruction": "Used filters bagged and disposed of according to the site waste procedure." }
+        { "key": "exec.no_replacement_reason", "title": "Reason for no replacement", "stepType": "TEXT", "required": true, "showWhen": { "stepKey": "exec.decision", "in": ["NONE"] }, "instruction": "State why no filter needs replacing, with reference to the inspection findings and the measured pressure drop." },
+        { "key": "exec.filter_spec_check", "title": "Replacement matches specification", "stepType": "CHECK", "required": true, "showWhen": { "stepKey": "exec.decision", "in": ["BOTH", "PRE_ONLY", "FINAL_ONLY"] }, "instruction": "Confirm each replacement filter matches the specified classification and size before installation.", "oemValueKeys": ["final_filter_classification", "prefilter_classification"] },
+        { "key": "exec.install", "title": "Install filters", "stepType": "INSTRUCTION", "required": true, "showWhen": { "stepKey": "exec.decision", "in": ["BOTH", "PRE_ONLY", "FINAL_ONLY"] }, "instruction": "Install filters in the airflow direction marked by the manufacturer, fully seated, with all clamps engaged and no gaps." },
+        { "key": "exec.batch", "title": "Record filter details", "stepType": "TEXT", "required": false, "showWhen": { "stepKey": "exec.decision", "in": ["BOTH", "PRE_ONLY", "FINAL_ONLY"] }, "instruction": "Record filter manufacturer, product code and batch where shown." },
+        { "key": "exec.after_photo", "title": "Installed filters photo", "stepType": "PHOTO", "required": true, "showWhen": { "stepKey": "exec.decision", "in": ["BOTH", "PRE_ONLY", "FINAL_ONLY"] }, "instruction": "Photograph the installed filters with clamps engaged.", "evidence": [{ "kind": "PHOTO", "minCount": 1, "label": "Filters as left" }] },
+        { "key": "exec.disposal", "title": "Dispose of used filters", "stepType": "CHECK", "required": true, "showWhen": { "stepKey": "exec.decision", "in": ["BOTH", "PRE_ONLY", "FINAL_ONLY"] }, "instruction": "Used filters bagged and disposed of according to the site waste procedure." }
       ]
     },
     {
@@ -145,7 +147,7 @@
     { "criterionKey": "pf_dp_below_warning", "label": "Pre-filter DP below approved warning limit after the visit", "significance": "PRIMARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.pf_dp", "limit": { "parameterKey": "ahu.prefilter.dp", "level": "warning_high", "op": "lt" } },
     { "criterionKey": "fan_current_not_above_max", "label": "Fan motor current not above approved expected maximum", "significance": "SECONDARY", "kind": "WITHIN_LIMIT", "measurementKey": "post.fan_current", "limit": { "parameterKey": "ahu.supply_fan.motor_current", "level": "expected_max", "op": "lte" } },
     { "criterionKey": "ff_dp_stable", "label": "Final filter DP remains below warning limit through the post-maintenance observation window", "significance": "SECONDARY", "kind": "TELEMETRY_STABLE", "telemetry": { "parameterKey": "ahu.final_filter.dp", "limitLevelHigh": "warning_high" } },
-    { "criterionKey": "required_steps", "label": "Safety gates, inspection and restoration steps completed", "significance": "PRIMARY", "kind": "STEPS_COMPLETED", "stepKeys": ["prep.notify", "iso.loto", "insp.prefilter", "insp.final_filter", "insp.seals", "exec.decision", "exec.filter_spec_check", "exec.install", "restore.doors", "restore.unlock", "close.signoff"] },
+    { "criterionKey": "required_steps", "label": "Safety gates, inspection and restoration steps completed", "significance": "PRIMARY", "kind": "STEPS_COMPLETED", "stepKeys": ["prep.notify", "iso.loto", "insp.prefilter", "insp.final_filter", "insp.seals", "exec.decision", "exec.no_replacement_reason", "exec.filter_spec_check", "exec.install", "restore.doors", "restore.unlock", "close.signoff"] },
     { "criterionKey": "required_evidence", "label": "As-found and as-left photos present", "significance": "PRIMARY", "kind": "EVIDENCE_PRESENT", "stepKeys": ["insp.prefilter", "insp.final_filter", "exec.after_photo", "close.signoff"] },
     { "criterionKey": "no_open_major_defect", "label": "No unresolved MAJOR or CRITICAL finding", "significance": "PRIMARY", "kind": "NO_OPEN_DEFECT" }
   ],

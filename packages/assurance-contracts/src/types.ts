@@ -32,6 +32,9 @@ export interface SourceReference { referenceKey: string; section?: string; note?
 
 export interface ConfigurationCondition { option: string; in: string[] }
 
+/** Applies only when an earlier SELECTION or MULTI_SELECT step is answered with one of the values. */
+export interface AnswerCondition { stepKey: string; in: string[] }
+
 export interface Approval { approvedBy: string; approvedAt: string; approverRole?: string }
 
 // ---------------------------------------------------------------- templates
@@ -135,10 +138,19 @@ export type Condition =
   | { trend: { input: string; windowSeconds: number; minSamples: number; op: Comparator; right: Operand } }
   | { elapsedSince: { requirementKey: string; unit: 'days' | 'hours'; op: Comparator; right: Operand } }
   | { runtimeSince: { requirementKey: string; op: Comparator; right: Operand } }
+  | { cyclesSince: { requirementKey: string; parameterKey?: string; op: Comparator; right: Operand } }
+  | { eventSince: { requirementKey: string; eventTypes: AssetEventType[]; componentTypes?: string[]; op?: Comparator; right?: Operand } }
   | { state: { input: string; op: 'eq' | 'neq'; value: string | boolean | number } };
 
 export type RuleType =
-  | 'THRESHOLD' | 'OPERATING_RANGE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'CONDITION_BASED' | 'TREND' | 'MULTI_PARAMETER';
+  | 'THRESHOLD' | 'OPERATING_RANGE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'CYCLE_BASED' | 'EVENT_BASED' | 'CONDITION_BASED' | 'TREND' | 'MULTI_PARAMETER';
+
+/** Recorded asset events (asset_events) that event-based rules react to. */
+export const ASSET_EVENT_TYPES = ['EQUIPMENT_FAULT', 'ABNORMAL_SHUTDOWN', 'COMPONENT_REPLACED', 'COMMISSIONED', 'RECOMMISSIONED', 'MAJOR_REPAIR'] as const;
+export type AssetEventType = (typeof ASSET_EVENT_TYPES)[number];
+
+/** How a maintenance requirement was triggered (maintenance_recommendations.trigger_kind). */
+export type TriggerKind = 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'CYCLE_BASED' | 'EVENT_BASED' | 'MANUAL' | 'CORRECTIVE';
 
 export type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
 
@@ -193,7 +205,8 @@ export interface EngineeringRule {
 // ---------------------------------------------------------------- procedures
 
 export type ProcedurePhase = 'PREPARATION' | 'PRE_MEASUREMENT' | 'INSPECTION' | 'EXECUTION' | 'POST_MEASUREMENT' | 'CLOSE_OUT';
-export type StepType = 'SAFETY_GATE' | 'INSTRUCTION' | 'CHECK' | 'SELECTION' | 'MEASUREMENT' | 'TEXT' | 'PHOTO' | 'SIGNOFF';
+export type StepType =
+  | 'SAFETY_GATE' | 'INSTRUCTION' | 'CHECK' | 'SELECTION' | 'MULTI_SELECT' | 'MEASUREMENT' | 'TEXT' | 'DATE' | 'SCAN' | 'PHOTO' | 'FILE' | 'SIGNOFF';
 export type DefectLevel = 'NONE' | 'MINOR' | 'MAJOR' | 'CRITICAL';
 export type MeasurementPhase = 'PRE' | 'DURING' | 'POST';
 export type MeasurementMethod = 'MANUAL_INSTRUMENT' | 'TELEMETRY_WINDOW' | 'BMS_READING' | 'VFD_READING';
@@ -206,6 +219,14 @@ export interface ProcedureStep {
   required: boolean;
   safetyCritical?: boolean;
   condition?: ConfigurationCondition;
+  /** Answer-based condition: the step applies only when an earlier step was answered so. */
+  showWhen?: AnswerCondition;
+  /** DATE steps. */
+  dateMode?: 'DATE' | 'DATETIME';
+  /** MULTI_SELECT steps: options to choose to complete the step (default 1). */
+  minSelections?: number;
+  /** SCAN steps. */
+  scan?: { format?: 'QR' | 'BARCODE' | 'ANY'; mustMatch?: 'ASSET_TAG' };
   options?: { value: string; label: string; defect?: DefectLevel }[];
   measurement?: {
     measurementKey: string;
@@ -268,7 +289,7 @@ export interface MaintenanceProcedure {
   equipmentTypes: string[];
   componentTypes?: string[];
   requirementKeys: string[];
-  triggers?: { kind: 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'MANUAL' | 'CORRECTIVE'; ruleKey?: string; description: string }[];
+  triggers?: { kind: TriggerKind; ruleKey?: string; description: string }[];
   competency: string[];
   estimatedDurationMinutes?: number | null;
   tools: { key: string; label: string; calibrationRequired: boolean; condition?: ConfigurationCondition }[];
@@ -283,7 +304,7 @@ export interface MaintenanceProcedure {
     siteRulesApply?: boolean;
   };
   oemValuesRequired?: { key: string; label: string; unit?: string; usedIn: string[]; blocking?: boolean; condition?: ConfigurationCondition }[];
-  sections: { key: string; title: string; phase: ProcedurePhase; condition?: ConfigurationCondition; steps: ProcedureStep[] }[];
+  sections: { key: string; title: string; phase: ProcedurePhase; condition?: ConfigurationCondition; showWhen?: AnswerCondition; steps: ProcedureStep[] }[];
   acceptanceCriteria: AcceptanceCriterion[];
   verification: {
     supervisorReviewRequired: boolean;
@@ -307,7 +328,7 @@ export interface MaintenanceRequirement {
   maintenanceCategory?: string;
   activity: string;
   objective: string;
-  triggers: { kind: 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'MANUAL' | 'CORRECTIVE'; ruleKey?: string; intervalSetting?: string; description?: string }[];
+  triggers: { kind: TriggerKind; ruleKey?: string; intervalSetting?: string; description?: string }[];
   competency: string[];
   procedureKey: string;
   verificationMethod: string;

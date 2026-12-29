@@ -161,6 +161,62 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** ADR-016 deferred semantic retrieval until an embedding model is chosen. Milestone 1 needs search. **Decision.** Structured filters and exact keys first, then Postgres full-text search (`english`, GIN indexes) over items and extracted document text, with snippets and page hints. Results are APPROVED-only unless drafts are asked for, and the response states when nothing approved matches. pgvector embeddings (the optional `knowledge_chunks`) and AI-written answers come with Milestone 5, after a provider decision. **Consequences.** Search is deterministic, explainable and free of external calls. It misses synonyms and paraphrases that embeddings would catch; exact keys and the relationship context cover the engineering lookups that matter most.
 
+### ADR-032: Asset events as an append-only, voidable log in asset-service
+
+**Context.** Event-based rules need faults, shutdowns, replacements and commissioning, and the brief forbids overwriting evidence. **Decision.** `asset_events` is owned by asset-service, next to the asset and its components. Rows are never updated or deleted, apart from a single void with a reason, and triggers and CHECKs enforce this. Recording or voiding emits `AssetEventRecorded`, and monitoring re-evaluates on it. A rule counts the valid events after the requirement's last ASSURED completion. **Consequences.** Mistakes stay visible, with who voided them and why. Event-based anomalies raise and clear within seconds. Telemetry-derived events (`source = TELEMETRY`) can be added later without a schema change.
+
+### ADR-033: Usage computed in telemetry-service SQL, as a lower bound under gaps
+
+**Context.** Runtime and start counts were placeholders (`runtimeHoursSince: null`). Moving months of samples to monitoring for each evaluation would not scale. **Decision.** telemetry-service computes runtime, starts and missing time in one window-function query over the mapped run-status readings. The earlier reading holds for at most the data point's staleness setting. `usageFromSamples` in assurance-core is the reference, and the live check compares the two. An incomplete count is a lower bound: comparisons that a larger true value could not overturn are decided, and the rest are NOT_EVALUABLE. **Consequences.** Telemetry gaps cannot silently postpone due maintenance, and they never make a maintenance item look not due when it is. Long periods on many assets will need a daily usage rollup.
+
+### ADR-034: Context-aware priority that criticality can only raise
+
+**Context.** The brief asks for priority that reflects the asset's and the area's importance. A low criticality must not hide a critical finding. **Decision.** Severity gives the base. The higher of the asset's and the served areas' assessed criticality raises it: HIGH raises it one level, up to HIGH, and CRITICAL raises it one level, up to EMERGENCY. LOW, MEDIUM and unassessed keep the base. The reasons are recorded. **Consequences.** It is explainable and conservative. The supervisor can still change the priority. Occupancy is recorded in the context, but it does not change the priority yet.
+
+### ADR-035: A frozen, hashed recommendation basis assembled from records
+
+**Context.** Approved rules must produce *traceable* requirements, and AI must not invent engineering content. **Decision.** When a recommendation is proposed, assurance-service assembles its basis from records: trigger, requirement, procedure output for the asset's configuration, cited sources with their status, the tenant's approved knowledge, priority reasons, and gaps. It stores the basis with its SHA-256, and a trigger refuses later changes. Reads re-verify the hash. **Consequences.** Anyone can see why the work was proposed and what is still unapproved, as it stood at that moment. Later approvals do not rewrite history; a new anomaly produces a new basis.
+
+### ADR-036: Tenant procedure versions on the existing schema; approval publishes
+
+**Context.** Milestone 3 needs procedures that engineers can build and approve. Procedures already had a schema, version rows, approved-is-immutable triggers and an issue path, but no way to become APPROVED. **Decision.** Tenant procedures are rows in the same `maintenance_procedures` tables, keyed like the platform ones. A version moves DRAFT → IN_REVIEW → APPROVED, and approval by a second engineer is the publication: it supersedes the previous published version, and a partial unique index allows one published version per procedure. Platform versions are adopted, never edited. Work uses the published tenant version, then a tenant version under review (simulation), then the platform version, and never a tenant draft. **Consequences.** There is no new service, format or issue path, and readiness and inspections work unchanged with tenant content. There is no separate publish step: what a reviewer approves is what technicians get.
+
+### ADR-037: Four eyes over every editor, a frozen review and approved sources
+
+**Context.** A procedure is safety-critical engineering content, and the brief says only approved knowledge is authoritative. **Decision.** Every editor of a version is recorded. The approver must differ from the author, the editors and the submitter (CHECK and API). A version under review cannot change (trigger), and the approval stores the document's SHA-256. Submission requires clearing the `illustrative` flag, at least one source and a change note. Approval requires every cited source to be an APPROVED document in the catalogue, and re-runs the checks. **Consequences.** Approval binds to exactly what was reviewed, and adapting an illustrative example becomes a deliberate, attributable step. Teams need at least two HVAC engineers, and the cited documents must go through the document workflow first.
+
+### ADR-038: Save drafts as they are; one shared checker
+
+**Context.** A procedure is a large nested document, and building it step by step passes through states that fail validation. **Decision.** Drafts are saved even when they fail the checks, and the issues are returned. Only submission requires a clean check. The checks are a pure function (`checkProcedure`) in assurance-core, run against the templates and the catalogue, and asserted over the platform procedures. Preview and compare need a schema-valid document. **Consequences.** Engineers can save their work at any point, and the same rules apply to platform content and tenant versions. The contracts content test keeps its own copy of these checks, which must be kept in step.
+
+### ADR-039: Answer conditions on earlier choice steps, evaluated everywhere from the answers
+
+**Context.** Milestone 4 needs forms that follow what the technician finds, not only the asset's configuration. A form engine with arbitrary expressions would make procedures hard to review and the engine hard to trust. **Decision.** A step or section may carry `showWhen: {stepKey, in}` on an earlier SELECTION or MULTI_SELECT step, and nothing more expressive. One pure function (`formActivity`) decides which steps apply from the current answers. The inspection service uses it to refuse input to steps that do not apply, the engine uses it for required steps, evidence and measurement criteria, and the browser uses a copy of it to show the form offline. A step that does not apply is not required, and its measurement criteria are NOT_APPLICABLE. **Consequences.** Reviewers can read every condition, and the builder checks them like any other reference. An answer change never deletes evidence (responses are append-only). Complex logic (AND/OR of several answers, numeric thresholds on answers) is not possible, by design: numeric limits stay in approved limit sets.
+
+### ADR-040: Offline capture through a device outbox and an append-only sync batch
+
+**Context.** Plant rooms often have no signal, and a technician's input must not be lost or silently changed. Client mutation ids already made each write idempotent. **Decision.** All input on the inspection form goes to a device outbox (IndexedDB) first and is sent when there is a connection, so there is one path online and offline. The server applies a batch in capture order through the same checks as online input, each item in its own savepoint. It keeps the device time of capture, refuses capture times before the inspection started or in the future, and stores every item's result in an append-only `inspection_sync_batches` row. An `OFFLINE_SYNC` event goes into the record history. Conflicts are resolved by capture time: an offline value older than the current one is not applied, and is kept in the batch. **Consequences.** Nothing captured in the field disappears without trace, and a reviewer can see what arrived offline and when it was captured. Starting, telemetry capture, sign-off and submission stay online. There is no merge UI. Without a service worker, the page must already be open when coverage is lost.
+
+### ADR-041: Field types checked by one pure function; scan matched to the asset
+
+**Context.** The brief asks for date/time, multi-select, file and QR fields. Validation spread over the web, the DTOs and the service would drift. **Decision.** New step types MULTI_SELECT, DATE (date or date-time with offset), SCAN and FILE. `checkAnswer` in assurance-core normalises and checks every value answer. A SCAN step can require the code to identify the asset: its tag, its id, or a link carrying either. A FILE step is completed only once a DOCUMENT is attached. Codes are read with the browser's own BarcodeDetector where available, and typed otherwise. **Consequences.** Online and synced input are checked identically. A wrong-unit scan is refused at the point of work. No scanning library was added, and browsers without BarcodeDetector need the code typed.
+
+### ADR-042: Clarification is a question on the record, not a status
+
+**Context.** Doc 21 found no way to ask the technician something without returning the work, which reopens the inspection and resets the outcome. **Decision.** A clarification request is its own row (`clarification_requests`) on the submitted inspection, asked by a reviewer who did not perform the work and answered once by someone who did. Neither the question nor the answer can change (trigger), and both go into the hash-chained history. Open questions block VERIFY and the engineering review; REJECT and RETURN stay available. No new verification status was added. **Consequences.** A reviewer can resolve a doubt in minutes without unpicking the inspection, and the exchange is part of the evidence. An answer is text: further evidence still means returning the work.
+
+### ADR-043: The verification report is canonical JSON, issued as an immutable file; print for PDF
+
+**Context.** The report must be one document an auditor can trust, and the phase forbids new services. The Phase 1 table `assurance_reports` (content-addressed file, SHA-256) had not been used. **Decision.** The report is built from the stored records as `hvactor.assurance.verification-report/v1` JSON and re-hashes every evidence file while it is built. Issuing stores the canonical bytes in the content-addressed file store, records them in `assurance_reports` (new scope `RECORD`, append-only), and writes `REPORT_ISSUED` with the hash into the record history. Reads re-hash the file. The web page is a printable layout, and the browser makes the PDF. **Consequences.** No PDF library, no headless browser and no new table. The JSON is the authoritative form, and its hash can be checked by anyone with `canonicalJson`. A printed PDF is a convenience copy, not hashed.
+
+### ADR-044: Knowledge answers are quoted by default; a model is optional and checked
+
+**Context.** ADR-016 and ADR-031 deferred AI-assisted answers until a provider decision. The brief allows AI assistance but forbids invented thresholds, and only approved knowledge is authoritative. **Decision.** The assistant answers only from passages of approved items and approved document versions that are relevant to the question, and every statement cites its passages. The default answer quotes sentences verbatim (no model, no external call). A model (Anthropic, `claude-opus-5-6` by default, through the official SDK) is used only when `KNOWLEDGE_ANSWER_PROVIDER=anthropic`. Whatever it writes passes `checkGrounding`: every statement cites offered passages, and every number appears in a passage it cites. Otherwise the quoted answer is returned with the reason. Every question and answer is logged append-only with its passages. Server-side model fallbacks are not used: the quoted answer is the fallback. **Consequences.** Without a model, answers are deterministic, cheap and verifiable, but terse. With one, answers read better, and a value that the approved knowledge does not contain cannot reach the user. The check cannot judge meaning, so the citations stay visible. Embeddings are still deferred.
+
+### ADR-045: Scenarios run through the API in a local tenant with labelled test values
+
+**Context.** The brief asks for end-to-end demonstrations, which need approved limits, settings and OEM values, but the platform content must stay DRAFT with no numbers (ADR-010). **Decision.** `pnpm scenarios` drives the five scenarios through the gateway as the six local users. It refuses to run against anything but localhost. Each value a workflow needs is proposed by one engineer and approved by another through the normal API, from `scripts/scenarios/fixtures.mjs`. Every value is labelled "SCENARIO TEST VALUE: local test data, not engineering guidance" and cites the local document `SCENARIO.TEST.SOURCE`. The database is used only to check what the API must refuse. **Consequences.** The scenarios exercise the same approval, readiness and verification paths as real work, and nothing in `content/` gains a number. Each run leaves append-only records in the local tenant, which only a database reset removes.
+
 ---
 
 ## Alternatives considered
@@ -211,3 +267,28 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 030 | Store files in Postgres (`bytea`) | Bloats backups and the shared database; content-addressed files keep the same integrity guarantee. |
 | 030 | External extraction service (Tika, cloud document AI) | Another service or an external call for every upload; the in-process readers cover the formats engineers use now. |
 | 031 | pgvector now, with a local embedding model | Model choice and hosting are undecided (ADR-016), and embeddings would be computed again when the model changes. |
+| 032 | Edit or delete wrong events | Destroys the evidence of what was believed when work was proposed; voiding keeps it. |
+| 032 | Events in monitoring-service | Events reference components and are entered with the asset; monitoring only reads them. |
+| 033 | Fetch raw samples into monitoring | Months of readings per evaluation; the database computes the same totals in one query. |
+| 033 | Treat gaps as not running (or as running) | Either guess changes the outcome; a lower bound decides only what the data supports. |
+| 034 | Criticality lowers priority too | A low-criticality label would suppress a critical finding. |
+| 035 | Recompute the basis on each view | The explanation would change as content changes, and could no longer show what the decision rested on. |
+| 036 | A separate publish step after approval | Two decisions for one fact; what the reviewer approved could differ from what is published. |
+| 036 | Let tenants edit platform procedures in place | Platform content is shared and illustrative; changes would leak across tenants and lose the origin. |
+| 037 | Approver only differs from the author | An engineer who edited a colleague's draft could approve their own changes. |
+| 038 | Validate on every save | Engineers could not save half-built procedures; work would be lost or kept outside the system. |
+| 039 | A general expression language for conditions (JSONLogic and similar) | Harder to review and to check against the procedure; numeric conditions on answers would bring thresholds into procedures. |
+| 039 | Remove the answers of steps that stop applying | Destroys evidence of what was recorded; append-only responses keep it and the engine ignores it. |
+| 040 | Separate offline and online code paths | Two sets of checks to keep in step; offline input would be validated differently from online input. |
+| 040 | Last write wins by arrival time | A device syncing late would overwrite newer answers with older ones. |
+| 040 | Drop refused offline items | Field input would disappear without a trace; the batch keeps every item and why it was refused. |
+| 041 | A JavaScript barcode library | A new dependency and bundle size for a convenience; typing the printed code always works. |
+| 042 | A new verification status (CLARIFICATION_REQUESTED) | Another state in a model whose transitions are already safety rules; questions on a record are data, not a state. |
+| 042 | Use RETURN for questions | Reopens the inspection and resets the outcome for what may be a one-line answer. |
+| 043 | Server-side PDF (headless browser or PDF library) | A heavy dependency or a new service for a copy that cannot be hashed more usefully than the JSON. |
+| 043 | Store only the hash, rebuild the report on demand | The rebuilt report would change as records change; the issued bytes are what was stated. |
+| 044 | Let the model answer from its own knowledge, with citations where possible | Unapproved engineering knowledge would reach technicians looking authoritative. |
+| 044 | Trust the model's citations | A cited passage that lacks the stated value is exactly an invented threshold; the check makes it a refusal. |
+| 044 | OR-ed full-text matching without a relevance rule | One shared word ("causes") made unrelated approved text an answer. |
+| 045 | Seed approved values and records directly in the database for the scenarios | Would bypass the four-eyes approval, readiness and status checks the scenarios exist to prove. |
+| 045 | Put example limits in platform content for the demo | Illustrative numbers would read as engineering guidance (ADR-010). |

@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentPrincipal, Roles, type Principal } from '@tscrm/service-kit';
-import { AddLinkDto, AddSourceDto, ContextQuery, CreateKnowledgeItemDto, DecisionDto, ListKnowledgeQuery, ReasonDto, SearchQuery, UpdateKnowledgeItemDto } from './knowledge.dto';
+import { AddLinkDto, AddSourceDto, AskDto, ContextQuery, CreateKnowledgeItemDto, DecisionDto, ListKnowledgeQuery, ReasonDto, SearchQuery, UpdateKnowledgeItemDto } from './knowledge.dto';
+import { AnswerService } from './answer.service';
 import { KnowledgeService } from './knowledge.service';
 import { RetrievalService } from './retrieval.service';
 
@@ -16,6 +17,7 @@ export class KnowledgeController {
   constructor(
     private readonly knowledge: KnowledgeService,
     private readonly retrieval: RetrievalService,
+    private readonly answers: AnswerService,
   ) {}
 
   @Get()
@@ -38,6 +40,22 @@ export class KnowledgeController {
   @Get('context')
   context(@CurrentPrincipal() p: Principal, @Query() q: ContextQuery) {
     return this.retrieval.context(p, q);
+  }
+
+  /**
+   * Ask a question of APPROVED knowledge. Every statement of the answer cites the approved
+   * passage it rests on; with nothing approved, nothing is answered. Logged (append-only).
+   */
+  @Post('ask')
+  @HttpCode(200)
+  ask(@CurrentPrincipal() p: Principal, @Body() dto: AskDto) {
+    return this.answers.ask(p, dto);
+  }
+
+  /** Recent questions: your own, or everyone's for an HVAC engineer (to see where knowledge is missing). */
+  @Get('answers')
+  answerHistory(@CurrentPrincipal() p: Principal) {
+    return this.answers.history(p);
   }
 
   @Get(':id')

@@ -279,6 +279,24 @@ enum TriggerKind {
   RUNTIME_BASED
   MANUAL
   CORRECTIVE
+  CYCLE_BASED
+  EVENT_BASED
+}
+
+/// Recorded equipment events that event-based rules react to (doc 23).
+enum AssetEventType {
+  EQUIPMENT_FAULT
+  ABNORMAL_SHUTDOWN
+  COMPONENT_REPLACED
+  COMMISSIONED
+  RECOMMISSIONED
+  MAJOR_REPAIR
+}
+
+enum AssetEventSource {
+  MANUAL
+  TELEMETRY
+  SYSTEM
 }
 
 enum Priority {
@@ -418,6 +436,8 @@ enum ReportScope {
   SYSTEM
   FACILITY
   CUSTOMER
+  /// One assurance record (the verification report).
+  RECORD
 }
 
 // ============================================================ asset structure
@@ -610,6 +630,7 @@ model Asset {
   recommendations    MaintenanceRecommendation[]
   records            AssuranceRecord[]
   criticalityHistory CriticalityAssessment[]
+  events             AssetEvent[]
 
   @@unique([companyId, assetTag])
   @@unique([companyId, fsmEquipmentId])
@@ -679,9 +700,39 @@ model AssetComponent {
   asset    Asset            @relation(fields: [assetId], references: [id])
   parent   AssetComponent?  @relation("ComponentTree", fields: [parentComponentId], references: [id])
   children AssetComponent[] @relation("ComponentTree")
+  events   AssetEvent[]
 
   @@unique([assetId, templateComponentKey])
   @@map("asset_components")
+}
+
+/// Append-only log of equipment events (fault, abnormal shutdown, component replacement,
+/// commissioning). A wrong record is voided (reason kept), never edited or deleted.
+model AssetEvent {
+  id            String           @id @default(uuid())
+  companyId     String           @map("company_id")
+  assetId       String           @map("asset_id")
+  componentId   String?          @map("component_id")
+  /// Copied from the component (or given) so event rules can match on it.
+  componentType String?          @map("component_type")
+  eventType     AssetEventType   @map("event_type")
+  occurredAt    DateTime         @map("occurred_at")
+  source        AssetEventSource @default(MANUAL)
+  description   String?
+  /// External reference: BMS alarm id, work order number, commissioning report key.
+  externalRef   String?          @map("external_ref")
+  recordedBy    String           @map("recorded_by")
+  recordedAt    DateTime         @default(now()) @map("recorded_at")
+  voidedAt      DateTime?        @map("voided_at")
+  voidedBy      String?          @map("voided_by")
+  voidReason    String?          @map("void_reason")
+
+  asset     Asset           @relation(fields: [assetId], references: [id])
+  component AssetComponent? @relation(fields: [componentId], references: [id])
+
+  @@index([assetId, occurredAt])
+  @@index([companyId, occurredAt])
+  @@map("asset_events")
 }
 
 // ============================================================ specifications, parameters, limits, settings
@@ -792,38 +843,38 @@ model AssetSetting {
 /// calculation. Files are kept as append-only versions (engineering_document_versions).
 /// `status` is the approval of the record; `verified` mirrors it for Phase 1 callers.
 model EngineeringReference {
-  id                 String         @id @default(uuid())
-  companyId          String?        @map("company_id")
-  referenceKey       String         @map("reference_key")
-  kind               KnowledgeKind
-  title              String
+  id                String         @id @default(uuid())
+  companyId         String?        @map("company_id")
+  referenceKey      String         @map("reference_key")
+  kind              KnowledgeKind
+  title             String
   /// Manufacturer or issuing organisation.
-  publisher          String?
-  documentNumber     String?        @map("document_number")
-  edition            String?
-  section            String?
-  url                String?
+  publisher         String?
+  documentNumber    String?        @map("document_number")
+  edition           String?
+  section           String?
+  url               String?
   /// Object storage key (MinIO/GCS) of the controlled copy.
-  storageKey         String?        @map("storage_key")
-  sha256             String?
-  verified           Boolean        @default(false)
-  verifiedBy         String?        @map("verified_by")
-  createdAt          DateTime       @default(now()) @map("created_at")
-  description        String?
-  publicationDate    DateTime?      @map("publication_date")
-  effectiveDate      DateTime?      @map("effective_date")
-  equipmentTypeKeys  String[]       @default([]) @map("equipment_type_keys")
-  componentTypes     String[]       @default([]) @map("component_types")
-  parameterKeys      String[]       @default([]) @map("parameter_keys")
-  status             ApprovalStatus @default(DRAFT)
-  createdBy          String?        @map("created_by")
-  submittedBy        String?        @map("submitted_by")
-  submittedAt        DateTime?      @map("submitted_at")
-  approvalId         String?        @map("approval_id")
-  approvedBy         String?        @map("approved_by")
-  approvedAt         DateTime?      @map("approved_at")
-  lastReviewedAt     DateTime?      @map("last_reviewed_at")
-  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at")
+  storageKey        String?        @map("storage_key")
+  sha256            String?
+  verified          Boolean        @default(false)
+  verifiedBy        String?        @map("verified_by")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  description       String?
+  publicationDate   DateTime?      @map("publication_date")
+  effectiveDate     DateTime?      @map("effective_date")
+  equipmentTypeKeys String[]       @default([]) @map("equipment_type_keys")
+  componentTypes    String[]       @default([]) @map("component_types")
+  parameterKeys     String[]       @default([]) @map("parameter_keys")
+  status            ApprovalStatus @default(DRAFT)
+  createdBy         String?        @map("created_by")
+  submittedBy       String?        @map("submitted_by")
+  submittedAt       DateTime?      @map("submitted_at")
+  approvalId        String?        @map("approval_id")
+  approvedBy        String?        @map("approved_by")
+  approvedAt        DateTime?      @map("approved_at")
+  lastReviewedAt    DateTime?      @map("last_reviewed_at")
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at")
 
   specifications AssetSpecification[]
   knowledgeItems KnowledgeItem[]
@@ -1596,17 +1647,30 @@ model MaintenanceProcedure {
 
 /// A procedure version IS the digital inspection template version. Immutable once APPROVED.
 model MaintenanceProcedureVersion {
-  id             String         @id @default(uuid())
-  procedureId    String         @map("procedure_id")
-  version        String
-  status         ApprovalStatus @default(DRAFT)
-  document       Json
-  documentSha256 String         @map("document_sha256")
-  approvalId     String?        @map("approval_id")
-  createdBy      String?        @map("created_by")
-  createdAt      DateTime       @default(now()) @map("created_at")
+  id               String         @id @default(uuid())
+  procedureId      String         @map("procedure_id")
+  version          String
+  status           ApprovalStatus @default(DRAFT)
+  document         Json
+  documentSha256   String         @map("document_sha256")
+  approvalId       String?        @map("approval_id")
+  createdBy        String?        @map("created_by")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  /// Builder workflow (doc 24): the version this one was copied from, what changed and why.
+  basedOnVersionId String?        @map("based_on_version_id")
+  changeNote       String?        @map("change_note")
+  /// Everyone who edited the document; none of them may approve it (CHECK in SQL).
+  contributors     String[]       @default([])
+  updatedBy        String?        @map("updated_by")
+  updatedAt        DateTime?      @map("updated_at")
+  submittedBy      String?        @map("submitted_by")
+  submittedAt      DateTime?      @map("submitted_at")
+  approvedBy       String?        @map("approved_by")
+  approvedAt       DateTime?      @map("approved_at")
 
-  procedure   MaintenanceProcedure @relation(fields: [procedureId], references: [id])
+  procedure   MaintenanceProcedure          @relation(fields: [procedureId], references: [id])
+  basedOn     MaintenanceProcedureVersion?  @relation("ProcedureVersionLineage", fields: [basedOnVersionId], references: [id])
+  derived     MaintenanceProcedureVersion[] @relation("ProcedureVersionLineage")
   records     AssuranceRecord[]
   inspections InspectionInstance[]
 
@@ -1631,6 +1695,10 @@ model MaintenanceRecommendation {
   decidedBy            String?              @map("decided_by")
   decidedAt            DateTime?            @map("decided_at")
   decisionComment      String?              @map("decision_comment")
+  /// What the recommendation rests on (doc 23 §5): trigger, requirement, procedure output,
+  /// sources, priority reasons and gaps. Written once with its SHA-256.
+  basis                Json?
+  basisSha256          String?              @map("basis_sha256")
 
   asset              Asset                         @relation(fields: [assetId], references: [id])
   requirementVersion MaintenanceRequirementVersion @relation(fields: [requirementVersionId], references: [id])
@@ -1682,6 +1750,7 @@ model AssuranceRecord {
   inspections        InspectionInstance[]
   evidence           EvidenceItem[]
   evaluations        VerificationEvaluation[]
+  clarifications     ClarificationRequest[]
   events             AssuranceRecordEvent[]
 
   @@unique([companyId, recordNumber])
@@ -1734,9 +1803,40 @@ model InspectionInstance {
   responses        InspectionResponse[]
   measurements     InspectionMeasurement[]
   findings         InspectionFinding[]
+  syncBatches      InspectionSyncBatch[]
+  clarifications   ClarificationRequest[]
 
   @@index([assuranceRecordId])
   @@map("inspection_instances")
+}
+
+/// Append-only: one upload of answers, measurements and evidence captured offline on a device.
+/// Every item is kept in results, including items refused or in conflict, so nothing captured
+/// in the field is lost silently. Items that were applied point back here (sync_batch_id).
+model InspectionSyncBatch {
+  id            String   @id @default(uuid())
+  companyId     String   @map("company_id")
+  inspectionId  String   @map("inspection_id")
+  /// Client-generated: a batch sent twice is applied once and answered with the stored results.
+  clientBatchId String   @unique @map("client_batch_id")
+  /// Client-generated id of the browser or device that captured the items.
+  deviceId      String?  @map("device_id")
+  submittedBy   String   @map("submitted_by")
+  receivedAt    DateTime @default(now()) @map("received_at")
+  itemCount     Int      @map("item_count")
+  applied       Int
+  replayed      Int
+  rejected      Int
+  /// [{clientMutationId, type, stepKey, capturedAt, status, message?, item}], evidence without its bytes (sha256 instead).
+  results       Json
+
+  inspection   InspectionInstance      @relation(fields: [inspectionId], references: [id])
+  responses    InspectionResponse[]
+  measurements InspectionMeasurement[]
+  evidence     EvidenceItem[]
+
+  @@index([inspectionId, receivedAt])
+  @@map("inspection_sync_batches")
 }
 
 /// Append-only: a correction is a new revision; the latest revision per step is current.
@@ -1753,9 +1853,12 @@ model InspectionResponse {
   respondedAt      DateTime @map("responded_at")
   /// Client-generated id for offline replay; duplicates are ignored.
   clientMutationId String   @unique @map("client_mutation_id")
+  /// Set when the answer was captured offline: responded_at is then the device time of capture.
+  syncBatchId      String?  @map("sync_batch_id")
   createdAt        DateTime @default(now()) @map("created_at")
 
-  inspection InspectionInstance @relation(fields: [inspectionId], references: [id])
+  inspection InspectionInstance   @relation(fields: [inspectionId], references: [id])
+  syncBatch  InspectionSyncBatch? @relation(fields: [syncBatchId], references: [id], onDelete: Restrict)
 
   @@unique([inspectionId, stepKey, revision])
   @@map("inspection_responses")
@@ -1780,10 +1883,13 @@ model InspectionMeasurement {
   operatingConditionConfirmed Boolean?          @map("operating_condition_confirmed")
   recordedBy                  String            @map("recorded_by")
   clientMutationId            String            @unique @map("client_mutation_id")
+  /// Set when the measurement was captured offline.
+  syncBatchId                 String?           @map("sync_batch_id")
   createdAt                   DateTime          @default(now()) @map("created_at")
 
   inspection InspectionInstance     @relation(fields: [inspectionId], references: [id])
   instrument MeasurementInstrument? @relation(fields: [instrumentId], references: [id])
+  syncBatch  InspectionSyncBatch?   @relation(fields: [syncBatchId], references: [id], onDelete: Restrict)
 
   @@unique([inspectionId, measurementKey, revision])
   @@map("inspection_measurements")
@@ -1826,9 +1932,14 @@ model EvidenceItem {
   fsmJobPhotoId     String?      @map("fsm_job_photo_id")
   capturedAt        DateTime     @map("captured_at")
   capturedBy        String       @map("captured_by")
+  /// Client-generated id, so an upload retried after a lost connection is stored once.
+  clientMutationId  String?      @unique @map("client_mutation_id")
+  /// Set when the evidence was captured offline.
+  syncBatchId       String?      @map("sync_batch_id")
   createdAt         DateTime     @default(now()) @map("created_at")
 
-  record AssuranceRecord? @relation(fields: [assuranceRecordId], references: [id])
+  record    AssuranceRecord?     @relation(fields: [assuranceRecordId], references: [id])
+  syncBatch InspectionSyncBatch? @relation(fields: [syncBatchId], references: [id], onDelete: Restrict)
 
   @@index([assuranceRecordId])
   @@index([inspectionId, stepKey])
@@ -1994,4 +2105,53 @@ model IdempotencyKey {
 
   @@unique([companyId, key])
   @@map("idempotency_keys")
+}
+
+/// A reviewer's question about a submitted inspection, answered once by someone who performed
+/// the work (doc 26 §2). Open questions block verification; the question never changes and the
+/// answer, once given, never changes.
+model ClarificationRequest {
+  id                String    @id @default(uuid())
+  companyId         String    @map("company_id")
+  assuranceRecordId String    @map("assurance_record_id")
+  inspectionId      String    @map("inspection_id")
+  /// The step the question is about, if any.
+  stepKey           String?   @map("step_key")
+  question          String
+  requestedBy       String    @map("requested_by")
+  requestedAt       DateTime  @default(now()) @map("requested_at")
+  answer            String?
+  answeredBy        String?   @map("answered_by")
+  answeredAt        DateTime? @map("answered_at")
+
+  record     AssuranceRecord    @relation(fields: [assuranceRecordId], references: [id])
+  inspection InspectionInstance @relation(fields: [inspectionId], references: [id])
+
+  @@index([assuranceRecordId, requestedAt])
+  @@map("clarification_requests")
+}
+
+/// What the knowledge assistant answered, from which approved passages (doc 26 §4). Append-only,
+/// so an answer someone acted on can always be traced to the knowledge versions it cited.
+model KnowledgeAnswer {
+  id             String   @id @default(uuid())
+  companyId      String   @map("company_id")
+  askedBy        String   @map("asked_by")
+  question       String
+  /// Equipment type, component and parameter the question was narrowed to.
+  filters        Json
+  /// EXTRACTIVE (quoted passages, no model) or MODEL (written by a language model, checked).
+  mode           String
+  model          String?
+  /// The approved passages offered as evidence, with item/document versions and hashes.
+  passages       Json
+  /// Statements of the answer, each with the passage ids it rests on.
+  statements     Json
+  answered       Boolean
+  /// Why a model answer was discarded and the extractive answer returned instead.
+  fallbackReason String?  @map("fallback_reason")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, createdAt])
+  @@map("knowledge_answers")
 }

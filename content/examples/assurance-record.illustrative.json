@@ -71,7 +71,7 @@
   },
   "procedure": {
     "procedureKey": "AHU.PROC.FILTER_INSPECT_REPLACE",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "versionId": "pv-0001",
     "oemValuesUsed": {
       "final_filter_recommended_final_dp": {

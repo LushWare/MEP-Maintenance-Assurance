@@ -86,8 +86,10 @@ if (fromEmpty) {
     const want = await catalog(expected);
     const have = await catalog(db);
     const diffs = [];
+    // Deferring a foreign key to commit is SQL-managed (Prisma cannot express it): compare without it.
+    const undeferred = (v) => v?.replace(/ DEFERRABLE( INITIALLY (DEFERRED|IMMEDIATE))?$/, '');
     for (const kind of ['columns', 'enums', 'indexes', 'keys']) {
-      for (const [k, v] of want[kind]) if (have[kind].get(k) !== v) diffs.push(`${kind} ${k}: schema.prisma ${v}, migrations ${have[kind].get(k) ?? 'missing'}`);
+      for (const [k, v] of want[kind]) if ((kind === 'keys' ? undeferred(have[kind].get(k)) : have[kind].get(k)) !== v) diffs.push(`${kind} ${k}: schema.prisma ${v}, migrations ${have[kind].get(k) ?? 'missing'}`);
     }
     for (const [k] of have.columns) if (want.tables.has(k.split('.')[0]) && !want.columns.has(k)) diffs.push(`column ${k} is in the migrations but not in schema.prisma`);
     for (const [k, v] of have.enums) if (!want.enums.has(k)) diffs.push(`enum ${k} (${v}) is in the migrations but not in schema.prisma`);
@@ -287,6 +289,123 @@ await expectOk('full-text index answers a knowledge query', async () => {
   const r = await q(`SELECT id FROM knowledge_items WHERE to_tsvector('english', coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(body, '')) @@ websearch_to_tsquery('english', 'filter loading')`);
   if (r.rows.length < 2) throw new Error(`found ${r.rows.length}`);
 });
+
+console.log('7. rule triggers, asset events, recommendation basis');
+const assetEvent = (id, type, extra = {}) => q(`INSERT INTO asset_events (id, company_id, asset_id, component_type, event_type, occurred_at, recorded_by, voided_at, voided_by, void_reason)
+  VALUES ($1, $2, 'a1', 'BELT_DRIVE', $3, $4, 'tech-1', $5, $6, $7)`, [id, C, type, extra.occurredAt ?? new Date(Date.now() - 3600_000).toISOString(), extra.voidedAt ?? null, extra.voidedBy ?? null, extra.voidReason ?? null]);
+await expectOk('asset event recorded', () => assetEvent('ae1', 'COMPONENT_REPLACED'));
+await expectReject('unknown asset event types are refused', () => assetEvent('ae0', 'EXPLODED'), /invalid input value for enum/i);
+await expectReject('an event cannot be dated in the future', () => assetEvent('ae2', 'EQUIPMENT_FAULT', { occurredAt: new Date(Date.now() + 2 * 86400_000).toISOString() }), /asset_events_not_future/);
+await expectReject('a voided event needs who and why', () => assetEvent('ae3', 'EQUIPMENT_FAULT', { voidedAt: new Date().toISOString() }), /asset_events_void_complete/);
+await expectReject('asset events are immutable', () => q(`UPDATE asset_events SET event_type = 'EQUIPMENT_FAULT' WHERE id = 'ae1'`), /immutable/);
+await expectReject('asset events cannot be deleted', () => q(`DELETE FROM asset_events WHERE id = 'ae1'`), /cannot be deleted/);
+await expectReject('voiding needs a reason', () => q(`UPDATE asset_events SET voided_at = now(), voided_by = 'sup-1', void_reason = ' ' WHERE id = 'ae1'`), /asset_events_void_complete/);
+await expectOk('an event is voided once, with a reason', () => q(`UPDATE asset_events SET voided_at = now(), voided_by = 'sup-1', void_reason = 'Recorded on the wrong asset' WHERE id = 'ae1'`));
+await expectReject('a voided event cannot be changed again', () => q(`UPDATE asset_events SET void_reason = 'other' WHERE id = 'ae1'`), /already voided/);
+const recommendation = (id, basis, sha) => q(`INSERT INTO maintenance_recommendations (id, company_id, asset_id, requirement_version_id, trigger_kind, priority, explanation, proposed_by, basis, basis_sha256)
+  VALUES ($1, $2, 'a1', 'mrv1', 'EVENT_BASED', 'NORMAL', 'Inspect after replacement', 'system', $3, $4)`, [id, C, basis, sha]);
+await expectReject('a basis needs its SHA-256', () => recommendation('rb0', '{"a":1}', null), /recommendations_basis_hash/);
+await expectOk('event-based recommendation with its basis', () => recommendation('rb1', '{"a":1}', 'e'.repeat(64)));
+await expectReject('the basis of a recommendation cannot change', () => q(`UPDATE maintenance_recommendations SET basis = '{"a":2}' WHERE id = 'rb1'`), /cannot change/);
+await expectOk('the recommendation can still be decided', () => q(`UPDATE maintenance_recommendations SET status = 'APPROVED', decided_by = 'sup-1', decided_at = now() WHERE id = 'rb1'`));
+await expectOk('cycle-based trigger kind exists', () => recommendation('rb2', null, null).then(() => q(`UPDATE maintenance_recommendations SET trigger_kind = 'CYCLE_BASED' WHERE id = 'rb2'`)));
+
+console.log('8. procedure builder');
+await q(`INSERT INTO maintenance_procedures (id, company_id, procedure_key, title, equipment_type_keys) VALUES ('tp1', $1, 'AHU.PROC.FILTER_INSPECT_REPLACE', 'Filter (tenant)', ARRAY['AHU'])`, [C]);
+const procVersion = (id, version, extra = '') => q(`INSERT INTO maintenance_procedure_versions (id, procedure_id, version, status, document, document_sha256, created_by, contributors, based_on_version_id)
+  VALUES ($1, 'tp1', $2, 'DRAFT', '{"v":1}', 'h1', 'eng-author', ARRAY['eng-author', 'eng-editor'], ${extra || 'NULL'})`, [id, version]);
+await expectOk('tenant procedure draft with lineage', () => procVersion('tpv1', '0.1.0', `'mpv1'`));
+await expectOk('a draft can be edited', () => q(`UPDATE maintenance_procedure_versions SET document = '{"v":2}', document_sha256 = 'h2', updated_by = 'eng-editor', updated_at = now() WHERE id = 'tpv1'`));
+await expectReject('a draft cannot jump to APPROVED', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'tpv1'`), /only from IN_REVIEW/);
+await expectOk('submitted for review', () => q(`UPDATE maintenance_procedure_versions SET status = 'IN_REVIEW', submitted_by = 'eng-author', submitted_at = now() WHERE id = 'tpv1'`));
+await expectReject('a version under review is frozen', () => q(`UPDATE maintenance_procedure_versions SET document = '{"v":3}', document_sha256 = 'h3' WHERE id = 'tpv1'`), /under review/);
+await expectReject('approval needs who and when', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1' WHERE id = 'tpv1'`), /procedure_versions_approval_complete/);
+await expectReject('an editor cannot approve', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-editor', approved_at = now() WHERE id = 'tpv1'`), /procedure_versions_approver_independent/);
+await expectReject('the submitter cannot approve', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-author', approved_at = now() WHERE id = 'tpv1'`), /procedure_versions_approver_independent/);
+await expectOk('another engineer approves (publishes) it', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'tpv1'`));
+await expectReject('the published version is immutable', () => q(`UPDATE maintenance_procedure_versions SET change_note = 'x' WHERE id = 'tpv1'`), /immutable/);
+await expectOk('next version drafted from it', () => procVersion('tpv2', '0.2.0', `'tpv1'`));
+await expectOk('next version submitted', () => q(`UPDATE maintenance_procedure_versions SET status = 'IN_REVIEW', submitted_by = 'eng-author', submitted_at = now() WHERE id = 'tpv2'`));
+await expectReject('only one published version per procedure', () => q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'tpv2'`), /one_approved|unique|duplicate/i);
+await expectOk('superseding the old one first lets the new one be published', async () => {
+  await q(`UPDATE maintenance_procedure_versions SET status = 'SUPERSEDED' WHERE id = 'tpv1'`);
+  await q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'tpv2'`);
+});
+await expectOk('platform versions under review still sync from content', () => q(`UPDATE maintenance_procedure_versions SET status = 'IN_REVIEW' WHERE id = 'mpv1'`).then(() => q(`UPDATE maintenance_procedure_versions SET document = '{"p":2}', document_sha256 = 'hp2' WHERE id = 'mpv1'`)));
+
+console.log('9. inspection field types and offline sync');
+const inspection = (id) => q(`INSERT INTO inspection_instances (id, company_id, assurance_record_id, procedure_version_id, status, configuration, rendered_form, started_at, started_by, updated_at)
+  VALUES ($1, $2, 'mar1', 'mpv1', 'IN_PROGRESS', '{}', '[]', now() - interval '1 hour', 'tech-1', now())`, [id, C]);
+await inspection('ins1');
+await inspection('ins2');
+const response = (id, ins, extra = {}) => `INSERT INTO inspection_responses (id, company_id, inspection_id, step_key, revision, completed, value, responded_by, responded_at, client_mutation_id, sync_batch_id)
+  VALUES ('${id}', '${C}', '${ins}', 'exec.which', ${extra.revision ?? 1}, true, '["A","C"]', 'tech-1', ${extra.at ?? "now() - interval '30 minutes'"}, 'cm-${id}', ${extra.batch ? `'${extra.batch}'` : 'NULL'})`;
+const batch = (id, ins, extra = {}) => `INSERT INTO inspection_sync_batches (id, company_id, inspection_id, client_batch_id, submitted_by, item_count, applied, replayed, rejected, results)
+  VALUES ('${id}', '${C}', '${ins}', 'cb-${id}', 'tech-1', ${extra.count ?? 1}, ${extra.applied ?? 1}, 0, ${extra.rejected ?? 0}, '${extra.results ?? '[{"status":"APPLIED"}]'}')`;
+const tx = (...stmts) => db.exec(`BEGIN; ${stmts.join('; ')}; COMMIT;`).catch(async (e) => { await db.exec('ROLLBACK').catch(() => {}); throw e; });
+await expectOk('an online multi-select answer (a list) is stored', () => q(response('r-online', 'ins1')));
+await expectOk('offline items are written before their batch and checked at commit', () => tx(response('r-off1', 'ins1', { batch: 'b1', revision: 2 }), batch('b1', 'ins1')));
+await expectReject('an offline item needs its batch', () => tx(response('r-off2', 'ins1', { batch: 'b-missing', revision: 3 })), /foreign key|violates/i);
+await expectReject("an offline item belongs to the batch's inspection", () => tx(response('r-off3', 'ins2', { batch: 'b2' }), batch('b2', 'ins1')), /sync batch/);
+await expectReject('batch counts add up', () => q(batch('b3', 'ins1', { count: 2, applied: 1 })), /inspection_sync_batches_counts/);
+await expectReject('every item has a result', () => q(batch('b4', 'ins1', { count: 2, applied: 1, rejected: 1 })), /inspection_sync_batches_results/);
+await expectReject('a sync batch is append-only', () => q(`UPDATE inspection_sync_batches SET rejected = 0 WHERE id = 'b1'`), /append-only/);
+await expectReject('a batch is applied once', () => q(`INSERT INTO inspection_sync_batches (id, company_id, inspection_id, client_batch_id, submitted_by, item_count, applied, replayed, rejected, results) VALUES ('b5', $1, 'ins1', 'cb-b1', 'tech-1', 0, 0, 0, 0, '[]')`, [C]), /unique|duplicate/i);
+await expectReject('an answer cannot be dated after it was received', () => q(response('r-future', 'ins1', { revision: 4, at: "now() + interval '1 hour'" })), /inspection_responses_not_future/);
+await expectReject('a measurement cannot be dated after it was received', () =>
+  q(`INSERT INTO inspection_measurements (id, company_id, inspection_id, measurement_key, phase, value, unit, method, measured_at, recorded_by, client_mutation_id) VALUES ('m-future', $1, 'ins1', 'pre.ff_dp', 'PRE', 1, 'Pa', 'MANUAL_INSTRUMENT', now() + interval '1 hour', 'tech-1', 'cm-m-future')`, [C]), /inspection_measurements_not_future/);
+const evidence = (id, cm, at = 'now()') => q(`INSERT INTO evidence_items (id, company_id, assurance_record_id, inspection_id, step_key, kind, storage_key, sha256, mime_type, size_bytes, captured_at, captured_by, client_mutation_id)
+  VALUES ($1, $2, 'mar1', 'ins1', 'exec.file', 'DOCUMENT', 'k', repeat('b', 64), 'application/pdf', 1, ${at}, 'tech-1', $3)`, [id, C, cm]);
+await expectOk('evidence with a client mutation id', () => evidence('ev-c1', 'cm-ev1'));
+await expectReject('a retried upload is stored once', () => evidence('ev-c2', 'cm-ev1'), /unique|duplicate/i);
+await expectReject('evidence cannot be dated after it was received', () => evidence('ev-c3', 'cm-ev3', "now() + interval '1 hour'"), /evidence_items_not_future/);
+
+console.log('10. clarifications, issued reports, knowledge answers');
+await rec('mar2', 'MAR-2026-00002');
+const clarify = (id, ins, rec = 'mar1', question = 'Which filter grade was fitted on the second bank?') => q(`INSERT INTO clarification_requests (id, company_id, assurance_record_id, inspection_id, step_key, question, requested_by)
+  VALUES ($1, $2, $3, $4, 'exec.install', $5, 'sup-1')`, [id, C, rec, ins, question]);
+await expectOk('a reviewer asks a question about a step', () => clarify('cl1', 'ins1'));
+await expectReject('a question needs some substance', () => clarify('cl0', 'ins1', 'mar1', 'why?'), /clarification_requests_question/);
+await expectReject("the inspection belongs to the question's record", () => clarify('cl2', 'ins1', 'mar2'), /does not belong/);
+await expectReject('an answer needs who and when', () => q(`UPDATE clarification_requests SET answer = 'F7 on both banks' WHERE id = 'cl1'`), /clarification_requests_answer/);
+await expectReject('the question cannot be changed', () => q(`UPDATE clarification_requests SET question = 'Something else entirely, asked later' WHERE id = 'cl1'`), /cannot be changed/);
+await expectOk('the technician answers once', () => q(`UPDATE clarification_requests SET answer = 'F7 on both banks, see the label photo', answered_by = 'tech-1', answered_at = now() WHERE id = 'cl1'`));
+await expectReject('an answer cannot be changed', () => q(`UPDATE clarification_requests SET answer = 'G4' WHERE id = 'cl1'`), /already answered/);
+await expectReject('clarifications are never deleted', () => q(`DELETE FROM clarification_requests WHERE id = 'cl1'`), /not allowed/);
+const report = (id, sha) => q(`INSERT INTO assurance_reports (id, company_id, scope, scope_id, period_start, period_end, parameters, storage_key, sha256, generated_by)
+  VALUES ($1, $2, 'RECORD', 'mar1', now() - interval '1 day', now(), '{"kind":"VERIFICATION_REPORT"}', 'sha256/aa/' || $3, $3, 'sup-1')`, [id, C, sha]);
+await expectOk('a verification report is issued for a record', () => report('rp1', 'a'.repeat(64)));
+await expectReject('a report hash is a SHA-256', () => report('rp2', 'not-a-hash'), /assurance_reports_sha256/);
+await expectReject('an issued report is append-only', () => q(`UPDATE assurance_reports SET sha256 = repeat('c', 64) WHERE id = 'rp1'`), /append-only/);
+const answer = (id, mode, model, statements, answered, fallback = null) => q(`INSERT INTO knowledge_answers (id, company_id, asked_by, question, filters, mode, model, passages, statements, answered, fallback_reason)
+  VALUES ($1, $2, 'tech-1', 'How is filter loading detected?', '{}', $3, $4, '[]', $5, $6, $7)`, [id, C, mode, model, statements, answered, fallback]);
+await expectOk('an extractive answer is logged', () => answer('ka1', 'EXTRACTIVE', null, '[{"text":"x","citations":["P1"]}]', true));
+await expectOk('a model answer that fell back is logged as extractive', () => answer('ka2', 'EXTRACTIVE', null, '[]', false, 'statement 1 cites no passage'));
+await expectReject('a model answer names its model', () => answer('ka3', 'MODEL', null, '[]', false), /knowledge_answers_mode/);
+await expectReject('answered means there are statements', () => answer('ka4', 'EXTRACTIVE', null, '[]', true), /knowledge_answers_answered/);
+await expectReject('knowledge answers are append-only', () => q(`UPDATE knowledge_answers SET answered = false WHERE id = 'ka1'`), /append-only/);
+
+console.log('11. evidence integrity: nothing submitted is overwritten or deleted');
+const measurement = (id, rev, value) => q(`INSERT INTO inspection_measurements (id, company_id, inspection_id, measurement_key, phase, value, unit, method, measured_at, recorded_by, client_mutation_id, revision)
+  VALUES ($1, $2, 'ins1', 'post.ff_dp', 'POST', $3, 'Pa', 'MANUAL_INSTRUMENT', now() - interval '10 minutes', 'tech-1', 'cm-' || $1, $4)`, [id, C, value, rev]);
+await expectOk('a measurement is recorded (revision 1)', () => measurement('m1', 1, 310));
+await expectOk('a correction is a new revision; the original row stays', () => measurement('m2', 2, 130));
+await expectReject('a revision number is used once', () => measurement('m3', 2, 125), /unique|duplicate/i);
+await expectReject('a measured value cannot be changed', () => q(`UPDATE inspection_measurements SET value = 130 WHERE id = 'm1'`), /append-only/);
+await expectReject('a measurement cannot be deleted', () => q(`DELETE FROM inspection_measurements WHERE id = 'm1'`), /append-only/);
+await expectReject('a step answer cannot be changed', () => q(`UPDATE inspection_responses SET value = '["B"]' WHERE id = 'r-online'`), /append-only/);
+await expectReject('a step answer cannot be deleted', () => q(`DELETE FROM inspection_responses WHERE id = 'r-online'`), /append-only/);
+await expectReject('evidence cannot be pointed at other bytes', () => q(`UPDATE evidence_items SET sha256 = repeat('c', 64) WHERE id = 'ev-c1'`), /append-only/);
+await expectReject('evidence cannot be moved to another step', () => q(`UPDATE evidence_items SET step_key = 'other.step' WHERE id = 'ev-c1'`), /append-only/);
+await expectReject('evidence cannot be deleted', () => q(`DELETE FROM evidence_items WHERE id = 'ev-c1'`), /append-only/);
+const evaluation = (id) => q(`INSERT INTO verification_evaluations (id, company_id, assurance_record_id, procedure_version_id, trigger, evaluated_at, criteria, outcome, outcome_explanation, suggested_verification_status, engineering_review_required, caveats, inputs_sha256, engine_version)
+  VALUES ($1, $2, 'mar1', 'mpv1', 'SUBMISSION', now(), '[{"criterionKey":"ff_dp_below_warning","result":"FAIL"}]', 'UNSUCCESSFUL', 'Final filter DP above the approved warning limit', 'PENDING_REVIEW', true, '{}', repeat('d', 64), 'test')`, [id, C]);
+await expectOk('an evaluation with a failed criterion is stored', () => evaluation('ve1'));
+await expectReject('a stored evaluation cannot be rewritten as a pass', () => q(`UPDATE verification_evaluations SET outcome = 'SUCCESSFUL', criteria = '[]' WHERE id = 've1'`), /append-only/);
+await expectReject('a stored evaluation cannot be deleted', () => q(`DELETE FROM verification_evaluations WHERE id = 've1'`), /append-only/);
+await expectReject('a record event cannot be rewritten', () => q(`UPDATE assurance_record_events SET justification = 'edited' WHERE id = 'e1'`), /append-only/);
+const kept = await db.query(`SELECT count(*)::int AS n FROM inspection_measurements WHERE inspection_id = 'ins1' AND measurement_key = 'post.ff_dp'`);
+if (kept.rows[0].n === 2) ok('both revisions of the corrected measurement are kept'); else { failed++; console.log(`  FAIL both revisions of the corrected measurement are kept (${kept.rows[0].n})`); }
 
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -5,18 +5,34 @@ import {
   determineOperatingMode,
   evaluateClearCondition,
   evaluateRule,
+  occupancyAt,
   requiredData,
+  requiredHistory,
   resolveSetting,
+  triggerKindForRule,
+  usageReference,
   type AnomalyState,
+  type AssetEventInput,
   type EngineeringContext,
   type MaintenanceHistoryEntry,
   type RuleEvaluation,
   type Sample,
+  type ScheduleInput,
+  type UsageCount,
+  type UsageResult,
 } from '@tscrm/assurance-core';
 import { EVENT_TYPES, OutboxService, Prisma, PrismaService, ServiceClient } from '@tscrm/service-kit';
 import { RulesService, type EffectiveRule } from '../rules/rules.service';
 
-type Ctx = EngineeringContext & { monitoringEnabled: boolean; commissionedAt: string | null; status: string };
+type Ctx = EngineeringContext & {
+  monitoringEnabled: boolean;
+  commissionedAt: string | null;
+  status: string;
+  areaCriticality?: string | null;
+  schedules?: ScheduleInput[];
+};
+/** What an anomaly was raised in: carried on AnomalyDetected so the recommendation can set its priority. */
+interface EvaluationContext { assetCriticality: string | null; areaCriticality: string | null; occupancyState: string | null; operatingMode: string }
 interface AssetParameters { parameters: { id: string; parameterKey: string }[] }
 interface MaintenanceContext { maintenanceOverride: boolean; history: Record<string, MaintenanceHistoryEntry> }
 
@@ -100,6 +116,10 @@ export class EvaluationService {
       const good = (samples[runKey] ?? []).filter((s) => s.quality === 'GOOD').sort((a, b) => Date.parse(a.measuredAt) - Date.parse(b.measuredAt));
       for (let i = good.length - 1; i >= 0 && good[i]!.value === true; i--) runningSince = good[i]!.measuredAt;
     }
+    // Occupancy from the served areas' operating schedules; SETBACK and HOLIDAY run reduced, so
+    // only OCCUPIED selects the occupied operating mode.
+    const occupancyState = occupancyAt(ctx.schedules ?? [], now);
+    if (occupancyState) ctx.contextAttributes = { ...(ctx.contextAttributes ?? {}), 'schedule.occupancyState': occupancyState };
     const mode = determineOperatingMode(ctx.equipmentType, {
       now,
       command: boolAt(cmdKey),
@@ -107,20 +127,98 @@ export class EvaluationService {
       runningSince,
       settleSeconds,
       maintenanceOverride: maintenance.maintenanceOverride,
-      occupancy: null, // operating schedules are not modelled yet: AHUs are treated as unoccupied
+      occupancy: occupancyState === null ? null : occupancyState === 'OCCUPIED' ? 'OCCUPIED' : 'UNOCCUPIED',
     });
+    const history = await this.usageHistory(companyId, assetId, effective, maintenance.history, ctx.commissionedAt, runKey ?? null, now);
+    const evalContext: EvaluationContext = { assetCriticality: ctx.criticality ?? null, areaCriticality: ctx.areaCriticality ?? null, occupancyState, operatingMode: mode.mode };
 
     const results: AssetEvaluationResult['rules'] = [];
     for (const e of effective) {
-      const input = { now, operatingMode: mode.mode, samples, maintenanceHistory: maintenance.history, commissionedAt: ctx.commissionedAt };
+      const input = { now, operatingMode: mode.mode, samples, maintenanceHistory: history.maintenanceHistory, commissionedAt: ctx.commissionedAt, cycles: history.cycles, runStatusKey: runKey ?? null, events: history.events };
       const ev = evaluateRule(e.rule, ctx, input, { allowUnapprovedRule: e.simulation });
       const clearTruth = ev.outcome === 'NOT_TRIGGERED' ? evaluateClearCondition(e.rule, ctx, input) : null;
-      const r = await this.persist(companyId, assetId, e, ev, clearTruth, mode.mode, opts.causationId);
+      const r = await this.persist(companyId, assetId, e, ev, clearTruth, evalContext, opts.causationId);
       results.push({ ruleKey: ev.ruleKey, ruleVersion: ev.ruleVersion, outcome: ev.outcome, simulation: ev.simulation, reasons: ev.reasons, explanation: ev.explanation, scope: e.scope, ...r });
     }
     const raised = results.filter((r) => r.transition === 'RAISED').length;
     if (raised) this.log.log(`${assetId}: ${raised} anomaly(ies) raised (${opts.trigger})`);
     return { assetId, evaluatedAt: now, operatingMode: mode, rules: results };
+  }
+
+  /**
+   * Usage and event history the effective rules need: running hours (runtimeSince) and starts
+   * (cyclesSince) since each requirement's reference time (last assurance, else commissioning),
+   * from telemetry-service, and the asset's recorded events (eventSince), from asset-service.
+   * Anything that cannot be fetched stays unknown, so the conditions that need it evaluate to
+   * NOT_EVALUABLE instead of guessing.
+   */
+  private async usageHistory(
+    companyId: string,
+    assetId: string,
+    effective: EffectiveRule[],
+    base: Record<string, MaintenanceHistoryEntry>,
+    commissionedAt: string | null,
+    runKey: string | null,
+    now: string,
+  ): Promise<{ maintenanceHistory: Record<string, MaintenanceHistoryEntry>; cycles: Record<string, UsageCount>; events?: AssetEventInput[] }> {
+    const runtimeReqs = new Set<string>();
+    const cycleNeeds = new Map<string, { requirementKey: string; parameterKey?: string }>();
+    let needEvents = false;
+    for (const e of effective) {
+      const h = requiredHistory(e.rule);
+      h.runtime.forEach((k) => runtimeReqs.add(k));
+      h.cycles.forEach((c) => cycleNeeds.set(`${c.requirementKey}|${c.parameterKey ?? ''}`, c));
+      needEvents ||= h.events;
+    }
+    const maintenanceHistory: Record<string, MaintenanceHistoryEntry> = { ...base };
+    const cycles: Record<string, UsageCount> = {};
+    const ref = { maintenanceHistory: base, commissionedAt };
+
+    // One usage query per distinct (parameter, reference time).
+    const calls = new Map<string, Promise<UsageResult | null>>();
+    const usage = (key: string, since: string): Promise<UsageResult | null> => {
+      const k = `${key}|${since}`;
+      if (!calls.has(k)) {
+        calls.set(k, this.client
+          .call<UsageResult>('telemetry-service', `/v1/internal/assets/${encodeURIComponent(assetId)}/usage`, { companyId, query: { key, since, at: now }, timeoutMs: 20_000 })
+          .catch((err: unknown) => {
+            this.log.warn(`${assetId}: usage of ${key} since ${since} unavailable: ${(err as Error).message}`);
+            return null;
+          }));
+      }
+      return calls.get(k)!;
+    };
+
+    await Promise.all([
+      ...[...runtimeReqs].map(async (req) => {
+        // An explicitly supplied figure (e.g. from a future meter import) is not overwritten.
+        if (maintenanceHistory[req]?.runtimeHoursSince != null) return;
+        const since = usageReference(ref, req);
+        if (!since || !runKey) return;
+        const u = await usage(runKey, since);
+        if (!u) return;
+        maintenanceHistory[req] = { ...maintenanceHistory[req], runtimeHoursSince: u.runtimeSeconds / 3600, runtimeComplete: u.complete };
+      }),
+      ...[...cycleNeeds.values()].map(async (c) => {
+        const key = c.parameterKey ?? runKey;
+        const since = usageReference(ref, c.requirementKey);
+        if (!key || !since) return;
+        const u = await usage(key, since);
+        if (!u) return;
+        cycles[`${c.requirementKey}|${key}`] = { count: u.starts, complete: u.complete, ...(u.complete ? {} : { note: `telemetry covers the period only partly (${Math.round(u.missingSeconds / 60)} min missing)` }) };
+      }),
+    ]);
+
+    let events: AssetEventInput[] | undefined;
+    if (needEvents) {
+      events = await this.client
+        .call<AssetEventInput[]>('asset-service', `/v1/internal/assets/${encodeURIComponent(assetId)}/events`, { companyId })
+        .catch((err: unknown) => {
+          this.log.warn(`${assetId}: asset events unavailable: ${(err as Error).message}`);
+          return undefined;
+        });
+    }
+    return { maintenanceHistory, cycles, ...(events ? { events } : {}) };
   }
 
   private async persist(
@@ -129,7 +227,7 @@ export class EvaluationService {
     e: EffectiveRule,
     ev: RuleEvaluation,
     clearTruth: ReturnType<typeof evaluateClearCondition>,
-    operatingMode: string,
+    context: EvaluationContext,
     causationId?: string,
   ): Promise<{ phase: AnomalyState['phase']; transition: string }> {
     return this.prisma.$transaction(async (tx) => {
@@ -149,7 +247,7 @@ export class EvaluationService {
             assetId,
             ruleVersionId: e.ruleVersionId,
             evaluatedAt: new Date(ev.evaluatedAt),
-            operatingMode,
+            operatingMode: context.operatingMode,
             outcome: ev.outcome,
             simulation: ev.simulation,
             observed: ev.observed as Prisma.InputJsonValue,
@@ -211,7 +309,12 @@ export class EvaluationService {
             anomalyType: e.rule.outcome.anomalyType,
             observed: ev.observed,
             limitsUsed: ev.limitsUsed,
+            settingsUsed: ev.settingsUsed,
             explanation: ev.explanation,
+            ruleType: e.rule.ruleType,
+            triggerKind: triggerKindForRule(e.rule.ruleType),
+            context,
+            ...(ev.eventsUsed?.length ? { events: ev.eventsUsed.map((x) => ({ eventId: x.id, eventType: x.eventType, occurredAt: x.occurredAt, componentType: x.componentType ?? null })) } : {}),
           },
         });
       } else if (transition === 'CLEARED' && open) {

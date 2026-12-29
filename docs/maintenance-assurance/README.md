@@ -1,6 +1,6 @@
 # Maintenance Assurance: Phase 1 documentation
 
-Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink).
+Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink). Phase 3 starts with the [assessment](21-phase-3-assessment.md) and ends with the [completion report](28-phase-3-completion-report.md).
 
 | # | Document |
 |---|---|
@@ -26,5 +26,11 @@ Start with the [completion report](18-phase-1-completion-report.md). To run the 
 | 20 | [IoT foundation: MQTT uplink (Phase 2, Milestone 1)](20-iot-foundation-mqtt.md) |
 | 21 | [Phase 3 assessment: engineering knowledge and digital inspection](21-phase-3-assessment.md) |
 | 22 | [Engineering knowledge (Phase 3, Milestone 1)](22-engineering-knowledge.md) |
+| 23 | [Rules, triggers and traceable requirements (Phase 3, Milestone 2)](23-rules-and-requirements.md) |
+| 24 | [Procedure builder (Phase 3, Milestone 3)](24-procedure-builder.md) |
+| 25 | [Inspection forms: answer-based logic, field types and offline capture (Phase 3, Milestone 4)](25-inspection-forms-and-offline.md) |
+| 26 | [Clarification requests, the verification report and cited knowledge answers (Phase 3, Milestone 5)](26-review-report-and-knowledge-answers.md) |
+| 27 | [Phase 3 testing report (Phase 3, Milestone 6)](27-phase-3-testing-report.md) |
+| 28 | [Phase 3 completion report](28-phase-3-completion-report.md) |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

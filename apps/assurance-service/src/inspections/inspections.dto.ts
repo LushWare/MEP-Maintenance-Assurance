@@ -1,11 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsDateString, IsIn, IsNumber, IsOptional, IsString, IsUUID, Length, Min, ValidateIf } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Length, Min, ValidateIf, ValidateNested,
+} from 'class-validator';
 
 export class StepResponseDto {
   @ApiProperty() @IsString() @Length(1, 120) stepKey!: string;
   @ApiProperty() @IsBoolean() completed!: boolean;
-  /** Selected option value (SELECTION) or free text (TEXT). */
+  /** Selected option (SELECTION), date (DATE), scanned code (SCAN) or free text (TEXT). */
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 4000) value?: string;
+  /** Chosen options (MULTI_SELECT). */
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(100) @IsString({ each: true }) @Length(1, 200, { each: true }) values?: string[];
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(0, 4000) notes?: string;
   /** Client-generated id, so a retried or replayed submission is recorded once. */
   @ApiProperty() @IsUUID() clientMutationId!: string;
@@ -48,6 +53,29 @@ export class EvidenceUploadDto {
   @ApiProperty() @IsString() mimeType!: string;
   @ApiProperty({ description: 'File content, base64' }) @IsString() contentBase64!: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() capturedAt?: string;
+  /** Client-generated id, so a retried upload is stored once (required for offline sync). */
+  @ApiPropertyOptional() @IsOptional() @IsUUID() clientMutationId?: string;
+}
+
+export const SYNC_ITEM_TYPES = ['RESPONSE', 'MEASUREMENT', 'EVIDENCE'] as const;
+export type SyncItemType = (typeof SYNC_ITEM_TYPES)[number];
+
+/**
+ * One thing captured offline. `payload` is the body the online endpoint takes (a step response,
+ * a measurement or an evidence upload, without clientMutationId) and is validated as such.
+ */
+export class SyncItemDto {
+  @ApiProperty({ enum: SYNC_ITEM_TYPES }) @IsIn(SYNC_ITEM_TYPES) type!: SyncItemType;
+  @ApiProperty() @IsUUID() clientMutationId!: string;
+  @ApiProperty({ description: 'Device time of capture' }) @IsDateString() capturedAt!: string;
+  @ApiProperty({ type: Object }) @IsObject() payload!: Record<string, unknown>;
+}
+
+export class SyncBatchDto {
+  /** Client-generated: a batch sent again (lost response) is answered with the stored results. */
+  @ApiProperty() @IsUUID() clientBatchId!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 120) deviceId?: string;
+  @ApiProperty({ type: [SyncItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => SyncItemDto) items!: SyncItemDto[];
 }
 
 export class SignOffDto {
@@ -56,6 +84,15 @@ export class SignOffDto {
 }
 
 export const REVIEW_DECISIONS = ['VERIFY', 'REJECT', 'RETURN'] as const;
+
+export class ClarificationDto {
+  @ApiProperty({ description: 'What the reviewer needs to know (10-2000 characters)' }) @IsString() @Length(10, 2000) question!: string;
+  @ApiPropertyOptional({ description: 'The step the question is about' }) @IsOptional() @IsString() @Length(1, 120) stepKey?: string;
+}
+
+export class AnswerClarificationDto {
+  @ApiProperty({ description: 'The answer (2-4000 characters)' }) @IsString() @Length(2, 4000) answer!: string;
+}
 
 export class ReviewDto {
   @ApiProperty({ enum: REVIEW_DECISIONS }) @IsIn(REVIEW_DECISIONS) decision!: (typeof REVIEW_DECISIONS)[number];

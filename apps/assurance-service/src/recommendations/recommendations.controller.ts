@@ -22,6 +22,11 @@ export class RecommendationsController {
     return this.recs.list(p, status, assetId);
   }
 
+  @Get(':id')
+  get(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
+    return this.recs.get(p, id);
+  }
+
   @Post(':id/decision')
   @Roles('MAINTENANCE_SUPERVISOR')
   decide(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: DecisionDto) {

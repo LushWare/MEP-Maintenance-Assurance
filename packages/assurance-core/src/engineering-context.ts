@@ -39,6 +39,8 @@ export interface SpecificationValue {
 
 export interface EngineeringContext {
   assetId: string;
+  /** The tag on the unit's label (SCAN steps check a scanned code against it). */
+  assetTag?: string | null;
   equipmentType: string;
   configuration: Record<string, string>;
   limitSets: LimitSet[];

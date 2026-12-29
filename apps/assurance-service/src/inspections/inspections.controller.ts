@@ -3,8 +3,9 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentPrincipal, Roles, type Principal } from '@tscrm/service-kit';
 import {
-  EngineeringReviewDto, EvidenceUploadDto, FindingDto, MeasurementDto, ResolveFindingDto, ReviewDto, SignOffDto, StepResponseDto, TelemetryCaptureDto,
+  AnswerClarificationDto, ClarificationDto, EngineeringReviewDto, EvidenceUploadDto, FindingDto, MeasurementDto, ResolveFindingDto, ReviewDto, SignOffDto, StepResponseDto, SyncBatchDto, TelemetryCaptureDto,
 } from './inspections.dto';
+import { ClarificationsService } from './clarifications.service';
 import { InspectionsService } from './inspections.service';
 import { ReviewService } from './review.service';
 import { VerificationService } from './verification.service';
@@ -20,6 +21,7 @@ export class InspectionsController {
     private readonly inspections: InspectionsService,
     private readonly review: ReviewService,
     private readonly verification: VerificationService,
+    private readonly clarifications: ClarificationsService,
   ) {}
 
   /** Inspection form, current answers, evidence, findings and a live verification preview. */
@@ -64,6 +66,19 @@ export class InspectionsController {
     return this.inspections.addEvidence(p, id, dto);
   }
 
+  /** Applies what was captured offline on a device (answers, measurements, evidence), in capture order. */
+  @Post('inspection/sync')
+  @HttpCode(200)
+  @Roles(...FIELD)
+  sync(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: SyncBatchDto) {
+    return this.inspections.sync(p, id, dto);
+  }
+
+  @Get('inspection/sync-batches')
+  syncBatches(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
+    return this.inspections.syncBatches(p, id);
+  }
+
   @Post('inspection/sign-off')
   @Roles(...FIELD)
   signOff(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: SignOffDto) {
@@ -96,6 +111,26 @@ export class InspectionsController {
   @Roles('HVAC_ENGINEER')
   engineeringReview(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: EngineeringReviewDto) {
     return this.review.engineeringReview(p, id, dto);
+  }
+
+  /** Questions reviewers asked about the submitted inspection, with the answers. */
+  @Get('clarifications')
+  listClarifications(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
+    return this.clarifications.list(p, id);
+  }
+
+  /** Ask the people who performed the work a question, without returning it. Blocks verification until answered. */
+  @Post('clarifications')
+  @Roles(...REVIEWERS)
+  requestClarification(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: ClarificationDto) {
+    return this.clarifications.request(p, id, dto);
+  }
+
+  @Post('clarifications/:clarificationId/answer')
+  @HttpCode(200)
+  @Roles(...FIELD)
+  answerClarification(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Param('clarificationId') clarificationId: string, @Body() dto: AnswerClarificationDto) {
+    return this.clarifications.answer(p, id, clarificationId, dto);
   }
 
   @Get('evaluations')

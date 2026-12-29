@@ -220,5 +220,103 @@
     },
     "sourceReferences": [{ "referenceKey": "PENDING.OEM.AHU_MANUAL" }],
     "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "AHU.FAN_DRIVE_COMPONENT_REPLACED",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Fan drive component replaced or repaired since the last assured inspection",
+    "description": "A fan, belt drive, bearing or motor replacement or major repair has been recorded after the last ASSURED fan and motor inspection: the drive needs a post-work inspection (alignment, tension, run-in vibration and current) before it is relied on.",
+    "ruleType": "EVENT_BASED",
+    "applicability": {
+      "equipmentTypes": [
+        "AHU"
+      ],
+      "componentTypes": [
+        "FAN",
+        "BELT_DRIVE",
+        "BEARING",
+        "MOTOR"
+      ]
+    },
+    "inputs": [],
+    "condition": {
+      "eventSince": {
+        "requirementKey": "AHU.REQ.FAN_MOTOR_INSPECT",
+        "eventTypes": [
+          "COMPONENT_REPLACED",
+          "MAJOR_REPAIR"
+        ],
+        "componentTypes": [
+          "FAN",
+          "BELT_DRIVE",
+          "BEARING",
+          "MOTOR"
+        ]
+      }
+    },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "POST_REPLACEMENT_INSPECTION_DUE",
+      "recommendedAction": "Inspect the fan drive after the replacement or repair: alignment, belt tension, run-in vibration and motor current.",
+      "recommendedRequirementKeys": [
+        "AHU.REQ.FAN_MOTOR_INSPECT"
+      ],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [
+      {
+        "referenceKey": "PENDING.OEM.AHU_MANUAL",
+        "section": "Installation and start-up checks for drive components"
+      }
+    ],
+    "approval": null
+  },
+  {
+    "schema": "hvactor.assurance.engineering-rule/v1",
+    "ruleKey": "AHU.FAN_FAULT_OR_ABNORMAL_SHUTDOWN",
+    "version": "0.1.0",
+    "status": "DRAFT",
+    "illustrative": true,
+    "name": "Fan fault or abnormal shutdown since the last assured inspection",
+    "description": "An equipment fault or abnormal shutdown has been recorded after the last ASSURED fan and motor inspection: the cause must be inspected before the unit is considered assured again.",
+    "ruleType": "EVENT_BASED",
+    "applicability": {
+      "equipmentTypes": [
+        "AHU"
+      ],
+      "componentTypes": [
+        "FAN",
+        "MOTOR"
+      ]
+    },
+    "inputs": [],
+    "condition": {
+      "eventSince": {
+        "requirementKey": "AHU.REQ.FAN_MOTOR_INSPECT",
+        "eventTypes": [
+          "EQUIPMENT_FAULT",
+          "ABNORMAL_SHUTDOWN"
+        ]
+      }
+    },
+    "severity": "WARNING",
+    "outcome": {
+      "anomalyType": "FAULT_INSPECTION_DUE",
+      "recommendedAction": "Inspect the fan, drive and motor for the cause of the fault or shutdown.",
+      "recommendedRequirementKeys": [
+        "AHU.REQ.FAN_MOTOR_INSPECT"
+      ],
+      "createRecommendation": "AUTO_PROPOSE"
+    },
+    "sourceReferences": [
+      {
+        "referenceKey": "PENDING.FACILITY.MAINTENANCE_STANDARD",
+        "note": "Post-fault inspection policy"
+      }
+    ],
+    "approval": null
   }
 ]

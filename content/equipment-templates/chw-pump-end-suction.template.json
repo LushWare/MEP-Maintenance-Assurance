@@ -955,6 +955,14 @@
       "typicalSource": "OEM manual / lubrication schedule"
     },
     {
+      "key": "maintenance.bearing_inspection.start_cycles",
+      "label": "Pump and bearing inspection start-cycle interval",
+      "unit": "count",
+      "purpose": "Cycle-based inspection trigger: starts counted from run-status telemetry since the last assured inspection.",
+      "requiresApproval": true,
+      "typicalSource": "OEM manual (permitted starts) / facility maintenance standard"
+    },
+    {
       "key": "maintenance.performance_inspection.interval_days",
       "label": "Performance inspection interval",
       "unit": "d",
@@ -1014,7 +1022,10 @@
     "CHWP.VIBRATION_RISING_TREND",
     "CHWP.DP_OUT_OF_APPROVED_WINDOW",
     "CHWP.SUCTION_PRESSURE_LOW",
-    "CHWP.BEARING_INSPECTION_RUNTIME_DUE"
+    "CHWP.BEARING_INSPECTION_RUNTIME_DUE",
+    "CHWP.FAULT_OR_ABNORMAL_SHUTDOWN",
+    "CHWP.COMMISSIONING_BASELINE_DUE",
+    "CHWP.BEARING_INSPECTION_START_CYCLES_DUE"
   ],
   "sourceReferences": []
 }

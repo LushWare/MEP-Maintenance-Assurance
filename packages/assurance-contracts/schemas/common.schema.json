@@ -18,6 +18,10 @@
       "type": "string",
       "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
     },
+    "assetEventType": {
+      "description": "Recorded asset event types (asset_events.event_type).",
+      "enum": ["EQUIPMENT_FAULT", "ABNORMAL_SHUTDOWN", "COMPONENT_REPLACED", "COMMISSIONED", "RECOMMISSIONED", "MAJOR_REPAIR"]
+    },
     "approvalStatus": {
       "description": "Lifecycle of every governed engineering artefact. Only APPROVED artefacts may drive decisions.",
       "enum": ["DRAFT", "IN_REVIEW", "APPROVED", "SUPERSEDED", "RETIRED", "REJECTED"]

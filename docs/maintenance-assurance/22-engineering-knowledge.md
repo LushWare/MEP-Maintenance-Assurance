@@ -1,6 +1,6 @@
 # 22. Engineering knowledge (Phase 3, Milestone 1)
 
-**Status:** Implemented and verified on the local stack (2026-12-28). Platform knowledge content: Prototype (DRAFT, illustrative, no sources). AI-assisted answers and embeddings: Deferred to Milestone 5 (ADR-031).
+**Status:** Implemented and verified on the local stack (2026-12-28). Platform knowledge content: Prototype (DRAFT, illustrative, no sources). Cited answers from approved knowledge: implemented in Milestone 5, see [26](26-review-report-and-knowledge-answers.md) (ADR-044). Embeddings: still deferred (ADR-016, ADR-031).
 
 This milestone gives engineers a governed place for what is known about equipment: knowledge items, the documents they rest on, and the relationships between equipment, components, parameters, failure modes, requirements and procedures. It refines [doc 05](05-engineering-knowledge-architecture.md) §1 and §6. Doc 21 lists the gaps and the plan for the later milestones.
 

@@ -28,7 +28,8 @@
     "db:verify": "pnpm --filter @tscrm/assurance-db verify",
     "db:doc": "pnpm --filter @tscrm/assurance-db doc",
     "verify": "pnpm build:packages && pnpm type-check && pnpm test && pnpm db:validate && pnpm check:ownership",
-    "demo": "pnpm --filter @tscrm/assurance-core demo"
+    "demo": "pnpm --filter @tscrm/assurance-core demo",
+    "scenarios": "node scripts/scenarios/run.mjs"
   },
   "devDependencies": {
     "@types/jest": "^29.5.0",

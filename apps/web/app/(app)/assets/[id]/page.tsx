@@ -2,7 +2,9 @@ import { ActionForm } from '@/components/action-form';
 import { ApiError, Badge, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
-import { evaluateNow, proposeLimitSet, proposeSetting, recordSpecification, setMonitoring } from '../actions';
+import { evaluateNow, proposeLimitSet, proposeSetting, recordAssetEvent, recordSpecification, setMonitoring, voidAssetEvent } from '../actions';
+
+const EVENT_TYPES = ['EQUIPMENT_FAULT', 'ABNORMAL_SHUTDOWN', 'COMPONENT_REPLACED', 'COMMISSIONED', 'RECOMMISSIONED', 'MAJOR_REPAIR'] as const;
 
 interface AssetDetail {
   id: string; assetTag: string; name: string; status: string; criticality: string | null; monitoringEnabled: boolean; equipmentType: string; fsmEquipmentId: string;
@@ -23,6 +25,10 @@ interface Latest { parameters: { parameterKey: string | null; unit: string; late
 interface Procedure { procedureKey: string; title: string; equipmentTypes: string[] }
 interface Readiness { procedure: { key: string; version: string; status: string }; issuable: boolean; issuableInSimulation: boolean; gaps: { kind: string; key: string; blocking: boolean; detail: string }[] }
 interface Reference { id: string; referenceKey: string; title: string }
+interface AssetEvent {
+  id: string; eventType: string; occurredAt: string; source: string; componentType: string | null; description: string | null; externalRef: string | null;
+  recordedBy: string; recordedAt: string; voidedAt: string | null; voidReason: string | null; component: { id: string; label: string } | null;
+}
 
 function limitsText(l: LimitSet | null, unit: string): string {
   if (!l) return '';
@@ -37,16 +43,17 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
   const { id } = await props.params;
   const session = await requireSession();
   const engineer = hasRole(session, 'HVAC_ENGINEER');
-  const [asset, condition, latest, procedures, references] = await Promise.all([
+  const [asset, condition, latest, procedures, references, events] = await Promise.all([
     api<AssetDetail>(`/api/asset/v1/assets/${id}`),
     api<Condition>(`/api/monitoring/v1/assets/${id}/condition`),
     api<Latest>(`/api/telemetry/v1/assets/${id}/latest`),
     api<Procedure[]>('/api/assurance/v1/procedures'),
     api<Reference[]>('/api/asset/v1/references'),
+    api<AssetEvent[]>(`/api/asset/v1/assets/${id}/events?includeVoided=true`),
   ]);
   if (!asset.ok) return <ApiError result={asset} what="asset" />;
   const a = asset.data;
-  const procs = procedures.ok ? procedures.data.filter((p) => p.equipmentTypes.includes(a.equipmentType)) : [];
+  const procs = procedures.ok ? [...new Map(procedures.data.filter((p) => p.equipmentTypes.includes(a.equipmentType)).map((p) => [p.procedureKey, p])).values()] : [];
   const readiness = await Promise.all(procs.map((p) => api<Readiness>(`/api/assurance/v1/assets/${id}/procedures/${encodeURIComponent(p.procedureKey)}/readiness`)));
   const unconfigured = a.parameters.filter((p) => p.limitStatus === 'UNCONFIGURED').length + a.settings.filter((s) => s.status === 'UNCONFIGURED').length;
   const refHint = references.ok && references.data.length ? `Reference ids: ${references.data.map((r) => `${r.referenceKey}=${r.id}`).join(', ')}` : 'Create an engineering reference first (Engineering approvals page).';
@@ -203,6 +210,46 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
                   </ActionForm>
                 ))}
               </div>
+            </details>
+          )}
+        </Card>
+
+        <Card title="Asset events" className="xl:col-span-2">
+          <p className="mb-3 text-xs text-muted">Faults, shutdowns, replacements and commissioning. Event-based rules count the events recorded since the requirement was last assured. Events are never edited or deleted: a wrong entry is voided with a reason.</p>
+          {!events.ok ? <ApiError result={events} what="asset events" /> : events.data.length === 0 ? <Empty>No events recorded.</Empty> : (
+            <Table head={['Occurred', 'Event', 'Component', 'Details', '']}>
+              {events.data.map((ev) => (
+                <tr key={ev.id} className={ev.voidedAt ? 'opacity-60' : ''}>
+                  <Td>{fmtDate(ev.occurredAt)}<div className="text-xs text-muted">{ev.source}</div></Td>
+                  <Td><span className="font-mono text-xs">{ev.eventType}</span>{ev.voidedAt && <div><Badge status="REJECTED" label="voided" title={ev.voidReason ?? ''} /></div>}</Td>
+                  <Td>{ev.component?.label ?? ev.componentType ?? '—'}</Td>
+                  <Td>{ev.description ?? '—'}{ev.externalRef && <div className="text-xs text-muted">ref {ev.externalRef}</div>}{ev.voidedAt && <div className="text-xs text-muted">voided: {ev.voidReason}</div>}</Td>
+                  <Td>
+                    {!ev.voidedAt && hasRole(session, 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') && (
+                      <ActionForm action={voidAssetEvent.bind(null, id, ev.id)} submitLabel="Void" submitClassName={ghostButtonCls} className="flex gap-2">
+                        <input name="reason" required placeholder="Reason" className={inputCls} />
+                      </ActionForm>
+                    )}
+                  </Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+          {hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') && (
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer font-medium">Record an event</summary>
+              <ActionForm action={recordAssetEvent.bind(null, id)} submitLabel="Record event" className="mt-3 grid gap-3 md:grid-cols-2">
+                <Field label="Event"><select name="eventType" required className={inputCls}>{EVENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
+                <Field label="Occurred at (UTC)" hint="Leave empty for now"><input type="datetime-local" name="occurredAt" className={inputCls} /></Field>
+                <Field label="Component">
+                  <select name="component" className={inputCls}>
+                    <option value="">Whole asset</option>
+                    {a.components.map((c) => <option key={c.id} value={`id:${c.id}`}>{c.label} ({c.type})</option>)}
+                  </select>
+                </Field>
+                <Field label="External reference" hint="Work order, BMS alarm or report number"><input name="externalRef" maxLength={200} className={inputCls} /></Field>
+                <div className="md:col-span-2"><Field label="Description"><input name="description" maxLength={2000} className={inputCls} /></Field></div>
+              </ActionForm>
             </details>
           )}
         </Card>
