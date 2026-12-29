@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentPrincipal, Roles, type Principal } from '@tscrm/service-kit';
 import {
-  EngineeringReviewDto, EvidenceUploadDto, FindingDto, MeasurementDto, ResolveFindingDto, ReviewDto, SignOffDto, StepResponseDto, TelemetryCaptureDto,
+  EngineeringReviewDto, EvidenceUploadDto, FindingDto, MeasurementDto, ResolveFindingDto, ReviewDto, SignOffDto, StepResponseDto, SyncBatchDto, TelemetryCaptureDto,
 } from './inspections.dto';
 import { InspectionsService } from './inspections.service';
 import { ReviewService } from './review.service';
@@ -62,6 +62,19 @@ export class InspectionsController {
   @Roles(...FIELD)
   addEvidence(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: EvidenceUploadDto) {
     return this.inspections.addEvidence(p, id, dto);
+  }
+
+  /** Applies what was captured offline on a device (answers, measurements, evidence), in capture order. */
+  @Post('inspection/sync')
+  @HttpCode(200)
+  @Roles(...FIELD)
+  sync(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: SyncBatchDto) {
+    return this.inspections.sync(p, id, dto);
+  }
+
+  @Get('inspection/sync-batches')
+  syncBatches(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
+    return this.inspections.syncBatches(p, id);
   }
 
   @Post('inspection/sign-off')

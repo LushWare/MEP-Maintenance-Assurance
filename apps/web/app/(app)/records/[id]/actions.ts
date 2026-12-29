@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import type { ActionState } from '@/components/action-form';
 import { api } from '@/lib/api';
+import type { SyncItemResult } from '@/lib/inspection-types';
 
 const base = (id: string) => `/api/assurance/v1/records/${encodeURIComponent(id)}`;
 const str = (f: FormData, k: string) => {
@@ -26,44 +27,19 @@ export async function startInspection(id: string): Promise<ActionState> {
   return post(id, '/inspection/start', {}, 'Inspection started');
 }
 
-export async function respond(id: string, stepKey: string, _: ActionState, form: FormData): Promise<ActionState> {
-  const r = await api<{ findingRaised: { defect: string; escalate: boolean } | null }>(`${base(id)}/inspection/responses`, {
-    method: 'POST',
-    body: {
-      stepKey,
-      completed: str(form, 'completed') === 'true',
-      value: str(form, 'value') || undefined,
-      notes: str(form, 'notes') || undefined,
-      clientMutationId: str(form, 'cmid'),
-    },
-  });
+export type SyncResult =
+  | { ok: true; applied: number; replayed: number; rejected: number; results: SyncItemResult[] }
+  | { ok: false; message: string };
+
+/** Sends what the device captured (offline or not) to the assurance service in one batch. */
+export async function syncInspection(
+  id: string,
+  batch: { clientBatchId: string; deviceId: string; items: { type: string; clientMutationId: string; capturedAt: string; payload: Record<string, unknown> }[] },
+): Promise<SyncResult> {
+  const r = await api<{ applied: number; replayed: number; rejected: number; results: SyncItemResult[] }>(`${base(id)}/inspection/sync`, { method: 'POST', body: batch });
   if (!r.ok) return { ok: false, message: r.message };
   refresh(id);
-  const f = r.data.findingRaised;
-  if (f?.escalate) return { ok: false, message: `${f.defect} finding raised: stop work and escalate to the supervisor` };
-  return { ok: true, message: f ? `Saved; ${f.defect} finding raised` : 'Saved' };
-}
-
-export async function measure(id: string, stepKey: string, unit: string, _: ActionState, form: FormData): Promise<ActionState> {
-  const value = Number(str(form, 'value'));
-  if (str(form, 'value').trim() === '' || !Number.isFinite(value)) return { ok: false, message: 'Enter a number' };
-  const u = str(form, 'uncertainty').trim();
-  const at = str(form, 'measuredAt');
-  return post(
-    id,
-    '/inspection/measurements',
-    {
-      stepKey,
-      value,
-      unit,
-      uncertainty: u === '' ? undefined : Number(u),
-      method: str(form, 'method'),
-      measuredAt: at ? new Date(at).toISOString() : undefined,
-      operatingConditionConfirmed: form.get('operatingConditionConfirmed') === 'on' ? true : undefined,
-      clientMutationId: str(form, 'cmid'),
-    },
-    'Measurement recorded',
-  );
+  return { ok: true, applied: r.data.applied, replayed: r.data.replayed, rejected: r.data.rejected, results: r.data.results };
 }
 
 export async function captureTelemetry(id: string, stepKey: string, _: ActionState, form: FormData): Promise<ActionState> {
@@ -85,14 +61,6 @@ export async function resolveFinding(id: string, findingId: string, _: ActionSta
   if (!r.ok) return { ok: false, message: r.message };
   refresh(id);
   return { ok: true, message: 'Finding resolved' };
-}
-
-export async function uploadEvidence(id: string, stepKey: string, kind: 'PHOTO' | 'DOCUMENT', _: ActionState, form: FormData): Promise<ActionState> {
-  const file = form.get('file');
-  if (!(file instanceof File) || file.size === 0) return { ok: false, message: 'Choose a file' };
-  if (file.size > 10 * 1024 * 1024) return { ok: false, message: 'File larger than 10 MB' };
-  const contentBase64 = Buffer.from(await file.arrayBuffer()).toString('base64');
-  return post(id, '/inspection/evidence', { stepKey, kind, mimeType: file.type || 'application/octet-stream', contentBase64 }, 'Evidence added');
 }
 
 export async function signOff(id: string, stepKey: string, _: ActionState, form: FormData): Promise<ActionState> {

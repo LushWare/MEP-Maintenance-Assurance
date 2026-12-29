@@ -3,15 +3,18 @@
  * the authority: they validate and check every save; these types only help the editor.
  */
 export interface Condition { option: string; in: string[] }
+/** Applies only when an earlier SELECTION or MULTI_SELECT step is answered with one of the values. */
+export interface AnswerCondition { stepKey: string; in: string[] }
 export interface ProcStep {
   key: string; title: string; instruction: string; stepType: string; required: boolean; safetyCritical?: boolean; condition?: Condition;
+  showWhen?: AnswerCondition; dateMode?: string; minSelections?: number; scan?: { format?: string; mustMatch?: string };
   options?: { value: string; label: string; defect?: string }[];
   measurement?: { measurementKey: string; parameterKey?: string; quantity: string; unit: string; phase: string; methods: string[]; telemetryWindowSeconds?: number; operatingCondition?: string; instrumentToolKey?: string };
   evidence?: { kind: string; minCount: number; label: string }[];
   onDefect?: string;
   oemValueKeys?: string[];
 }
-export interface ProcSection { key: string; title: string; phase: string; condition?: Condition; steps: ProcStep[] }
+export interface ProcSection { key: string; title: string; phase: string; condition?: Condition; showWhen?: AnswerCondition; steps: ProcStep[] }
 export interface ProcDoc {
   schema: string; procedureKey: string; version: string; status: string; title: string; objective: string; illustrative: boolean;
   equipmentTypes: string[]; componentTypes?: string[]; requirementKeys: string[]; triggers?: unknown[]; competency: string[]; estimatedDurationMinutes?: number | null;
@@ -45,7 +48,8 @@ export interface ProcedureVersionDetail {
   };
 }
 
-export const STEP_TYPES = ['SAFETY_GATE', 'INSTRUCTION', 'CHECK', 'SELECTION', 'MEASUREMENT', 'TEXT', 'PHOTO', 'SIGNOFF'] as const;
+export const STEP_TYPES = ['SAFETY_GATE', 'INSTRUCTION', 'CHECK', 'SELECTION', 'MULTI_SELECT', 'MEASUREMENT', 'TEXT', 'DATE', 'SCAN', 'PHOTO', 'FILE', 'SIGNOFF'] as const;
+export const CHOICE_TYPES = ['SELECTION', 'MULTI_SELECT'];
 export const PHASES = ['PREPARATION', 'PRE_MEASUREMENT', 'INSPECTION', 'EXECUTION', 'POST_MEASUREMENT', 'CLOSE_OUT'] as const;
 export const MEASUREMENT_PHASES = ['PRE', 'DURING', 'POST'] as const;
 export const METHODS = ['MANUAL_INSTRUMENT', 'TELEMETRY_WINDOW', 'BMS_READING', 'VFD_READING'] as const;

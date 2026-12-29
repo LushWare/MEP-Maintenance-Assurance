@@ -34,7 +34,7 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
   'assurance-service': [
     'maintenanceRequirement', 'maintenanceRequirementVersion', 'maintenanceProcedure',
     'maintenanceProcedureVersion', 'maintenanceRecommendation', 'assuranceRecord', 'fsmWorkOrderLink',
-    'inspectionInstance', 'inspectionResponse', 'inspectionMeasurement', 'inspectionFinding',
+    'inspectionInstance', 'inspectionResponse', 'inspectionMeasurement', 'inspectionFinding', 'inspectionSyncBatch',
     'evidenceItem', 'verificationEvaluation', 'assuranceRecordEvent', 'assuranceReport',
     'measurementInstrument',
   ],

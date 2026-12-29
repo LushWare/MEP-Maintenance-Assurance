@@ -4,10 +4,10 @@ import {
   MaintenanceProcedure,
   OutcomeStatus,
   PROCEDURAL_CRITERION_KINDS,
-  ProcedureStep,
   VerificationStatus,
 } from '@tscrm/assurance-contracts';
 import { configurationMatches, EngineeringContext, resolveLimit, resolveSetting } from './engineering-context';
+import { answerIn, formActivity, type Activity } from './form-logic';
 import type { Sample } from './telemetry';
 
 /**
@@ -31,8 +31,8 @@ export interface MeasurementValue {
 
 export interface StepResponse {
   completed: boolean;
-  /** Selected option value for SELECTION steps. */
-  value?: string | number | boolean | null;
+  /** Selected option (SELECTION), options (MULTI_SELECT), date, scanned code or text. */
+  value?: string | number | boolean | string[] | null;
   evidence?: Partial<Record<'PHOTO' | 'DOCUMENT' | 'SIGNATURE', number>>;
 }
 
@@ -83,11 +83,14 @@ export interface VerificationEvaluation {
 }
 
 
-function applicableSteps(proc: MaintenanceProcedure, configuration: Record<string, string>): ProcedureStep[] {
-  return proc.sections
+/** Sections and steps for this configuration (as rendered), with the answer-based activity. */
+function applicableForm(proc: MaintenanceProcedure, configuration: Record<string, string>, responses: VerificationInput['responses']) {
+  const sections = proc.sections
     .filter((s) => configurationMatches(configuration, s.condition))
-    .flatMap((s) => s.steps)
-    .filter((s) => configurationMatches(configuration, s.condition));
+    .map((s) => ({ ...s, steps: s.steps.filter((st) => configurationMatches(configuration, st.condition)) }));
+  const all = sections.flatMap((s) => s.steps);
+  const activity = formActivity(sections, responses);
+  return { all, activity: activity.steps, steps: all.filter((s) => activity.steps[s.key]?.active) };
 }
 
 function fmt(n: number | null | undefined): string {
@@ -100,8 +103,18 @@ function cmp(a: number, op: 'lt' | 'lte' | 'gt' | 'gte', b: number): boolean {
 
 export function evaluateVerification(proc: MaintenanceProcedure, input: VerificationInput): VerificationEvaluation {
   const cfg = input.ctx.configuration;
-  const steps = applicableSteps(proc, cfg);
+  // Steps that apply: configuration conditions, then the answers (showWhen). Steps that do not
+  // apply are not required and their evidence and measurements are not demanded.
+  const form = applicableForm(proc, cfg, input.responses);
+  const steps = form.steps;
   const stepByKey = new Map(steps.map((s) => [s.key, s]));
+  const measurementSteps = new Map<string, { key: string; activity: Activity }[]>();
+  for (const s of form.all) {
+    if (!s.measurement) continue;
+    const list = measurementSteps.get(s.measurement.measurementKey) ?? [];
+    list.push({ key: s.key, activity: form.activity[s.key]! });
+    measurementSteps.set(s.measurement.measurementKey, list);
+  }
   const openDefects = input.findings.filter((f) => !f.resolved && (f.defect === 'MAJOR' || f.defect === 'CRITICAL'));
 
   const results: CriterionEvaluation[] = proc.acceptanceCriteria.map((c) => {
@@ -114,11 +127,22 @@ export function evaluateVerification(proc: MaintenanceProcedure, input: Verifica
     if (c.appliesWhen) {
       if (c.appliesWhen.stepKey) {
         const v = input.responses[c.appliesWhen.stepKey]?.value;
-        if (v === undefined || v === null) return out('NOT_EVALUABLE', `Depends on step ${c.appliesWhen.stepKey}, which has no response`);
-        if (!c.appliesWhen.in!.includes(String(v))) return out('NOT_APPLICABLE', `Step ${c.appliesWhen.stepKey}=${String(v)}; applies only when ${c.appliesWhen.in!.join('/')}`);
+        if (v === undefined || v === null || (Array.isArray(v) && v.length === 0)) return out('NOT_EVALUABLE', `Depends on step ${c.appliesWhen.stepKey}, which has no response`);
+        if (!answerIn(v, c.appliesWhen.in!)) return out('NOT_APPLICABLE', `Step ${c.appliesWhen.stepKey}=${Array.isArray(v) ? v.join(',') : String(v)}; applies only when ${c.appliesWhen.in!.join('/')}`);
       }
       if (c.appliesWhen.triggerRuleKeys && !(input.triggerRuleKey && c.appliesWhen.triggerRuleKeys.includes(input.triggerRuleKey))) {
         return out('NOT_APPLICABLE', `Applies only when triggered by ${c.appliesWhen.triggerRuleKeys.join('/')}`);
+      }
+    }
+
+    // ---- measurements of steps that do not apply (answer-based conditions)
+    if (!procedural) {
+      for (const mk of [c.measurementKey, c.preMeasurementKey, c.postMeasurementKey]) {
+        const providers = mk ? measurementSteps.get(mk) : undefined;
+        if (!providers?.length || providers.some((x) => x.activity.active)) continue;
+        const inactive = providers[0]!.activity as Extract<Activity, { active: false }>;
+        if (providers.some((x) => !x.activity.active && x.activity.undetermined)) return out('NOT_EVALUABLE', `Measurement ${mk}: ${inactive.reason}`);
+        return out('NOT_APPLICABLE', `Measurement ${mk} is not taken: ${inactive.reason}`);
       }
     }
 
@@ -312,11 +336,11 @@ export function evaluateVerification(proc: MaintenanceProcedure, input: Verifica
 /** Raise findings automatically from SELECTION responses whose option carries a defect level. */
 export function findingsFromResponses(proc: MaintenanceProcedure, configuration: Record<string, string>, responses: Record<string, StepResponse>): Finding[] {
   const out: Finding[] = [];
-  for (const s of applicableSteps(proc, configuration)) {
-    const v = responses[s.key]?.value;
-    if (v === undefined || v === null || !s.options) continue;
-    const opt = s.options.find((o) => o.value === String(v));
-    if (opt?.defect && opt.defect !== 'NONE') out.push({ stepKey: s.key, defect: opt.defect, resolved: false, description: opt.label });
+  for (const s of applicableForm(proc, configuration, responses).steps) {
+    if (!s.options) continue;
+    for (const opt of s.options.filter((o) => answerIn(responses[s.key]?.value, [o.value]))) {
+      if (opt.defect && opt.defect !== 'NONE') out.push({ stepKey: s.key, defect: opt.defect, resolved: false, description: opt.label });
+    }
   }
   return out;
 }

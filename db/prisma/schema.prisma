@@ -1800,9 +1800,39 @@ model InspectionInstance {
   responses        InspectionResponse[]
   measurements     InspectionMeasurement[]
   findings         InspectionFinding[]
+  syncBatches      InspectionSyncBatch[]
 
   @@index([assuranceRecordId])
   @@map("inspection_instances")
+}
+
+/// Append-only: one upload of answers, measurements and evidence captured offline on a device.
+/// Every item is kept in results, including items refused or in conflict, so nothing captured
+/// in the field is lost silently. Items that were applied point back here (sync_batch_id).
+model InspectionSyncBatch {
+  id            String   @id @default(uuid())
+  companyId     String   @map("company_id")
+  inspectionId  String   @map("inspection_id")
+  /// Client-generated: a batch sent twice is applied once and answered with the stored results.
+  clientBatchId String   @unique @map("client_batch_id")
+  /// Client-generated id of the browser or device that captured the items.
+  deviceId      String?  @map("device_id")
+  submittedBy   String   @map("submitted_by")
+  receivedAt    DateTime @default(now()) @map("received_at")
+  itemCount     Int      @map("item_count")
+  applied       Int
+  replayed      Int
+  rejected      Int
+  /// [{clientMutationId, type, stepKey, capturedAt, status, message?, item}], evidence without its bytes (sha256 instead).
+  results       Json
+
+  inspection   InspectionInstance      @relation(fields: [inspectionId], references: [id])
+  responses    InspectionResponse[]
+  measurements InspectionMeasurement[]
+  evidence     EvidenceItem[]
+
+  @@index([inspectionId, receivedAt])
+  @@map("inspection_sync_batches")
 }
 
 /// Append-only: a correction is a new revision; the latest revision per step is current.
@@ -1819,9 +1849,12 @@ model InspectionResponse {
   respondedAt      DateTime @map("responded_at")
   /// Client-generated id for offline replay; duplicates are ignored.
   clientMutationId String   @unique @map("client_mutation_id")
+  /// Set when the answer was captured offline: responded_at is then the device time of capture.
+  syncBatchId      String?  @map("sync_batch_id")
   createdAt        DateTime @default(now()) @map("created_at")
 
-  inspection InspectionInstance @relation(fields: [inspectionId], references: [id])
+  inspection InspectionInstance   @relation(fields: [inspectionId], references: [id])
+  syncBatch  InspectionSyncBatch? @relation(fields: [syncBatchId], references: [id], onDelete: Restrict)
 
   @@unique([inspectionId, stepKey, revision])
   @@map("inspection_responses")
@@ -1846,10 +1879,13 @@ model InspectionMeasurement {
   operatingConditionConfirmed Boolean?          @map("operating_condition_confirmed")
   recordedBy                  String            @map("recorded_by")
   clientMutationId            String            @unique @map("client_mutation_id")
+  /// Set when the measurement was captured offline.
+  syncBatchId                 String?           @map("sync_batch_id")
   createdAt                   DateTime          @default(now()) @map("created_at")
 
   inspection InspectionInstance     @relation(fields: [inspectionId], references: [id])
   instrument MeasurementInstrument? @relation(fields: [instrumentId], references: [id])
+  syncBatch  InspectionSyncBatch?   @relation(fields: [syncBatchId], references: [id], onDelete: Restrict)
 
   @@unique([inspectionId, measurementKey, revision])
   @@map("inspection_measurements")
@@ -1892,9 +1928,14 @@ model EvidenceItem {
   fsmJobPhotoId     String?      @map("fsm_job_photo_id")
   capturedAt        DateTime     @map("captured_at")
   capturedBy        String       @map("captured_by")
+  /// Client-generated id, so an upload retried after a lost connection is stored once.
+  clientMutationId  String?      @unique @map("client_mutation_id")
+  /// Set when the evidence was captured offline.
+  syncBatchId       String?      @map("sync_batch_id")
   createdAt         DateTime     @default(now()) @map("created_at")
 
-  record AssuranceRecord? @relation(fields: [assuranceRecordId], references: [id])
+  record    AssuranceRecord?     @relation(fields: [assuranceRecordId], references: [id])
+  syncBatch InspectionSyncBatch? @relation(fields: [syncBatchId], references: [id], onDelete: Restrict)
 
   @@index([assuranceRecordId])
   @@index([inspectionId, stepKey])

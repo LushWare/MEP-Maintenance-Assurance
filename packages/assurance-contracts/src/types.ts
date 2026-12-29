@@ -32,6 +32,9 @@ export interface SourceReference { referenceKey: string; section?: string; note?
 
 export interface ConfigurationCondition { option: string; in: string[] }
 
+/** Applies only when an earlier SELECTION or MULTI_SELECT step is answered with one of the values. */
+export interface AnswerCondition { stepKey: string; in: string[] }
+
 export interface Approval { approvedBy: string; approvedAt: string; approverRole?: string }
 
 // ---------------------------------------------------------------- templates
@@ -202,7 +205,8 @@ export interface EngineeringRule {
 // ---------------------------------------------------------------- procedures
 
 export type ProcedurePhase = 'PREPARATION' | 'PRE_MEASUREMENT' | 'INSPECTION' | 'EXECUTION' | 'POST_MEASUREMENT' | 'CLOSE_OUT';
-export type StepType = 'SAFETY_GATE' | 'INSTRUCTION' | 'CHECK' | 'SELECTION' | 'MEASUREMENT' | 'TEXT' | 'PHOTO' | 'SIGNOFF';
+export type StepType =
+  | 'SAFETY_GATE' | 'INSTRUCTION' | 'CHECK' | 'SELECTION' | 'MULTI_SELECT' | 'MEASUREMENT' | 'TEXT' | 'DATE' | 'SCAN' | 'PHOTO' | 'FILE' | 'SIGNOFF';
 export type DefectLevel = 'NONE' | 'MINOR' | 'MAJOR' | 'CRITICAL';
 export type MeasurementPhase = 'PRE' | 'DURING' | 'POST';
 export type MeasurementMethod = 'MANUAL_INSTRUMENT' | 'TELEMETRY_WINDOW' | 'BMS_READING' | 'VFD_READING';
@@ -215,6 +219,14 @@ export interface ProcedureStep {
   required: boolean;
   safetyCritical?: boolean;
   condition?: ConfigurationCondition;
+  /** Answer-based condition: the step applies only when an earlier step was answered so. */
+  showWhen?: AnswerCondition;
+  /** DATE steps. */
+  dateMode?: 'DATE' | 'DATETIME';
+  /** MULTI_SELECT steps: options to choose to complete the step (default 1). */
+  minSelections?: number;
+  /** SCAN steps. */
+  scan?: { format?: 'QR' | 'BARCODE' | 'ANY'; mustMatch?: 'ASSET_TAG' };
   options?: { value: string; label: string; defect?: DefectLevel }[];
   measurement?: {
     measurementKey: string;
@@ -292,7 +304,7 @@ export interface MaintenanceProcedure {
     siteRulesApply?: boolean;
   };
   oemValuesRequired?: { key: string; label: string; unit?: string; usedIn: string[]; blocking?: boolean; condition?: ConfigurationCondition }[];
-  sections: { key: string; title: string; phase: ProcedurePhase; condition?: ConfigurationCondition; steps: ProcedureStep[] }[];
+  sections: { key: string; title: string; phase: ProcedurePhase; condition?: ConfigurationCondition; showWhen?: AnswerCondition; steps: ProcedureStep[] }[];
   acceptanceCriteria: AcceptanceCriterion[];
   verification: {
     supervisorReviewRequired: boolean;

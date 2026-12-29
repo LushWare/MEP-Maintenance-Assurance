@@ -1,4 +1,5 @@
 import {
+  type AnswerCondition,
   canonicalJson,
   validate,
   type AcceptanceCriterion,
@@ -77,17 +78,38 @@ export function checkProcedure(doc: unknown, ctx: ProcedureCheckContext): Proced
   const stepKeys = new Set<string>();
   const steps: { s: ProcedureStep; path: string }[] = [];
   const measurements = new Map<string, NonNullable<ProcedureStep['measurement']>>();
+  const allStepKeys = new Set(p.sections.flatMap((x) => x.steps.map((s) => s.key)));
+  /** Steps whose answers decide whether something applies, keyed by step key. */
+  const conditional = new Set<string>();
+  const answer = (c: AnswerCondition | undefined, path: string, earlier: Map<string, ProcedureStep>) => {
+    if (!c) return;
+    const at = `${path}/showWhen`;
+    const ctl = earlier.get(c.stepKey);
+    if (!ctl) return err(at, allStepKeys.has(c.stepKey) ? `showWhen must refer to an earlier step; ${c.stepKey} comes later` : `Step ${c.stepKey} does not exist`);
+    if (ctl.stepType !== 'SELECTION' && ctl.stepType !== 'MULTI_SELECT') return err(at, `Step ${c.stepKey} is ${ctl.stepType}; showWhen needs a SELECTION or MULTI_SELECT step`);
+    for (const v of c.in) if (!(ctl.options ?? []).some((o) => o.value === v)) err(at, `Step ${c.stepKey} has no option ${v}`);
+  };
+  const earlier = new Map<string, ProcedureStep>();
   p.sections.forEach((sec, si) => {
     const sp = `/sections/${si}`;
     if (sectionKeys.has(sec.key)) err(sp, `Duplicate section key ${sec.key}`);
     sectionKeys.add(sec.key);
     condition(sec.condition, sp);
+    answer(sec.showWhen, sp, earlier);
+    const sectionConditional = !!sec.showWhen;
     sec.steps.forEach((s, i) => {
       const path = `${sp}/steps/${i}`;
       steps.push({ s, path });
       if (stepKeys.has(s.key)) err(path, `Duplicate step key ${s.key}`);
       stepKeys.add(s.key);
       condition(s.condition, path);
+      answer(s.showWhen, path, earlier);
+      if (sectionConditional || s.showWhen) conditional.add(s.key);
+      if ((s.stepType === 'SAFETY_GATE' || s.stepType === 'SIGNOFF') && (s.showWhen || sec.showWhen)) {
+        warn(path, `This ${s.stepType === 'SAFETY_GATE' ? 'safety gate' : 'sign-off'} depends on an answer, so it is skipped for other answers; check that this is intended`);
+      }
+      fieldChecks(s, path);
+      earlier.set(s.key, s);
       if (s.measurement) {
         const m = s.measurement;
         if (s.stepType !== 'MEASUREMENT') warn(path, 'A measurement is defined on a step that is not a MEASUREMENT step');
@@ -102,10 +124,22 @@ export function checkProcedure(doc: unknown, ctx: ProcedureCheckContext): Proced
         if (m.methods.includes('TELEMETRY_WINDOW') && !m.parameterKey) err(path, 'A telemetry-window measurement needs a parameter');
       }
       for (const k of s.oemValueKeys ?? []) if (!specs.has(k)) err(path, `OEM value ${k} is not a specification field of the template`);
-      if (s.stepType === 'SELECTION' && new Set((s.options ?? []).map((o) => o.value)).size !== (s.options ?? []).length) err(path, 'Duplicate option values');
+      if ((s.stepType === 'SELECTION' || s.stepType === 'MULTI_SELECT') && new Set((s.options ?? []).map((o) => o.value)).size !== (s.options ?? []).length) err(path, 'Duplicate option values');
       if (NUMBER.test(`${s.title} ${s.instruction}`)) warn(path, 'Numeric value in the text: limits, tolerances and intervals belong in approved limit sets and settings, not in the procedure');
     });
   });
+
+  function fieldChecks(s: ProcedureStep, path: string) {
+    if (s.dateMode && s.stepType !== 'DATE') warn(path, 'dateMode is used only by DATE steps');
+    if (s.minSelections !== undefined && s.stepType !== 'MULTI_SELECT') warn(path, 'minSelections is used only by MULTI_SELECT steps');
+    if (s.scan && s.stepType !== 'SCAN') warn(path, 'scan is used only by SCAN steps');
+    if (s.options && s.stepType !== 'SELECTION' && s.stepType !== 'MULTI_SELECT') warn(path, 'Options are used only by SELECTION and MULTI_SELECT steps');
+    if (s.stepType === 'MULTI_SELECT') {
+      const n = (s.options ?? []).length;
+      if (n < 2) err(path, 'A MULTI_SELECT step needs at least two options');
+      if ((s.minSelections ?? 1) > n) err(path, `minSelections ${s.minSelections} is more than the ${n} options`);
+    }
+  }
 
   const criteria = new Set<string>();
   p.acceptanceCriteria.forEach((c, i) => criterion(c, `/acceptanceCriteria/${i}`));
@@ -128,7 +162,12 @@ export function checkProcedure(doc: unknown, ctx: ProcedureCheckContext): Proced
     if (c.appliesWhen?.stepKey) {
       const s = steps.find((x) => x.s.key === c.appliesWhen!.stepKey)?.s;
       if (!s) err(path, `Step ${c.appliesWhen.stepKey} does not exist`);
+      else if (s.stepType !== 'SELECTION' && s.stepType !== 'MULTI_SELECT') err(path, `Step ${s.key} is ${s.stepType}; appliesWhen needs a SELECTION or MULTI_SELECT step`);
       else for (const v of c.appliesWhen.in ?? []) if (!(s.options ?? []).some((o) => o.value === v)) err(path, `Step ${s.key} has no option ${v}`);
+    }
+    if (c.significance === 'PRIMARY' && !c.appliesWhen) {
+      const dependent = [c.measurementKey, c.preMeasurementKey, c.postMeasurementKey].filter((mk) => mk && steps.some((x) => x.s.measurement?.measurementKey === mk && conditional.has(x.s.key)));
+      if (dependent.length) warn(path, `Measurement ${dependent.join(', ')} is taken only for some answers; for the others this PRIMARY criterion does not apply and the outcome may be INCONCLUSIVE`);
     }
     for (const rk of c.appliesWhen?.triggerRuleKeys ?? []) if (!ruleKeys.has(rk)) err(path, `Rule ${rk} is not in the catalogue`);
     condition(c.condition, path);

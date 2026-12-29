@@ -101,6 +101,7 @@
           "title": { "type": "string" },
           "phase": { "enum": ["PREPARATION", "PRE_MEASUREMENT", "INSPECTION", "EXECUTION", "POST_MEASUREMENT", "CLOSE_OUT"] },
           "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
+          "showWhen": { "$ref": "#/$defs/answerCondition" },
           "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
         }
       }
@@ -149,6 +150,16 @@
     }
   ],
   "$defs": {
+    "answerCondition": {
+      "description": "Shown (and required) only when an earlier SELECTION or MULTI_SELECT step is answered with one of the given values. Until then it does not apply.",
+      "type": "object",
+      "required": ["stepKey", "in"],
+      "additionalProperties": false,
+      "properties": {
+        "stepKey": { "$ref": "common.schema.json#/$defs/key" },
+        "in": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+      }
+    },
     "step": {
       "type": "object",
       "required": ["key", "title", "stepType", "required", "instruction"],
@@ -157,10 +168,21 @@
         "key": { "$ref": "common.schema.json#/$defs/key" },
         "title": { "type": "string" },
         "instruction": { "type": "string" },
-        "stepType": { "enum": ["SAFETY_GATE", "INSTRUCTION", "CHECK", "SELECTION", "MEASUREMENT", "TEXT", "PHOTO", "SIGNOFF"] },
+        "stepType": { "enum": ["SAFETY_GATE", "INSTRUCTION", "CHECK", "SELECTION", "MULTI_SELECT", "MEASUREMENT", "TEXT", "DATE", "SCAN", "PHOTO", "FILE", "SIGNOFF"] },
         "required": { "type": "boolean" },
         "safetyCritical": { "type": "boolean" },
         "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
+        "showWhen": { "$ref": "#/$defs/answerCondition" },
+        "dateMode": { "description": "DATE steps: a calendar date, or a date and time.", "enum": ["DATE", "DATETIME"] },
+        "minSelections": { "description": "MULTI_SELECT steps: how many options must be chosen to complete the step (default 1).", "type": "integer", "minimum": 1 },
+        "scan": {
+          "description": "SCAN steps: what is scanned (QR code or barcode) and whether it must identify the asset being inspected.",
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "format": { "enum": ["QR", "BARCODE", "ANY"] },
+            "mustMatch": { "enum": ["ASSET_TAG"] }
+          }
+        },
         "options": {
           "type": "array",
           "items": {
@@ -204,7 +226,8 @@
       },
       "allOf": [
         { "if": { "properties": { "stepType": { "const": "MEASUREMENT" } } }, "then": { "required": ["measurement"] } },
-        { "if": { "properties": { "stepType": { "const": "SELECTION" } } }, "then": { "required": ["options"] } }
+        { "if": { "properties": { "stepType": { "const": "SELECTION" } } }, "then": { "required": ["options"] } },
+        { "if": { "properties": { "stepType": { "const": "MULTI_SELECT" } } }, "then": { "required": ["options"] } }
       ]
     },
     "criterion": {
@@ -265,7 +288,7 @@
         },
         "condition": { "$ref": "common.schema.json#/$defs/configurationCondition" },
         "appliesWhen": {
-          "description": "Criterion applies only when a SELECTION step has one of the given values, and/or the cycle was triggered by one of the given rules. Otherwise NOT_APPLICABLE.",
+          "description": "Criterion applies only when a SELECTION (or MULTI_SELECT, any chosen) step has one of the given values, and/or the cycle was triggered by one of the given rules. Otherwise NOT_APPLICABLE.",
           "type": "object", "additionalProperties": false,
           "properties": {
             "stepKey": { "$ref": "common.schema.json#/$defs/key" },

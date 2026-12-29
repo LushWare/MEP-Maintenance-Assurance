@@ -86,8 +86,10 @@ if (fromEmpty) {
     const want = await catalog(expected);
     const have = await catalog(db);
     const diffs = [];
+    // Deferring a foreign key to commit is SQL-managed (Prisma cannot express it): compare without it.
+    const undeferred = (v) => v?.replace(/ DEFERRABLE( INITIALLY (DEFERRED|IMMEDIATE))?$/, '');
     for (const kind of ['columns', 'enums', 'indexes', 'keys']) {
-      for (const [k, v] of want[kind]) if (have[kind].get(k) !== v) diffs.push(`${kind} ${k}: schema.prisma ${v}, migrations ${have[kind].get(k) ?? 'missing'}`);
+      for (const [k, v] of want[kind]) if ((kind === 'keys' ? undeferred(have[kind].get(k)) : have[kind].get(k)) !== v) diffs.push(`${kind} ${k}: schema.prisma ${v}, migrations ${have[kind].get(k) ?? 'missing'}`);
     }
     for (const [k] of have.columns) if (want.tables.has(k.split('.')[0]) && !want.columns.has(k)) diffs.push(`column ${k} is in the migrations but not in schema.prisma`);
     for (const [k, v] of have.enums) if (!want.enums.has(k)) diffs.push(`enum ${k} (${v}) is in the migrations but not in schema.prisma`);
@@ -330,6 +332,33 @@ await expectOk('superseding the old one first lets the new one be published', as
   await q(`UPDATE maintenance_procedure_versions SET status = 'APPROVED', approval_id = 'ap1', approved_by = 'eng-reviewer', approved_at = now() WHERE id = 'tpv2'`);
 });
 await expectOk('platform versions under review still sync from content', () => q(`UPDATE maintenance_procedure_versions SET status = 'IN_REVIEW' WHERE id = 'mpv1'`).then(() => q(`UPDATE maintenance_procedure_versions SET document = '{"p":2}', document_sha256 = 'hp2' WHERE id = 'mpv1'`)));
+
+console.log('9. inspection field types and offline sync');
+const inspection = (id) => q(`INSERT INTO inspection_instances (id, company_id, assurance_record_id, procedure_version_id, status, configuration, rendered_form, started_at, started_by, updated_at)
+  VALUES ($1, $2, 'mar1', 'mpv1', 'IN_PROGRESS', '{}', '[]', now() - interval '1 hour', 'tech-1', now())`, [id, C]);
+await inspection('ins1');
+await inspection('ins2');
+const response = (id, ins, extra = {}) => `INSERT INTO inspection_responses (id, company_id, inspection_id, step_key, revision, completed, value, responded_by, responded_at, client_mutation_id, sync_batch_id)
+  VALUES ('${id}', '${C}', '${ins}', 'exec.which', ${extra.revision ?? 1}, true, '["A","C"]', 'tech-1', ${extra.at ?? "now() - interval '30 minutes'"}, 'cm-${id}', ${extra.batch ? `'${extra.batch}'` : 'NULL'})`;
+const batch = (id, ins, extra = {}) => `INSERT INTO inspection_sync_batches (id, company_id, inspection_id, client_batch_id, submitted_by, item_count, applied, replayed, rejected, results)
+  VALUES ('${id}', '${C}', '${ins}', 'cb-${id}', 'tech-1', ${extra.count ?? 1}, ${extra.applied ?? 1}, 0, ${extra.rejected ?? 0}, '${extra.results ?? '[{"status":"APPLIED"}]'}')`;
+const tx = (...stmts) => db.exec(`BEGIN; ${stmts.join('; ')}; COMMIT;`).catch(async (e) => { await db.exec('ROLLBACK').catch(() => {}); throw e; });
+await expectOk('an online multi-select answer (a list) is stored', () => q(response('r-online', 'ins1')));
+await expectOk('offline items are written before their batch and checked at commit', () => tx(response('r-off1', 'ins1', { batch: 'b1', revision: 2 }), batch('b1', 'ins1')));
+await expectReject('an offline item needs its batch', () => tx(response('r-off2', 'ins1', { batch: 'b-missing', revision: 3 })), /foreign key|violates/i);
+await expectReject("an offline item belongs to the batch's inspection", () => tx(response('r-off3', 'ins2', { batch: 'b2' }), batch('b2', 'ins1')), /sync batch/);
+await expectReject('batch counts add up', () => q(batch('b3', 'ins1', { count: 2, applied: 1 })), /inspection_sync_batches_counts/);
+await expectReject('every item has a result', () => q(batch('b4', 'ins1', { count: 2, applied: 1, rejected: 1 })), /inspection_sync_batches_results/);
+await expectReject('a sync batch is append-only', () => q(`UPDATE inspection_sync_batches SET rejected = 0 WHERE id = 'b1'`), /append-only/);
+await expectReject('a batch is applied once', () => q(`INSERT INTO inspection_sync_batches (id, company_id, inspection_id, client_batch_id, submitted_by, item_count, applied, replayed, rejected, results) VALUES ('b5', $1, 'ins1', 'cb-b1', 'tech-1', 0, 0, 0, 0, '[]')`, [C]), /unique|duplicate/i);
+await expectReject('an answer cannot be dated after it was received', () => q(response('r-future', 'ins1', { revision: 4, at: "now() + interval '1 hour'" })), /inspection_responses_not_future/);
+await expectReject('a measurement cannot be dated after it was received', () =>
+  q(`INSERT INTO inspection_measurements (id, company_id, inspection_id, measurement_key, phase, value, unit, method, measured_at, recorded_by, client_mutation_id) VALUES ('m-future', $1, 'ins1', 'pre.ff_dp', 'PRE', 1, 'Pa', 'MANUAL_INSTRUMENT', now() + interval '1 hour', 'tech-1', 'cm-m-future')`, [C]), /inspection_measurements_not_future/);
+const evidence = (id, cm, at = 'now()') => q(`INSERT INTO evidence_items (id, company_id, assurance_record_id, inspection_id, step_key, kind, storage_key, sha256, mime_type, size_bytes, captured_at, captured_by, client_mutation_id)
+  VALUES ($1, $2, 'mar1', 'ins1', 'exec.file', 'DOCUMENT', 'k', repeat('b', 64), 'application/pdf', 1, ${at}, 'tech-1', $3)`, [id, C, cm]);
+await expectOk('evidence with a client mutation id', () => evidence('ev-c1', 'cm-ev1'));
+await expectReject('a retried upload is stored once', () => evidence('ev-c2', 'cm-ev1'), /unique|duplicate/i);
+await expectReject('evidence cannot be dated after it was received', () => evidence('ev-c3', 'cm-ev3', "now() + interval '1 hour'"), /evidence_items_not_future/);
 
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);

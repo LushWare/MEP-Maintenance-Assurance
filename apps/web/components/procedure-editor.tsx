@@ -5,7 +5,7 @@ import { useMemo, useState, useTransition, type ReactNode } from 'react';
 import type { SaveResult } from '@/app/(app)/procedures/actions';
 import {
   DEFECTS, ENGINEERING_REVIEW, EVIDENCE_KINDS, MEASUREMENT_PHASES, METHODS, ON_DEFECT, PHASES, QUANTITIES, STEP_TYPES,
-  type Condition, type Issue, type ProcDoc, type ProcSection, type ProcStep,
+  CHOICE_TYPES, type AnswerCondition, type Condition, type Issue, type ProcDoc, type ProcSection, type ProcStep,
 } from '@/lib/procedure-types';
 import { buttonCls, ghostButtonCls, inputCls, smallGhostCls } from './styles';
 
@@ -162,6 +162,7 @@ export function ProcedureEditor({
         <div className="space-y-4">
           {doc.sections.map((sec, si) => (
             <SectionEditor key={si} sec={sec} index={si} count={doc.sections.length} options={configurationOptions} toolKeys={doc.tools.map((t) => t.key)} allStepKeys={stepKeys}
+              choices={choiceSteps(doc)} firstPos={doc.sections.slice(0, si).reduce((n, s) => n + s.steps.length, 0)}
               onChange={(fn) => update((d) => fn(d.sections[si]!))}
               onMove={(dir) => update((d) => { d.sections = move(d.sections, si, dir); })}
               onRemove={() => update((d) => { d.sections.splice(si, 1); })} />
@@ -217,10 +218,18 @@ export function ProcedureEditor({
   );
 }
 
+/** Choice steps (SELECTION, MULTI_SELECT) in document order: what answer conditions can refer to. */
+type Choice = { key: string; title: string; values: string[]; pos: number };
+function choiceSteps(doc: ProcDoc): Choice[] {
+  return doc.sections.flatMap((s) => s.steps).map((s, pos) => ({ s, pos }))
+    .filter(({ s }) => CHOICE_TYPES.includes(s.stepType))
+    .map(({ s, pos }) => ({ key: s.key, title: s.title, values: (s.options ?? []).map((o) => o.value).filter(Boolean), pos }));
+}
+
 function SectionEditor({
-  sec, index, count, options, toolKeys, allStepKeys, onChange, onMove, onRemove,
+  sec, index, count, options, toolKeys, allStepKeys, choices, firstPos, onChange, onMove, onRemove,
 }: {
-  sec: ProcSection; index: number; count: number; options: { key: string; values: string[] }[]; toolKeys: string[]; allStepKeys: string[];
+  sec: ProcSection; index: number; count: number; options: { key: string; values: string[] }[]; toolKeys: string[]; allStepKeys: string[]; choices: Choice[]; firstPos: number;
   onChange: (fn: (s: ProcSection) => void) => void; onMove: (d: -1 | 1) => void; onRemove: () => void;
 }) {
   return (
@@ -236,9 +245,10 @@ function SectionEditor({
         </div>
       </div>
       <ConditionEditor value={sec.condition} options={options} onChange={(c) => onChange((s) => { if (c) s.condition = c; else delete s.condition; })} />
+      <AnswerConditionEditor value={sec.showWhen} choices={choices.filter((c) => c.pos < firstPos)} onChange={(c) => onChange((s) => { if (c) s.showWhen = c; else delete s.showWhen; })} />
       <div className="mt-3 space-y-2">
         {sec.steps.map((st, i) => (
-          <StepEditor key={i} step={st} index={i} count={sec.steps.length} options={options} toolKeys={toolKeys}
+          <StepEditor key={i} step={st} index={i} count={sec.steps.length} options={options} toolKeys={toolKeys} choices={choices.filter((c) => c.pos < firstPos + i)}
             onChange={(fn) => onChange((s) => fn(s.steps[i]!))}
             onMove={(d) => onChange((s) => { s.steps = move(s.steps, i, d); })}
             onRemove={() => onChange((s) => { s.steps.splice(i, 1); })} />
@@ -252,9 +262,9 @@ function SectionEditor({
 }
 
 function StepEditor({
-  step, index, count, options, toolKeys, onChange, onMove, onRemove,
+  step, index, count, options, toolKeys, choices, onChange, onMove, onRemove,
 }: {
-  step: ProcStep; index: number; count: number; options: { key: string; values: string[] }[]; toolKeys: string[];
+  step: ProcStep; index: number; count: number; options: { key: string; values: string[] }[]; toolKeys: string[]; choices: Choice[];
   onChange: (fn: (s: ProcStep) => void) => void; onMove: (d: -1 | 1) => void; onRemove: () => void;
 }) {
   const m = step.measurement;
@@ -266,6 +276,7 @@ function StepEditor({
         <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-soft">{step.stepType}</span>
         {step.required && <span className="text-[11px] text-muted">required</span>}
         {step.condition && <span className="text-[11px] text-muted">when {step.condition.option} ∈ {step.condition.in.join('/')}</span>}
+        {step.showWhen && <span className="text-[11px] text-muted">if {step.showWhen.stepKey} = {step.showWhen.in.join('/')}</span>}
       </summary>
       <div className="mt-3 space-y-3">
         <div className="grid gap-2 md:grid-cols-[10rem,1fr,12rem]">
@@ -274,7 +285,11 @@ function StepEditor({
           <F label="Type">
             <select className={inputCls} value={step.stepType} onChange={(e) => onChange((s) => {
               s.stepType = e.target.value;
-              if (s.stepType === 'SELECTION' && !s.options) s.options = [{ value: 'ok', label: 'OK', defect: 'NONE' }, { value: 'defect', label: 'Defect found', defect: 'MINOR' }];
+              if (CHOICE_TYPES.includes(s.stepType) && !s.options) s.options = [{ value: 'ok', label: 'OK', defect: 'NONE' }, { value: 'defect', label: 'Defect found', defect: 'MINOR' }];
+              if (!CHOICE_TYPES.includes(s.stepType)) delete s.options;
+              if (s.stepType !== 'MULTI_SELECT') delete s.minSelections;
+              if (s.stepType !== 'DATE') delete s.dateMode;
+              if (s.stepType !== 'SCAN') delete s.scan;
               if (s.stepType === 'MEASUREMENT' && !s.measurement) s.measurement = { measurementKey: s.key, quantity: 'dimensionless', unit: '', phase: 'DURING', methods: ['MANUAL_INSTRUMENT'] };
             })}>{STEP_TYPES.map((x) => <option key={x}>{x}</option>)}</select>
           </F>
@@ -295,8 +310,36 @@ function StepEditor({
           </div>
         </div>
         <ConditionEditor value={step.condition} options={options} onChange={(c) => onChange((s) => { if (c) s.condition = c; else delete s.condition; })} />
+        <AnswerConditionEditor value={step.showWhen} choices={choices} onChange={(c) => onChange((s) => { if (c) s.showWhen = c; else delete s.showWhen; })} />
 
-        {step.stepType === 'SELECTION' && (
+        {step.stepType === 'DATE' && (
+          <label className="flex items-center gap-2 text-sm">Answer
+            <select className={`${inputCls} w-auto`} value={step.dateMode ?? 'DATE'} onChange={(e) => onChange((s) => { if (e.target.value === 'DATETIME') s.dateMode = 'DATETIME'; else delete s.dateMode; })}>
+              <option value="DATE">a date</option><option value="DATETIME">a date and time</option>
+            </select>
+          </label>
+        )}
+        {step.stepType === 'SCAN' && (
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <label className="flex items-center gap-2">Code
+              <select className={`${inputCls} w-auto`} value={step.scan?.format ?? 'ANY'} onChange={(e) => onChange((s) => { s.scan = { ...(s.scan ?? {}), format: e.target.value }; })}>
+                <option value="ANY">QR code or barcode</option><option value="QR">QR code</option><option value="BARCODE">barcode</option>
+              </select>
+            </label>
+            <Check label="Must identify the asset (its tag)" checked={step.scan?.mustMatch === 'ASSET_TAG'} onChange={(v) => onChange((s) => {
+              s.scan = { ...(s.scan ?? {}) };
+              if (v) s.scan.mustMatch = 'ASSET_TAG'; else delete s.scan.mustMatch;
+            })} />
+          </div>
+        )}
+        {step.stepType === 'MULTI_SELECT' && (
+          <label className="flex items-center gap-2 text-sm">At least
+            <input type="number" min={1} className={`${inputCls} w-20`} value={step.minSelections ?? 1} onChange={(e) => onChange((s) => { const n = Math.max(1, Number(e.target.value) || 1); if (n === 1) delete s.minSelections; else s.minSelections = n; })} />
+            option(s) chosen to complete the step
+          </label>
+        )}
+
+        {CHOICE_TYPES.includes(step.stepType) && (
           <div className="space-y-2">
             <div className="text-xs font-medium text-muted">Options</div>
             {(step.options ?? []).map((o, i) => (
@@ -355,6 +398,34 @@ function StepEditor({
         </div>
       </div>
     </details>
+  );
+}
+
+/** showWhen: the step or section applies only when an earlier choice step is answered so. */
+function AnswerConditionEditor({ value, choices, onChange }: { value?: AnswerCondition; choices: Choice[]; onChange: (c: AnswerCondition | undefined) => void }) {
+  const ctl = choices.find((c) => c.key === value?.stepKey);
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-xs text-muted">Only if the answer to</span>
+      <select className={`${inputCls} w-auto max-w-xs`} value={value?.stepKey ?? ''} onChange={(e) => {
+        const c = choices.find((x) => x.key === e.target.value);
+        onChange(c && c.values.length ? { stepKey: c.key, in: [c.values[0]!] } : undefined);
+      }}>
+        <option value="">(any answer: always shown)</option>
+        {choices.map((c) => <option key={c.key} value={c.key}>{c.title} ({c.key})</option>)}
+        {value && !ctl && <option value={value.stepKey}>{value.stepKey} (not an earlier choice step)</option>}
+      </select>
+      {value && <span className="text-xs text-muted">is</span>}
+      {value && (ctl?.values ?? value.in).map((v) => (
+        <label key={v} className="flex items-center gap-1">
+          <input type="checkbox" checked={value.in.includes(v)} onChange={(e) => {
+            const set = new Set(value.in);
+            if (e.target.checked) set.add(v); else set.delete(v);
+            onChange(set.size ? { stepKey: value.stepKey, in: [...set] } : undefined);
+          }} /> {v}
+        </label>
+      ))}
+    </div>
   );
 }
 

@@ -208,6 +208,7 @@ export class AssetsService {
 
     return {
       assetId: asset.id,
+      assetTag: asset.assetTag,
       equipmentType: asset.equipmentType.key,
       configuration: asset.configuration as Record<string, string>,
       criticality: asset.criticality,

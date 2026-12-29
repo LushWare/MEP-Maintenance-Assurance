@@ -189,6 +189,18 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** A procedure is a large nested document, and building it step by step passes through states that fail validation. **Decision.** Drafts are saved even when they fail the checks, and the issues are returned. Only submission requires a clean check. The checks are a pure function (`checkProcedure`) in assurance-core, run against the templates and the catalogue, and asserted over the platform procedures. Preview and compare need a schema-valid document. **Consequences.** Engineers can save their work at any point, and the same rules apply to platform content and tenant versions. The contracts content test keeps its own copy of these checks, which must be kept in step.
 
+### ADR-039: Answer conditions on earlier choice steps, evaluated everywhere from the answers
+
+**Context.** Milestone 4 needs forms that follow what the technician finds, not only the asset's configuration. A form engine with arbitrary expressions would make procedures hard to review and the engine hard to trust. **Decision.** A step or section may carry `showWhen: {stepKey, in}` on an earlier SELECTION or MULTI_SELECT step, and nothing more expressive. One pure function (`formActivity`) decides which steps apply from the current answers. The inspection service uses it to refuse input to steps that do not apply, the engine uses it for required steps, evidence and measurement criteria, and the browser uses a copy of it to show the form offline. A step that does not apply is not required, and its measurement criteria are NOT_APPLICABLE. **Consequences.** Reviewers can read every condition, and the builder checks them like any other reference. An answer change never deletes evidence (responses are append-only). Complex logic (AND/OR of several answers, numeric thresholds on answers) is not possible, by design: numeric limits stay in approved limit sets.
+
+### ADR-040: Offline capture through a device outbox and an append-only sync batch
+
+**Context.** Plant rooms often have no signal, and a technician's input must not be lost or silently changed. Client mutation ids already made each write idempotent. **Decision.** All input on the inspection form goes to a device outbox (IndexedDB) first and is sent when there is a connection, so there is one path online and offline. The server applies a batch in capture order through the same checks as online input, each item in its own savepoint. It keeps the device time of capture, refuses capture times before the inspection started or in the future, and stores every item's result in an append-only `inspection_sync_batches` row. An `OFFLINE_SYNC` event goes into the record history. Conflicts are resolved by capture time: an offline value older than the current one is not applied, and is kept in the batch. **Consequences.** Nothing captured in the field disappears without trace, and a reviewer can see what arrived offline and when it was captured. Starting, telemetry capture, sign-off and submission stay online. There is no merge UI. Without a service worker, the page must already be open when coverage is lost.
+
+### ADR-041: Field types checked by one pure function; scan matched to the asset
+
+**Context.** The brief asks for date/time, multi-select, file and QR fields. Validation spread over the web, the DTOs and the service would drift. **Decision.** New step types MULTI_SELECT, DATE (date or date-time with offset), SCAN and FILE. `checkAnswer` in assurance-core normalises and checks every value answer. A SCAN step can require the code to identify the asset: its tag, its id, or a link carrying either. A FILE step is completed only once a DOCUMENT is attached. Codes are read with the browser's own BarcodeDetector where available, and typed otherwise. **Consequences.** Online and synced input are checked identically. A wrong-unit scan is refused at the point of work. No scanning library was added, and browsers without BarcodeDetector need the code typed.
+
 ---
 
 ## Alternatives considered
@@ -249,3 +261,9 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 036 | Let tenants edit platform procedures in place | Platform content is shared and illustrative; changes would leak across tenants and lose the origin. |
 | 037 | Approver only differs from the author | An engineer who edited a colleague's draft could approve their own changes. |
 | 038 | Validate on every save | Engineers could not save half-built procedures; work would be lost or kept outside the system. |
+| 039 | A general expression language for conditions (JSONLogic and similar) | Harder to review and to check against the procedure; numeric conditions on answers would bring thresholds into procedures. |
+| 039 | Remove the answers of steps that stop applying | Destroys evidence of what was recorded; append-only responses keep it and the engine ignores it. |
+| 040 | Separate offline and online code paths | Two sets of checks to keep in step; offline input would be validated differently from online input. |
+| 040 | Last write wins by arrival time | A device syncing late would overwrite newer answers with older ones. |
+| 040 | Drop refused offline items | Field input would disappear without a trace; the batch keeps every item and why it was refused. |
+| 041 | A JavaScript barcode library | A new dependency and bundle size for a convenience; typing the printed code always works. |
