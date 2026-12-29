@@ -12,11 +12,14 @@ Phase 4 adds no service. Each capability goes into the service that already owns
 | Classification, detection readiness, sensor health | `detection.ts` | monitoring-service `evaluation/condition.service.ts` | 1 (built) |
 | Per-point health inputs | none | telemetry-service `samples/sensor-health.service.ts` (internal API) | 1 (built) |
 | Anomaly record and history | `audit-chain` (hashing) | monitoring-service `anomalies/` | 1 (built) |
-| Trend, baseline, multi-parameter, dedupe across rules | planned in `detection.ts` / `baseline.ts` | monitoring-service | 2 |
+| Trend, change, EWMA, baseline deviation, derived parameters | `rule-engine.ts`, `telemetry.ts`, `baseline.ts` | monitoring-service `evaluation/asset-data.service.ts` | 2 (built) |
+| Baselines (calculation, four-eyes approval, compare) | `baseline.ts` | monitoring-service `baselines/` | 2 (built) |
+| Confidence, review and dismissal, recurrence | `confidence.ts` | monitoring-service `anomalies/`, `evaluation/` | 2 (built) |
+| Rule test against history | `replay.ts` | monitoring-service `rules/rule-test.service.ts` | 2 (built) |
 | Alert centre (assignment, snooze, escalation) | none | monitoring-service `alerts/` | 3 |
 | Recommendation engine | `recommendation` basis (exists) | assurance-service `recommendations/` | 4 |
 | FSM adapter, work-order link, status sync | none | assurance-service `fsm/` plus a local `fsm-sandbox` test double | 5 |
-| Post-maintenance monitoring, recurrence, timeline | planned | monitoring-service and assurance-service | 6 |
+| Post-maintenance monitoring, recurrence windows, timeline | planned | monitoring-service and assurance-service | 6 |
 
 ## Data flow (Milestone 1)
 
@@ -73,4 +76,4 @@ The rules are unchanged from Phase 3 ([14](14-security-and-governance.md)):
 
 - Every new table carries `company_id`, with a tenant trigger where rows reference another table.
 - Internal endpoints require a service token.
-- Table ownership is checked by `pnpm check:ownership`. monitoring-service now also owns `anomaly_events` and `asset_condition_states`.
+- Table ownership is checked by `pnpm check:ownership`. monitoring-service now also owns `anomaly_events`, `asset_condition_states` and (Milestone 2) `equipment_baselines`.

@@ -300,6 +300,27 @@ enum DetectionMethod {
 }
 
 /// Coarse operating state next to the template operating mode. UNKNOWN is never STOPPED.
+/// Phase 4 M2: what period a baseline describes.
+enum BaselineKind {
+  COMMISSIONING
+  POST_MAINTENANCE
+  HISTORICAL
+}
+
+/// Phase 4 M2: how far an anomaly can be relied on (assurance-core confidence.ts).
+enum ConfidenceLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+/// Phase 4 M2: a person's judgement of an anomaly.
+enum AnomalyReviewOutcome {
+  CONFIRMED
+  FALSE_POSITIVE
+  INCONCLUSIVE
+}
+
 enum OperatingState {
   RUNNING
   STARTING
@@ -461,6 +482,7 @@ enum ApprovalSubject {
   OUTCOME_RESOLUTION
   KNOWLEDGE_ITEM
   ENGINEERING_DOCUMENT
+  BASELINE
 }
 
 enum ApprovalDecision {
@@ -675,6 +697,7 @@ model Asset {
   criticalityHistory CriticalityAssessment[]
   events             AssetEvent[]
   conditionState     AssetConditionState?
+  baselines          EquipmentBaseline[]
 
   @@unique([companyId, assetTag])
   @@unique([companyId, fsmEquipmentId])
@@ -1575,48 +1598,59 @@ model RuleState {
 }
 
 model Anomaly {
-  id                  String          @id @default(uuid())
-  companyId           String          @map("company_id")
-  assetId             String          @map("asset_id")
-  componentId         String?         @map("component_id")
+  id                   String                @id @default(uuid())
+  companyId            String                @map("company_id")
+  assetId              String                @map("asset_id")
+  componentId          String?               @map("component_id")
   /// Null only for sensor-health (instrumentation) anomalies, which no engineering rule raises (CHECK).
-  ruleId              String?         @map("rule_id")
-  ruleVersionId       String?         @map("rule_version_id")
+  ruleId               String?               @map("rule_id")
+  ruleVersionId        String?               @map("rule_version_id")
   /// asset_id:rule_key, or asset_id:sensor:<subject> for instrumentation. Unique while open (partial index in SQL migration).
-  dedupeKey           String          @map("dedupe_key")
-  status              AnomalyStatus   @default(ACTIVE)
+  dedupeKey            String                @map("dedupe_key")
+  status               AnomalyStatus         @default(ACTIVE)
   /// Current severity; escalation within a rule can raise it, never lower it automatically (trigger).
-  severity            Severity
-  anomalyType         String          @map("anomaly_type")
-  category            AnomalyCategory
-  detectionMethod     DetectionMethod @map("detection_method")
+  severity             Severity
+  anomalyType          String                @map("anomaly_type")
+  category             AnomalyCategory
+  detectionMethod      DetectionMethod       @map("detection_method")
   /// Every parameter the detection read.
-  parameterKeys       String[]        @default([]) @map("parameter_keys")
+  parameterKeys        String[]              @default([]) @map("parameter_keys")
   /// Instrumentation subject, e.g. point:<dataPointId>:STALE or gateway:<id>:COMMUNICATION_LOST.
-  subjectKey          String?         @map("subject_key")
+  subjectKey           String?               @map("subject_key")
   /// How category and method were reached (explicit on the rule, or derived).
-  classificationBasis String?         @map("classification_basis")
-  operatingMode       String?         @map("operating_mode")
-  operatingState      OperatingState? @map("operating_state")
+  classificationBasis  String?               @map("classification_basis")
+  operatingMode        String?               @map("operating_mode")
+  operatingState       OperatingState?       @map("operating_state")
   /// Engineering interpretation and next action as stated by the rule (or the sensor-health policy) at detection.
-  interpretation      String?
-  recommendedAction   String?         @map("recommended_action")
-  conditionSince      DateTime        @map("condition_since")
-  raisedAt            DateTime        @map("raised_at")
-  lastEvaluatedAt     DateTime        @map("last_evaluated_at")
+  interpretation       String?
+  recommendedAction    String?               @map("recommended_action")
+  conditionSince       DateTime              @map("condition_since")
+  raisedAt             DateTime              @map("raised_at")
+  lastEvaluatedAt      DateTime              @map("last_evaluated_at")
   /// Evaluations that found the condition while the anomaly was open (1 = the raising one).
-  detectionCount      Int             @default(1) @map("detection_count")
-  lastDetectedAt      DateTime?       @map("last_detected_at")
-  dataUnknownSince    DateTime?       @map("data_unknown_since")
-  clearedAt           DateTime?       @map("cleared_at")
-  clearedBy           String?         @map("cleared_by")
+  detectionCount       Int                   @default(1) @map("detection_count")
+  lastDetectedAt       DateTime?             @map("last_detected_at")
+  dataUnknownSince     DateTime?             @map("data_unknown_since")
+  clearedAt            DateTime?             @map("cleared_at")
+  clearedBy            String?               @map("cleared_by")
+  /// Confidence of the newest detection, with the factors behind it (Phase 4 M2).
+  confidence           ConfidenceLevel?
+  confidenceFactors    Json?                 @map("confidence_factors")
+  /// Review by an engineer or supervisor; FALSE_POSITIVE dismisses the anomaly (notes required, CHECK).
+  reviewOutcome        AnomalyReviewOutcome? @map("review_outcome")
+  reviewedBy           String?               @map("reviewed_by")
+  reviewedAt           DateTime?             @map("reviewed_at")
+  reviewNotes          String?               @map("review_notes")
+  /// Recurrence: the previous anomaly with the same dedupe key, and this one's occurrence number (fixed at detection).
+  previousOccurrenceId String?               @map("previous_occurrence_id")
+  occurrence           Int                   @default(1)
   /// Evidence at detection: immutable (trigger). latest_observed is the newest evaluation's values.
-  observed            Json
-  limitsUsed          Json            @map("limits_used")
-  latestObserved      Json?           @map("latest_observed")
-  explanation         String
-  createdAt           DateTime        @default(now()) @map("created_at")
-  updatedAt           DateTime        @updatedAt @map("updated_at")
+  observed             Json
+  limitsUsed           Json                  @map("limits_used")
+  latestObserved       Json?                 @map("latest_observed")
+  explanation          String
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
 
   asset           Asset                       @relation(fields: [assetId], references: [id])
   rule            EngineeringRule?            @relation(fields: [ruleId], references: [id], onDelete: Restrict)
@@ -1655,6 +1689,46 @@ model AnomalyEvent {
 
 /// Latest condition context per monitored asset (Phase 4): operating state and sensor health from
 /// the newest evaluation. Overwritten on every evaluation; the history lives in rule_evaluations and anomaly_events.
+/// Phase 4 M2: statistics of one parameter from the asset's own telemetry over a period an engineer
+/// chose, approved by a second engineer before any rule uses it. Statistics are immutable (trigger);
+/// a new calculation is a new version. One APPROVED baseline per (asset, parameter, operating mode).
+model EquipmentBaseline {
+  id                String         @id @default(uuid())
+  companyId         String         @map("company_id")
+  assetId           String         @map("asset_id")
+  parameterKey      String         @map("parameter_key")
+  /// null = all running periods (or all periods when running_only is false).
+  operatingMode     String?        @map("operating_mode")
+  kind              BaselineKind
+  version           Int
+  status            ApprovalStatus @default(IN_REVIEW)
+  periodFrom        DateTime       @map("period_from")
+  periodTo          DateTime       @map("period_to")
+  runningOnly       Boolean        @map("running_only")
+  unit              String?
+  /// {mean, stdDev, min, max, p05, p50, p95, sampleCount}
+  statistics        Json
+  /// Sample counts by quality and exclusions (assurance-core BaselineDataQuality).
+  dataQuality       Json           @map("data_quality")
+  /// Why this period represents normal operation.
+  rationale         String
+  /// The assurance record after which a POST_MAINTENANCE baseline was taken.
+  assuranceRecordId String?        @map("assurance_record_id")
+  calculatedBy      String         @map("calculated_by")
+  calculatedAt      DateTime       @default(now()) @map("calculated_at")
+  /// SHA-256 of the canonical calculation (period, filter, statistics, data quality).
+  contentSha256     String         @map("content_sha256")
+  approvalId        String?        @map("approval_id")
+  decidedBy         String?        @map("decided_by")
+  decidedAt         DateTime?      @map("decided_at")
+  supersededAt      DateTime?      @map("superseded_at")
+
+  asset Asset @relation(fields: [assetId], references: [id])
+
+  @@index([companyId, assetId, parameterKey])
+  @@map("equipment_baselines")
+}
+
 model AssetConditionState {
   id             String         @id @default(uuid())
   companyId      String         @map("company_id")

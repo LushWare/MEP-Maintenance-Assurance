@@ -54,3 +54,36 @@ function modeOf(equipmentType: string, i: OperatingModeInput): { mode: string; r
   }
   return { mode: 'running', reason: 'running past settle time' };
 }
+
+/**
+ * Run status, command and running-since at `now`, from the run-status and command samples, as the
+ * live evaluation reads them: the newest GOOD boolean no older than maxAgeSeconds, and the start of
+ * the trailing run of GOOD `true` run-status samples within the look-back. Only samples at or before
+ * `now` count, so the same function serves the live evaluation and replays over history.
+ */
+export function modeInputsFromSamples(
+  samples: Record<string, { measuredAt: string; value: unknown; quality: string }[]>,
+  opts: { runKey?: string | null; cmdKey?: string | null; now: string; maxAgeSeconds: number; lookbackSeconds: number },
+): { runStatus: boolean | null; command: boolean | null; runningSince: string | null } {
+  const nowMs = Date.parse(opts.now);
+  const since = nowMs - opts.lookbackSeconds * 1000;
+  const good = (key?: string | null) =>
+    key
+      ? (samples[key] ?? [])
+          .filter((s) => s.quality === 'GOOD' && typeof s.value === 'boolean' && Date.parse(s.measuredAt) <= nowMs && Date.parse(s.measuredAt) > since)
+          .sort((a, b) => Date.parse(a.measuredAt) - Date.parse(b.measuredAt))
+      : [];
+  const latest = (key?: string | null): boolean | null => {
+    const g = good(key);
+    const last = g[g.length - 1];
+    if (!last || nowMs - Date.parse(last.measuredAt) > opts.maxAgeSeconds * 1000) return null;
+    return last.value as boolean;
+  };
+  const runStatus = latest(opts.runKey);
+  let runningSince: string | null = null;
+  if (runStatus === true) {
+    const g = good(opts.runKey);
+    for (let i = g.length - 1; i >= 0 && g[i]!.value === true; i--) runningSince = g[i]!.measuredAt;
+  }
+  return { runStatus, command: latest(opts.cmdKey), runningSince };
+}

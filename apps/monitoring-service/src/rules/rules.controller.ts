@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { CurrentPrincipal, Roles, type Principal } from '@tscrm/service-kit';
+import { RuleTestService } from './rule-test.service';
 import { RulesService } from './rules.service';
 
 class RuleDecisionDto {
@@ -9,11 +10,19 @@ class RuleDecisionDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) comment?: string;
 }
 
+class RuleTestDto {
+  @ApiProperty() @IsString() @MaxLength(100) assetId!: string;
+  @ApiProperty() @IsISO8601() from!: string;
+  @ApiProperty() @IsISO8601() to!: string;
+  @ApiProperty({ description: 'Seconds between replayed evaluations (at most 5000 steps).', minimum: 60, maximum: 86400 })
+  @IsInt() @Min(60) @Max(86400) stepSeconds!: number;
+}
+
 @ApiTags('rules')
 @ApiBearerAuth()
 @Controller('v1')
 export class RulesController {
-  constructor(private readonly rules: RulesService) {}
+  constructor(private readonly rules: RulesService, private readonly ruleTest: RuleTestService) {}
 
   @Get('rules')
   catalogue(@CurrentPrincipal() p: Principal) {
@@ -30,6 +39,13 @@ export class RulesController {
   @Roles('HVAC_ENGINEER')
   adopt(@CurrentPrincipal() p: Principal, @Param('ruleKey') ruleKey: string) {
     return this.rules.adopt(p, ruleKey);
+  }
+
+  /** Replay a rule version over a past period of one asset's telemetry: what it would have raised. Nothing is stored. */
+  @Post('rule-versions/:id/test')
+  @Roles('HVAC_ENGINEER')
+  test(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: RuleTestDto) {
+    return this.ruleTest.test(p, id, dto);
   }
 
   @Post('rule-versions/:id/decision')

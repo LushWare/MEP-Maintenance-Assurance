@@ -434,6 +434,42 @@ await expectReject('anomaly history is append-only', () => q(`UPDATE anomaly_eve
 await expectOk('condition state is kept per asset', () => q(`INSERT INTO asset_condition_states (id, company_id, asset_id, operating_mode, operating_state, mode_reason, evaluated_at, rules_evaluated, sensor_health, updated_at) VALUES ('cs1', $1, 'a1', 'off', 'UNKNOWN', 'run status unknown', now(), 0, '[]', now())`, [C]));
 await expectReject('condition state is in the asset\'s tenant', () => q(`INSERT INTO asset_condition_states (id, company_id, asset_id, operating_mode, operating_state, mode_reason, evaluated_at, rules_evaluated, sensor_health, updated_at) VALUES ('cs2', 'other-co', 'a1', 'off', 'UNKNOWN', 'x', now(), 0, '[]', now())`), /unique|wrong tenant/i);
 
+console.log('13. baselines, anomaly review and recurrence (Phase 4)');
+const stats = (n) => `{"mean":100,"stdDev":10,"min":80,"max":120,"p05":85,"p50":100,"p95":115,"sampleCount":${n}}`;
+const bl = (id, cols = {}) => {
+  const base = { id, company_id: C, asset_id: 'a1', parameter_key: 'ahu.final_filter.dp', kind: 'COMMISSIONING', version: 1, status: 'IN_REVIEW', period_from: '2026-11-01', period_to: '2026-11-08', running_only: 'true', unit: 'Pa', statistics: stats(500), data_quality: '{}', rationale: 'TEST FIXTURE: representative week after commissioning', calculated_by: 'eng-a', content_sha256: 'a'.repeat(64), ...cols };
+  const keys = Object.keys(base);
+  const vals = keys.map((k) => (base[k] === null ? 'NULL' : `'${String(base[k]).replace(/'/g, "''")}'`));
+  return q(`INSERT INTO equipment_baselines (${keys.join(', ')}) VALUES (${vals.join(', ')})`);
+};
+await expectOk('a calculated baseline is stored for review', () => bl('bl1'));
+await expectReject('a baseline needs at least two samples', () => bl('bl2', { version: 2, statistics: stats(1) }), /equipment_baselines_samples/);
+await expectReject('a baseline period must end after it starts', () => bl('bl3', { version: 3, period_to: '2026-10-01' }), /equipment_baselines_period/);
+await expectReject('a baseline states why the period is representative', () => bl('bl4', { version: 4, rationale: 'ok' }), /equipment_baselines_rationale/);
+await expectReject('a post-maintenance baseline names its assurance record', () => bl('bl5', { version: 5, kind: 'POST_MAINTENANCE' }), /equipment_baselines_post_maintenance/);
+await expectReject('a version number is used once per parameter and mode', () => bl('bl6'), /unique|duplicate/i);
+await expectReject('a baseline is in the asset\'s tenant', () => bl('bl7', { version: 7, company_id: 'other-co' }), /wrong tenant/);
+await expectReject('the calculating engineer cannot approve it', () => q(`UPDATE equipment_baselines SET status = 'APPROVED', decided_by = 'eng-a', decided_at = now(), approval_id = 'ap1' WHERE id = 'bl1'`), /equipment_baselines_decision/);
+await expectReject('an approval carries the decision', () => q(`UPDATE equipment_baselines SET status = 'APPROVED' WHERE id = 'bl1'`), /equipment_baselines_decision/);
+await expectOk('a second engineer approves it', () => q(`UPDATE equipment_baselines SET status = 'APPROVED', decided_by = 'eng-b', decided_at = now(), approval_id = 'ap1' WHERE id = 'bl1'`));
+await expectReject('approved statistics are immutable', () => q(`UPDATE equipment_baselines SET statistics = '${stats(600)}' WHERE id = 'bl1'`), /immutable/);
+await expectReject('the decision is final', () => q(`UPDATE equipment_baselines SET decided_by = 'eng-c' WHERE id = 'bl1'`), /final/);
+await expectReject('an approved baseline cannot go back to review', () => q(`UPDATE equipment_baselines SET status = 'IN_REVIEW', decided_by = NULL, decided_at = NULL, approval_id = NULL WHERE id = 'bl1'`), /cannot go from|final/);
+await expectOk('a second version can be calculated for review', () => bl('bl8', { version: 2 }));
+await expectReject('only one approved baseline per parameter and mode', () => q(`UPDATE equipment_baselines SET status = 'APPROVED', decided_by = 'eng-b', decided_at = now(), approval_id = 'ap2' WHERE id = 'bl8'`), /unique|duplicate/i);
+await expectOk('a mode-specific baseline is separate from the general one', () => bl('bl9', { operating_mode: 'running_occupied', status: 'APPROVED', decided_by: 'eng-b', decided_at: '2026-11-09', approval_id: 'ap3' }));
+await expectOk('the earlier version is superseded', () => q(`UPDATE equipment_baselines SET status = 'SUPERSEDED', superseded_at = now() WHERE id = 'bl1'`));
+await expectReject('a baseline cannot be deleted', () => q(`DELETE FROM equipment_baselines WHERE id = 'bl1'`), /cannot be deleted/);
+await expectOk('an anomaly records its confidence and its previous occurrence', () => anom('an20', { rule_id: 'r1', rule_version_id: 'rv1', category: 'VIBRATION', detection_method: 'THRESHOLD', dedupe_key: 'a1:CHWP.VIB2', confidence: 'MEDIUM', confidence_factors: '[]', occurrence: 2, previous_occurrence_id: 'an10' }));
+await expectReject('a recurrence names the previous occurrence', () => anom('an21', { rule_id: 'r1', rule_version_id: 'rv1', category: 'VIBRATION', detection_method: 'THRESHOLD', dedupe_key: 'a1:CHWP.VIB3', occurrence: 2 }), /anomalies_occurrence/);
+await expectReject('a false positive needs notes', () => q(`UPDATE anomalies SET review_outcome = 'FALSE_POSITIVE', reviewed_by = 'eng-a', reviewed_at = now() WHERE id = 'an20'`), /anomalies_review/);
+await expectReject('an anomaly is dismissed only as a reviewed false positive', () => q(`UPDATE anomalies SET status = 'DISMISSED' WHERE id = 'an20'`), /anomalies_dismissed/);
+await expectOk('an inconclusive review with notes keeps it open', () => q(`UPDATE anomalies SET review_outcome = 'INCONCLUSIVE', reviewed_by = 'eng-a', reviewed_at = now(), review_notes = 'TEST: needs another week of data' WHERE id = 'an20'`));
+await expectReject('a review cannot be removed', () => q(`UPDATE anomalies SET review_outcome = NULL, reviewed_by = NULL, reviewed_at = NULL, review_notes = NULL WHERE id = 'an20'`), /cannot be removed/);
+await expectOk('a false positive with notes dismisses it', () => q(`UPDATE anomalies SET status = 'DISMISSED', review_outcome = 'FALSE_POSITIVE', reviewed_at = now() + interval '1 minute', review_notes = 'TEST: sensor was being serviced' WHERE id = 'an20'`));
+await expectReject('a dismissed anomaly stays closed', () => q(`UPDATE anomalies SET status = 'ACTIVE' WHERE id = 'an20'`), /is closed/);
+await expectReject('recurrence links are fixed at detection', () => q(`UPDATE anomalies SET occurrence = 1, previous_occurrence_id = NULL WHERE id = 'an20'`), /immutable/);
+
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

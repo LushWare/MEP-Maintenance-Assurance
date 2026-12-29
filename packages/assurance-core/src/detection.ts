@@ -1,5 +1,6 @@
 import type {
   AnomalyCategory,
+  BaselineStatistic,
   Condition,
   DetectionMethod,
   EngineeringRule,
@@ -8,7 +9,7 @@ import type {
   Operand,
   Severity,
 } from '@tscrm/assurance-contracts';
-import { configurationMatches, resolveLimit, resolveSetting, type EngineeringContext } from './engineering-context';
+import { configurationMatches, resolveBaseline, resolveLimit, resolveSetting, type EngineeringContext } from './engineering-context';
 import { isStale } from './telemetry';
 
 /**
@@ -25,10 +26,25 @@ import { isStale } from './telemetry';
 // ---------------------------------------------------------------- rule structure
 
 interface LimitRef { parameterKey: string | null; level: LimitLevel }
+interface BaselineRef { parameterKey: string | null; statistic: BaselineStatistic }
 
-/** The limits, settings, inputs and trends a condition refers to. */
-export function conditionReferences(rule: EngineeringRule, c: Condition): { limits: LimitRef[]; settings: string[]; inputs: string[]; trendInputs: string[]; limitSubjects: string[] } {
-  const out = { limits: [] as LimitRef[], settings: [] as string[], inputs: [] as string[], trendInputs: [] as string[], limitSubjects: [] as string[] };
+export interface ConditionReferences {
+  limits: LimitRef[];
+  settings: string[];
+  inputs: string[];
+  /** Inputs whose change over time is judged (trend, change). */
+  trendInputs: string[];
+  /** Parameters judged against limits. */
+  limitSubjects: string[];
+  /** Approved baseline statistics the condition needs (baseline operands and deviation). */
+  baselines: BaselineRef[];
+  /** Inputs judged by deviation from their baseline (SIGMA marks a statistical deviation). */
+  deviationInputs: { alias: string; measure: 'SIGMA' | 'PERCENT' | 'ABSOLUTE' }[];
+}
+
+/** The limits, settings, baselines, inputs and trends a condition refers to. */
+export function conditionReferences(rule: EngineeringRule, c: Condition): ConditionReferences {
+  const out: ConditionReferences = { limits: [], settings: [], inputs: [], trendInputs: [], limitSubjects: [], baselines: [], deviationInputs: [] };
   const inputs = new Map(rule.inputs.map((i) => [i.alias, i]));
   const pkOf = (alias?: string) => (alias ? inputs.get(alias)?.parameterKey ?? null : null);
   const operand = (op: Operand, sibling?: string) => {
@@ -37,6 +53,10 @@ export function conditionReferences(rule: EngineeringRule, c: Condition): { limi
     else if ('limit' in op) {
       const pk = op.limit.parameterKey ?? pkOf(sibling);
       out.limits.push({ parameterKey: pk, level: op.limit.level });
+      if (pk) out.limitSubjects.push(pk);
+    } else if ('baseline' in op) {
+      const pk = op.baseline.parameterKey ?? pkOf(sibling);
+      out.baselines.push({ parameterKey: pk, statistic: op.baseline.statistic });
       if (pk) out.limitSubjects.push(pk);
     }
   };
@@ -57,6 +77,17 @@ export function conditionReferences(rule: EngineeringRule, c: Condition): { limi
       out.inputs.push(x.trend.input);
       out.trendInputs.push(x.trend.input);
       operand(x.trend.right, x.trend.input);
+    } else if ('change' in x) {
+      out.inputs.push(x.change.input);
+      out.trendInputs.push(x.change.input);
+      operand(x.change.right, x.change.input);
+    } else if ('deviation' in x) {
+      const pk = pkOf(x.deviation.input);
+      out.inputs.push(x.deviation.input);
+      out.deviationInputs.push({ alias: x.deviation.input, measure: x.deviation.measure });
+      out.baselines.push({ parameterKey: pk, statistic: 'mean' });
+      if (x.deviation.measure === 'SIGMA') out.baselines.push({ parameterKey: pk, statistic: 'stdDev' });
+      operand(x.deviation.right, x.deviation.input);
     } else if ('elapsedSince' in x) operand(x.elapsedSince.right);
     else if ('runtimeSince' in x) operand(x.runtimeSince.right);
     else if ('cyclesSince' in x) operand(x.cyclesSince.right);
@@ -115,7 +146,10 @@ export function classifyRule(rule: EngineeringRule, quantities: Record<string, s
   const refs = conditionReferences(rule, rule.condition);
   const inputs = new Map(rule.inputs.map((i) => [i.alias, i.parameterKey]));
   const parameterKeys = [...new Set(rule.inputs.map((i) => i.parameterKey))].sort();
-  const subjects = [...new Set([...refs.limitSubjects, ...refs.trendInputs.map((a) => inputs.get(a)).filter((k): k is string => !!k)])].sort();
+  const subjects = [...new Set([
+    ...refs.limitSubjects,
+    ...[...refs.trendInputs, ...refs.deviationInputs.map((d) => d.alias)].map((a) => inputs.get(a)).filter((k): k is string => !!k),
+  ])].sort();
   const distinctSubjects = new Set(subjects);
 
   let method: DetectionMethod;
@@ -124,13 +158,17 @@ export function classifyRule(rule: EngineeringRule, quantities: Record<string, s
   else {
     methodBasis = `method from rule type ${rule.ruleType}`;
     switch (rule.ruleType) {
-      case 'THRESHOLD': case 'OPERATING_RANGE': method = 'THRESHOLD'; break;
+      case 'THRESHOLD': case 'OPERATING_RANGE': method = refs.baselines.length ? 'BASELINE' : 'THRESHOLD'; break;
       case 'TREND': method = 'TREND'; break;
       case 'MULTI_PARAMETER': method = 'MULTI_PARAMETER'; break;
       case 'TIME_BASED': case 'RUNTIME_BASED': case 'CYCLE_BASED': method = 'MAINTENANCE_SCHEDULE'; break;
       case 'EVENT_BASED': method = 'EVENT'; break;
       default:
-        method = refs.trendInputs.length ? 'TREND' : distinctSubjects.size > 1 ? 'MULTI_PARAMETER' : refs.limits.length ? 'THRESHOLD' : 'CONDITION';
+        method = refs.deviationInputs.some((d) => d.measure === 'SIGMA')
+          ? 'STATISTICAL'
+          : refs.baselines.length
+            ? 'BASELINE'
+            : refs.trendInputs.length ? 'TREND' : distinctSubjects.size > 1 ? 'MULTI_PARAMETER' : refs.limits.length ? 'THRESHOLD' : 'CONDITION';
         methodBasis = `method from the ${rule.ruleType} condition structure`;
     }
   }
@@ -147,14 +185,14 @@ export function classifyRule(rule: EngineeringRule, quantities: Record<string, s
     else { category = 'UNKNOWN_CONDITION'; categoryBasis = `parameters ${subjects.join(', ')} do not share a known quantity; set classification.category on the rule`; }
   } else if (refs.inputs.length && refs.inputs.every((a) => categoryOfQuantity(quantities[inputs.get(a) ?? '']) === 'OPERATING_BEHAVIOUR')) {
     category = 'OPERATING_BEHAVIOUR'; categoryBasis = 'state and operating inputs only';
-  } else { category = 'UNKNOWN_CONDITION'; categoryBasis = 'no parameter is judged against a limit or trend; set classification.category on the rule'; }
+  } else { category = 'UNKNOWN_CONDITION'; categoryBasis = 'no parameter is judged against a limit, baseline or trend; set classification.category on the rule'; }
 
   return { category, detectionMethod: method, parameterKeys, subjectParameterKeys: subjects, basis: `${categoryBasis}; ${methodBasis}` };
 }
 
 // ---------------------------------------------------------------- detection readiness
 
-export type DetectionGapKind = 'RULE_NOT_APPROVED' | 'PARAMETER_MISSING' | 'NO_SENSOR' | 'LIMIT' | 'SETTING';
+export type DetectionGapKind = 'RULE_NOT_APPROVED' | 'PARAMETER_MISSING' | 'NO_SENSOR' | 'LIMIT' | 'SETTING' | 'BASELINE';
 
 export interface DetectionGap {
   kind: DetectionGapKind;
@@ -224,6 +262,18 @@ export function detectionReadiness(
       gaps.push({ kind: 'LIMIT', key: `${l.parameterKey}.${l.level}`, detail: `${where}: no approved ${l.level} for ${l.parameterKey}${modes[0] ? ` (modes ${missing.join(', ')})` : ''} - ${detail}. Requires engineering configuration.`, blocking: blocking && missing.length === modes.length });
     }
   };
+  const checkBaseline = (b: BaselineRef, blocking: boolean, where: string) => {
+    if (!b.parameterKey) { gaps.push({ kind: 'BASELINE', key: `?.${b.statistic}`, detail: `${where}: baseline ${b.statistic} names no parameter`, blocking }); return; }
+    const missing: string[] = [];
+    let detail = '';
+    for (const m of modes) {
+      const r = resolveBaseline(ctx, b.parameterKey, b.statistic, m ?? null);
+      if (!r.ok) { missing.push(m ?? 'any mode'); detail = `${r.reason}: ${r.detail}`; }
+    }
+    if (missing.length) {
+      gaps.push({ kind: 'BASELINE', key: `${b.parameterKey}.${b.statistic}`, detail: `${where}: no approved baseline ${b.statistic} for ${b.parameterKey}${modes[0] ? ` (modes ${missing.join(', ')})` : ''} - ${detail}. Calculate a baseline from a representative period and have it approved.`, blocking: blocking && missing.length === modes.length });
+    }
+  };
   const checkSetting = (key: string, blocking: boolean, where: string) => {
     const r = resolveSetting(ctx, key);
     if (!r.ok) gaps.push({ kind: 'SETTING', key, detail: `${where}: ${r.reason} - ${r.detail}. Requires engineering configuration.`, blocking });
@@ -236,6 +286,8 @@ export function detectionReadiness(
     const seenL = new Set<string>();
     for (const l of refs.limits) { const k = `${l.parameterKey}.${l.level}`; if (!seenL.has(k)) { seenL.add(k); checkLimit(l, blocking, where); } }
     for (const s of new Set(refs.settings)) checkSetting(s, blocking, where);
+    const seenB = new Set<string>();
+    for (const b of refs.baselines) { const k = `${b.parameterKey}.${b.statistic}`; if (!seenB.has(k)) { seenB.add(k); checkBaseline(b, blocking, where); } }
   };
   scan(rule.condition, true, 'condition');
   (rule.escalation ?? []).forEach((e, i) => scan(e.condition, false, e.label ?? `escalation[${i}] ${e.severity}`));
@@ -253,13 +305,13 @@ export function detectionReadiness(
   const blocking = list.filter((g) => g.blocking);
   const status: DetectionReadinessStatus = blocking.some((g) => g.kind === 'RULE_NOT_APPROVED')
     ? 'NOT_APPROVED'
-    : blocking.some((g) => g.kind === 'LIMIT' || g.kind === 'SETTING')
+    : blocking.some((g) => g.kind === 'LIMIT' || g.kind === 'SETTING' || g.kind === 'BASELINE')
       ? 'REQUIRES_ENGINEERING_CONFIGURATION'
       : blocking.length
         ? 'REQUIRES_INSTRUMENTATION'
         : 'READY';
   const summary = status === 'READY'
-    ? list.length ? `ready; ${list.length} non-blocking gap(s) (escalation or clear condition)` : 'ready: every limit, setting and sensor the rule uses is in place'
+    ? list.length ? `ready; ${list.length} non-blocking gap(s) (escalation or clear condition)` : 'ready: every limit, setting, baseline and sensor the rule uses is in place'
     : `${blocking.length} blocking gap(s)`;
   return { status, gaps: list, summary };
 }

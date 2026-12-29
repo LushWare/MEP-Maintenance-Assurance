@@ -237,6 +237,30 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** Phase 4 adds detection counts, last-observed values and escalation to anomalies, which makes the row mutable in new ways. An auditor must be able to see what was detected and when. **Decision.** `anomaly_events` is an append-only, hash-chained history per anomaly (DETECTED, SEVERITY_ESCALATED, DATA_UNAVAILABLE, DATA_RESTORED, ACKNOWLEDGED, CLEARED), written in the same transaction as the change. A trigger on `anomalies` refuses deletes and allows only the state columns to change; identity, classification and the rule version are fixed at detection. The asset's latest operating mode and state go into `asset_condition_states`, one row per asset. **Consequences.** The anomaly detail page can show the history and whether the chain is intact. Correcting a misclassified anomaly means clearing it and fixing the rule, not editing the row.
 
+### ADR-051: Baselines are calculated from the asset's telemetry and approved by a second engineer
+
+**Context.** The brief asks for detection against normal behaviour (commissioning, post-maintenance, historical). A baseline encodes a judgement that a period was normal, which is engineering content like a limit set. **Decision.** `equipment_baselines` stores, per asset, parameter and optional operating mode, the statistics of one period (mean, sample standard deviation, min, max, p05, p50, p95), the data quality behind them and a written rationale. The calculation is a pure function over GOOD numeric readings only, optionally only while running, and counts everything it excluded. A baseline is stored IN_REVIEW and has no effect until a different HVAC engineer approves it through the shared `approvals` table. Approval supersedes the previous one; a trigger makes the record append-only apart from its decision. Rules read only APPROVED baselines, preferring the current operating mode. **Consequences.** Deviation-from-normal detection exists without any built-in statistic or default. An unrepresentative period is a reviewer's call, helped by the recorded data quality. A period is limited to 31 days and fewer than 200 000 readings per calculation, so nothing is left out silently.
+
+### ADR-052: Trend, change and deviation compare with approved values, never built-in ones
+
+**Context.** Statistical detection invites hard-coded numbers ("three sigma", "10 % rise", a smoothing factor). **Decision.** The new conditions (`change`, `deviation`) and the EWMA aggregation take every number from the rule: the window, minimum samples and EWMA span are part of the approved rule; the size that matters is the right operand, an approved setting or limit level (or a constant with a rationale). Change uses a least-squares fit, not two raw readings. Division by a zero start, mean or standard deviation makes the result UNKNOWN. **Consequences.** ADR-010 holds for statistical rules too. A rule that needs a deviation size cannot run until an engineer approves one, which readiness shows.
+
+### ADR-053: Confidence is a level capped by facts about the evidence, not a probability
+
+**Context.** The brief asks for a confidence on each anomaly. A numeric score would need weights nobody approved. **Decision.** `assessConfidence` returns HIGH, MEDIUM or LOW with the factors. An open instrumentation finding on a parameter the rule reads caps it at LOW; UNCERTAIN readings, a BASELINE or STATISTICAL method, or a starting or stopping unit cap it at MEDIUM. It is reassessed while open, with a CONFIDENCE_CHANGED history entry. It never suppresses an anomaly or lowers its severity. **Consequences.** Reviewers see why to doubt an anomaly, for example to check the sensor first. The rules are few and explainable; new factors need a decision, not a weight.
+
+### ADR-054: A person may dismiss an anomaly only by reviewing it as a false positive
+
+**Context.** Users need to say that an anomaly was wrong, but anomalies are evidence and are otherwise frozen (ADR-050). **Decision.** `POST /anomalies/:id/review` records CONFIRMED, INCONCLUSIVE or FALSE_POSITIVE, by an HVAC engineer or supervisor, with notes except for CONFIRMED. FALSE_POSITIVE on an open anomaly sets DISMISSED (cleared by USER), resolves its alerts and publishes `AnomalyCleared`. The review is in the hash-chained history. A closed anomaly cannot change status, and a dismissed one cannot be reviewed again. **Consequences.** Dismissal has a named person and a reason, and the false-positive count per rule becomes the evidence for revising the rule. Dismissing does not change the rule, so the same condition will raise again if it returns.
+
+### ADR-055: Recurrence links occurrences of the same rule on the same asset
+
+**Context.** Post-maintenance monitoring (Milestone 6) needs to see a fault return. **Decision.** A new anomaly with the dedupe key of an earlier one records `previous_occurrence_id` and `occurrence` = previous + 1, enforced by a CHECK and a foreign key, and carried in the event. No time window is applied: when a recurrence matters is a later, approved setting. **Consequences.** The history of a fault on a unit is one link away, at no extra table. Anomalies of different rules are still separate; grouping is the alert centre's job.
+
+### ADR-056: Rules can be replayed against history before approval, within stated limits
+
+**Context.** An engineer approving a rule needs to know how it would have behaved on real data. **Decision.** `replayRule` evaluates a rule version at fixed steps over stored telemetry with the live engine, mode logic and persistence, and reports outcomes, episodes and NOT_EVALUABLE reasons. It writes nothing. It is limited to 5 000 steps and 90 days of telemetry, assumes no maintenance periods, uses the values approved now, and refuses rules based on maintenance, runtime, cycle or event history. Derived parameters are computed by pairing operand readings within `MONITORING_DERIVATION_ALIGNMENT_SECONDS`, a platform data-handling setting like the run-status age, not an engineering value. **Consequences.** Rule approval can rest on observed behaviour, and the limits of that evidence are stated in every result. History-dependent rules still need judgement.
+
 ---
 
 ## Alternatives considered
@@ -319,3 +343,10 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 049 | Separate warning and critical rules | Two anomalies, two alerts and possibly two work proposals for one condition. |
 | 049 | Lower severity automatically when the value improves | The anomaly would lose how bad it got; clearing with hysteresis already handles recovery. |
 | 050 | Audit anomalies through the generic audit log only | No per-anomaly sequence to show, and no chain to verify per record. |
+| 051 | Compute baselines continuously (rolling) | "Normal" would follow a degrading unit, hiding the fault the baseline exists to show; nobody would approve it. |
+| 051 | Built-in "good enough" checks on a baseline period | Would encode a sample-count or variance threshold nobody approved; the data quality is shown instead. |
+| 052 | Default sigma or percent sizes | Invented thresholds, forbidden by the brief. |
+| 053 | A numeric confidence score | Weights nobody can approve or explain. |
+| 054 | Let users edit or delete wrong anomalies | Destroys evidence; the review records the judgement instead. |
+| 055 | A recurrence window now | It is an engineering value; deferred to Milestone 6 as an approved setting. |
+| 056 | Replay maintenance periods and past approvals | Needs reconstructing inspections, overrides and limit histories for past times; stated as a limit instead. |

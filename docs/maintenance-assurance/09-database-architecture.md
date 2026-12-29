@@ -29,7 +29,7 @@
 | IoT | gateways, devices, data_points, sensor_configurations, sensor_mappings, sensor_calibrations, measurement_instruments, telemetry_ingest_batches, device_status_events, **telemetry**, **telemetry_rollups** |
 | Context | context_profiles, environmental_requirements, operating_schedules, operating_schedule_rules, operating_schedule_exceptions, criticality_assessments |
 | Knowledge | knowledge_items, knowledge_item_sources, knowledge_links, engineering_document_versions (doc 22); failure_modes, failure_symptoms, failure_mode_symptoms, corrective_actions (unused, ADR-029) (+ optional knowledge_chunks) |
-| Rules and monitoring | engineering_rules, engineering_rule_versions, rule_evaluations, rule_states, anomalies, anomaly_events, asset_condition_states, alerts, alert_acknowledgements |
+| Rules and monitoring | engineering_rules, engineering_rule_versions, rule_evaluations, rule_states, anomalies, anomaly_events, asset_condition_states, equipment_baselines, alerts, alert_acknowledgements |
 | Maintenance | maintenance_requirements, maintenance_requirement_versions, maintenance_procedures, maintenance_procedure_versions, maintenance_recommendations |
 | Assurance cycle | assurance_records, fsm_work_order_links, inspection_instances, inspection_responses, inspection_measurements, inspection_findings, evidence_items, verification_evaluations, assurance_record_events, assurance_reports |
 | Governance | approvals, configuration_changes, user_assurance_roles, outbox_events, idempotency_keys |
@@ -52,6 +52,9 @@ The service enforces these too; the database makes them true even for a buggy cl
 | An anomaly has a rule exactly when it is not a SENSOR_HEALTH anomaly; only those use SENSOR_FAULT, COMMUNICATION_FAULT, DATA_QUALITY | CHECK (Phase 4) |
 | Anomalies are never deleted; only state columns change; severity never decreases, detection count never decreases | Trigger `assurance_guard_anomaly` (Phase 4) |
 | Anomaly history is append-only and hash-chained (seq, genesis, SHA-256 format) | Trigger `assurance_reject_mutation` and CHECKs (Phase 4) |
+| A closed anomaly (CLEARED, RESOLVED_BY_MAINTENANCE, DISMISSED) never changes status; a review is never removed or back-dated; DISMISSED needs a FALSE_POSITIVE review; review notes required except for CONFIRMED | Trigger `assurance_guard_anomaly` and CHECKs (Phase 4, Milestone 2) |
+| Occurrence 1 exactly when there is no previous occurrence | CHECK and FK (Phase 4, Milestone 2) |
+| Baselines are never deleted; only status, approval and supersession change, IN_REVIEW → APPROVED/REJECTED → (APPROVED) SUPERSEDED/RETIRED; the decider differs from the calculator; at most one APPROVED per asset, parameter and mode | Trigger `assurance_guard_baseline`, CHECKs, partial unique index (Phase 4, Milestone 2) |
 | One open sensor mapping per data point and per parameter | Partial unique indexes |
 | Specification "verified" requires verifier, time and source | CHECK |
 | Evidence hash is SHA-256 hex; record number format `MAR-YYYY-NNNNN` | CHECK |

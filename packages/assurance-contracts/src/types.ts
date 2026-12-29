@@ -127,7 +127,15 @@ export type Operand =
   | { input: string }
   | { limit: { parameterKey?: string; level: LimitLevel } }
   | { setting: string }
-  | { constant: { value: number | string | boolean; unit?: string; rationale: string } };
+  | { constant: { value: number | string | boolean; unit?: string; rationale: string } }
+  /** A statistic of the asset's APPROVED baseline for the parameter (Phase 4). */
+  | { baseline: { parameterKey?: string; statistic: BaselineStatistic } };
+
+/** Statistics a baseline records (equipment_baselines.statistics). */
+export const BASELINE_STATISTICS = ['mean', 'stdDev', 'min', 'max', 'p05', 'p50', 'p95'] as const;
+export type BaselineStatistic = (typeof BASELINE_STATISTICS)[number];
+export const BASELINE_KINDS = ['COMMISSIONING', 'POST_MAINTENANCE', 'HISTORICAL'] as const;
+export type BaselineKind = (typeof BASELINE_KINDS)[number];
 
 export type Condition =
   | { all: Condition[] }
@@ -136,6 +144,10 @@ export type Condition =
   | { compare: { left: Operand; op: Comparator; right: Operand } }
   | { outsideRange: { input: string; low: Operand; high: Operand } }
   | { trend: { input: string; windowSeconds: number; minSamples: number; op: Comparator; right: Operand } }
+  /** Change over the window from a least-squares fit: end minus start (ABSOLUTE) or relative to the start (PERCENT). */
+  | { change: { input: string; method: 'ABSOLUTE' | 'PERCENT'; windowSeconds: number; minSamples: number; op: Comparator; right: Operand } }
+  /** The input's value against the approved baseline mean: in standard deviations, percent or input units. */
+  | { deviation: { input: string; measure: 'SIGMA' | 'PERCENT' | 'ABSOLUTE'; direction: 'ABOVE' | 'BELOW' | 'EITHER'; op: Comparator; right: Operand } }
   | { elapsedSince: { requirementKey: string; unit: 'days' | 'hours'; op: Comparator; right: Operand } }
   | { runtimeSince: { requirementKey: string; op: Comparator; right: Operand } }
   | { cyclesSince: { requirementKey: string; parameterKey?: string; op: Comparator; right: Operand } }
@@ -173,6 +185,14 @@ export const DETECTION_METHODS = [
 export type DetectionMethod = (typeof DETECTION_METHODS)[number];
 export type RuleDetectionMethod = Exclude<DetectionMethod, 'SENSOR_HEALTH'>;
 
+/** How far an anomaly can be relied on, from the evidence behind it (assurance-core confidence.ts). */
+export const CONFIDENCE_LEVELS = ['HIGH', 'MEDIUM', 'LOW'] as const;
+export type ConfidenceLevel = (typeof CONFIDENCE_LEVELS)[number];
+
+/** A person's judgement of an anomaly; FALSE_POSITIVE dismisses it. */
+export const ANOMALY_REVIEW_OUTCOMES = ['CONFIRMED', 'FALSE_POSITIVE', 'INCONCLUSIVE'] as const;
+export type AnomalyReviewOutcome = (typeof ANOMALY_REVIEW_OUTCOMES)[number];
+
 /** Operating state, coarser than the template's operating modes; UNKNOWN is never treated as stopped. */
 export type OperatingState = 'RUNNING' | 'STARTING' | 'STOPPING' | 'STOPPED' | 'STANDBY' | 'MAINTENANCE' | 'UNKNOWN';
 
@@ -182,11 +202,13 @@ export type ContextAttribute =
 export interface RuleInput {
   alias: string;
   parameterKey: string;
-  aggregation: 'LATEST' | 'AVG' | 'MIN' | 'MAX';
+  aggregation: 'LATEST' | 'AVG' | 'MIN' | 'MAX' | 'EWMA';
   windowSeconds?: number;
   maxAgeSeconds: number;
   minSamples?: number;
   acceptUncertainQuality?: boolean;
+  /** EWMA only: span in samples; smoothing factor 2 / (span + 1). */
+  ewmaSpanSamples?: number;
 }
 
 export interface EngineeringRule {

@@ -41,5 +41,9 @@ Phase 4 documents use the names given in the Phase 4 brief, without numbers:
 | [Phase 4 architecture](phase-4-architecture.md) | 1 |
 | [Anomaly detection engine](anomaly-detection-engine.md) | 1 |
 | [Threshold detection](threshold-detection.md) | 1 |
+| [Trend detection](trend-detection.md) | 2 |
+| [Baseline management](baseline-management.md) | 2 |
+| [Multi-parameter rules](multi-parameter-rules.md) | 2 |
+| [Anomaly classification, confidence, review and recurrence](anomaly-classification.md) | 2 |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

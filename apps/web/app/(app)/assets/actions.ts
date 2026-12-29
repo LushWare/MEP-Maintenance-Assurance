@@ -109,3 +109,31 @@ export async function voidAssetEvent(assetId: string, eventId: string, _: Action
   revalidatePath(`/assets/${assetId}`);
   return { ok: true, message: 'Event voided' };
 }
+
+export async function calculateBaseline(assetId: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const local = (k: string) => { const v = s(form, k); return v ? new Date(v).toISOString() : ''; };
+  const r = await api<{ version: number; parameterKey: string }>(`/api/monitoring/v1/assets/${assetId}/baselines`, {
+    method: 'POST',
+    body: {
+      parameterKey: s(form, 'parameterKey'),
+      kind: s(form, 'kind'),
+      operatingMode: s(form, 'operatingMode') || undefined,
+      from: local('from'),
+      to: local('to'),
+      runningOnly: form.get('runningOnly') === 'on',
+      rationale: s(form, 'rationale'),
+      assuranceRecordId: s(form, 'assuranceRecordId') || undefined,
+    },
+  });
+  if (!r.ok) return { ok: false, message: r.message };
+  revalidatePath(`/assets/${assetId}/baselines`);
+  return { ok: true, message: `Baseline v${r.data.version} for ${r.data.parameterKey} calculated; a second engineer must approve it before rules use it` };
+}
+
+export async function decideBaseline(assetId: string, id: string, decision: 'APPROVED' | 'REJECTED', _: ActionState, form: FormData): Promise<ActionState> {
+  const r = await api(`/api/monitoring/v1/baselines/${id}/decision`, { method: 'POST', body: { decision, comment: s(form, 'comment') || undefined } });
+  if (!r.ok) return { ok: false, message: r.message };
+  revalidatePath(`/assets/${assetId}/baselines`);
+  revalidatePath(`/assets/${assetId}`);
+  return { ok: true, message: decision === 'APPROVED' ? 'Approved' : 'Rejected' };
+}

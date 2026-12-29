@@ -13,6 +13,18 @@ export interface Anomaly {
   dataUnknownSince: string | null; rule: { ruleKey: string; name: string } | null;
   category: string; detectionMethod: string; parameterKeys: string[]; subjectKey: string | null; operatingMode: string | null; operatingState: string | null;
   detectionCount: number; lastDetectedAt: string | null; lastEvaluatedAt: string; recommendedAction: string | null; componentId: string | null;
+  /** Phase 4 M2 */
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW' | null; confidenceFactors: { level: string; factor: string }[] | null;
+  reviewOutcome: 'CONFIRMED' | 'FALSE_POSITIVE' | 'INCONCLUSIVE' | null; reviewedBy: string | null; reviewedAt: string | null; reviewNotes: string | null;
+  occurrence: number; previousOccurrenceId: string | null;
+}
+export interface Baseline {
+  id: string; assetId: string; parameterKey: string; operatingMode: string | null; kind: string; version: number; status: string;
+  periodFrom: string; periodTo: string; runningOnly: boolean; unit: string | null;
+  statistics: { mean: number; stdDev: number; min: number; max: number; p05: number; p50: number; p95: number; sampleCount: number };
+  dataQuality: { total: number; good: number; uncertain: number; bad: number; nonNumeric: number; excludedNotRunning: number; excludedRunUnknown: number; firstAt: string | null; lastAt: string | null };
+  rationale: string; assuranceRecordId: string | null; calculatedBy: string; calculatedAt: string; contentSha256: string;
+  decidedBy: string | null; decidedAt: string | null; supersededAt: string | null;
 }
 export const INSTRUMENTATION = ['SENSOR_FAULT', 'COMMUNICATION_FAULT', 'DATA_QUALITY'];
 export const isInstrumentation = (a: { category: string }) => INSTRUMENTATION.includes(a.category);

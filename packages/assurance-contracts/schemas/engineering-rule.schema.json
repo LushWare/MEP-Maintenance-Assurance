@@ -54,17 +54,22 @@
         "properties": {
           "alias": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]*$" },
           "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
-          "aggregation": { "enum": ["LATEST", "AVG", "MIN", "MAX"] },
+          "aggregation": { "enum": ["LATEST", "AVG", "MIN", "MAX", "EWMA"] },
           "windowSeconds": { "type": "integer", "minimum": 1 },
           "maxAgeSeconds": {
             "description": "Newest usable sample must be at most this old, otherwise the input is STALE and the rule is NOT_EVALUABLE.",
             "type": "integer", "minimum": 1
           },
           "minSamples": { "type": "integer", "minimum": 1 },
-          "acceptUncertainQuality": { "type": "boolean", "default": false }
+          "acceptUncertainQuality": { "type": "boolean", "default": false },
+          "ewmaSpanSamples": {
+            "description": "EWMA only: span in samples, smoothing factor 2 / (span + 1), over the usable samples in the window, oldest first.",
+            "type": "integer", "minimum": 2
+          }
         },
         "allOf": [
-          { "if": { "properties": { "aggregation": { "enum": ["AVG", "MIN", "MAX"] } } }, "then": { "required": ["windowSeconds"] } }
+          { "if": { "properties": { "aggregation": { "enum": ["AVG", "MIN", "MAX", "EWMA"] } } }, "then": { "required": ["windowSeconds"] } },
+          { "if": { "properties": { "aggregation": { "const": "EWMA" } } }, "then": { "required": ["ewmaSpanSamples"] }, "else": { "not": { "required": ["ewmaSpanSamples"] } } }
         ]
       }
     },
@@ -176,6 +181,22 @@
           }
         },
         {
+          "type": "object", "required": ["baseline"], "additionalProperties": false,
+          "properties": {
+            "baseline": {
+              "description": "A statistic of the asset's APPROVED baseline for the parameter (equipment_baselines), for the current operating mode when one exists. Unknown without an approved baseline.",
+              "type": "object", "required": ["statistic"], "additionalProperties": false,
+              "properties": {
+                "parameterKey": {
+                  "description": "Defaults to the parameter of the input on the other side of the comparison.",
+                  "$ref": "common.schema.json#/$defs/key"
+                },
+                "statistic": { "enum": ["mean", "stdDev", "min", "max", "p05", "p50", "p95"] }
+              }
+            }
+          }
+        },
+        {
           "type": "object", "required": ["setting"], "additionalProperties": false,
           "properties": {
             "setting": {
@@ -251,6 +272,39 @@
                 "input": { "type": "string" },
                 "windowSeconds": { "type": "integer", "minimum": 60 },
                 "minSamples": { "type": "integer", "minimum": 3 },
+                "op": { "$ref": "#/$defs/comparator" },
+                "right": { "$ref": "#/$defs/operand" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["change"], "additionalProperties": false,
+          "properties": {
+            "change": {
+              "description": "Change of the input over the window, from a least-squares fit (not two raw samples): fitted end minus fitted start (ABSOLUTE, input units) or that relative to the fitted start (PERCENT). Unknown when the fitted start is zero.",
+              "type": "object", "required": ["input", "method", "windowSeconds", "minSamples", "op", "right"], "additionalProperties": false,
+              "properties": {
+                "input": { "type": "string" },
+                "method": { "enum": ["ABSOLUTE", "PERCENT"] },
+                "windowSeconds": { "type": "integer", "minimum": 60 },
+                "minSamples": { "type": "integer", "minimum": 3 },
+                "op": { "$ref": "#/$defs/comparator" },
+                "right": { "$ref": "#/$defs/operand" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["deviation"], "additionalProperties": false,
+          "properties": {
+            "deviation": {
+              "description": "The input's value against the approved baseline mean: (value - mean) / stdDev (SIGMA), / |mean| x 100 (PERCENT) or value - mean (ABSOLUTE). ABOVE uses the signed deviation, BELOW its negation, EITHER its magnitude. Unknown without an approved baseline, or when stdDev (SIGMA) or the mean (PERCENT) is zero.",
+              "type": "object", "required": ["input", "measure", "direction", "op", "right"], "additionalProperties": false,
+              "properties": {
+                "input": { "type": "string" },
+                "measure": { "enum": ["SIGMA", "PERCENT", "ABSOLUTE"] },
+                "direction": { "enum": ["ABOVE", "BELOW", "EITHER"] },
                 "op": { "$ref": "#/$defs/comparator" },
                 "right": { "$ref": "#/$defs/operand" }
               }

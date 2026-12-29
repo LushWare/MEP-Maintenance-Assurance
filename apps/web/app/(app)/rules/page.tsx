@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { ApiError, Badge, Card, Empty, ghostButtonCls, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -29,7 +30,7 @@ export default async function RulesPage() {
               <tr key={r.id}>
                 <Td><span className="font-medium">{r.name}</span><div className="font-mono text-xs text-muted">{r.ruleKey} · {r.ruleType}</div></Td>
                 <Td><Badge status={r.scope === 'TENANT' ? 'OPEN' : 'UNKNOWN'} label={r.scope.toLowerCase()} /></Td>
-                <Td>{r.versions.map((v) => <div key={v.id} className="text-xs">v{v.version} <Badge status={v.status} /></div>)}</Td>
+                <Td>{r.versions.map((v) => <div key={v.id} className="text-xs">v{v.version} <Badge status={v.status} />{engineer && <> · <Link className="text-brand hover:underline" href={`/rules/test?version=${v.id}`}>test against history</Link></>}</div>)}</Td>
                 <Td>
                   {engineer && r.scope === 'PLATFORM' && !tenantKeys.has(r.ruleKey) && <ActionForm action={adopt.bind(null, r.ruleKey)} submitLabel="Adopt for review" submitClassName={ghostButtonCls} />}
                   {engineer && r.scope === 'TENANT' && r.versions.filter((v) => v.status === 'IN_REVIEW').map((v) =>

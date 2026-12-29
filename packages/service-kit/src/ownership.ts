@@ -28,7 +28,7 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     // raw SQL tables (not Prisma models): telemetry, telemetry_rollups
   ],
   'monitoring-service': [
-    'engineeringRule', 'engineeringRuleVersion', 'ruleEvaluation', 'ruleState', 'anomaly', 'anomalyEvent', 'assetConditionState', 'alert',
+    'engineeringRule', 'engineeringRuleVersion', 'ruleEvaluation', 'ruleState', 'anomaly', 'anomalyEvent', 'assetConditionState', 'equipmentBaseline', 'alert',
     'alertAcknowledgement',
   ],
   'assurance-service': [

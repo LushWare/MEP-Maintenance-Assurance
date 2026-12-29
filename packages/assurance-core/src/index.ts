@@ -14,3 +14,6 @@ export * from './procedure-builder';
 export * from './form-logic';
 export * from './grounding';
 export * from './detection';
+export * from './baseline';
+export * from './confidence';
+export * from './replay';

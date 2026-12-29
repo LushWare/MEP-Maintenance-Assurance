@@ -1,6 +1,6 @@
-import type { AssetEventType, Comparator, Condition, EngineeringRule, LimitLevel, Operand, OperatingState, RuleInput, Severity } from '@tscrm/assurance-contracts';
-import { configurationMatches, EngineeringContext, resolveLimit, resolveSetting } from './engineering-context';
-import { aggregate, Sample, slopePerHour } from './telemetry';
+import type { AssetEventType, BaselineStatistic, Comparator, Condition, EngineeringRule, LimitLevel, Operand, OperatingState, RuleInput, Severity } from '@tscrm/assurance-contracts';
+import { configurationMatches, EngineeringContext, resolveBaseline, resolveLimit, resolveSetting } from './engineering-context';
+import { aggregate, linearFit, Sample, slopePerHour } from './telemetry';
 
 /**
  * Deterministic rule evaluation with three-valued (Kleene) logic:
@@ -79,6 +79,10 @@ export interface RuleEvaluation {
   observed: Record<string, { value: number | boolean | string; parameterKey: string; sampleCount: number; newestAt: string }>;
   limitsUsed: Record<string, { value: number; unit: string; limitSetId: string; version: number }>;
   settingsUsed: Record<string, { value: number; unit: string; settingId: string; version: number }>;
+  /** Approved baseline statistics used, keyed `${parameterKey}.${statistic}` (Phase 4). */
+  baselinesUsed: Record<string, { value: number; unit: string | null; baselineId: string; version: number; sampleCount: number }>;
+  /** UNCERTAIN samples among those the decision used (inputs that accept UNCERTAIN quality). */
+  uncertainSamplesUsed: number;
   /** Asset events an event-based condition counted. */
   eventsUsed: AssetEventInput[];
   trace: string[];
@@ -98,7 +102,9 @@ class Evaluator {
   readonly observed: RuleEvaluation['observed'] = {};
   readonly limitsUsed: RuleEvaluation['limitsUsed'] = {};
   readonly settingsUsed: RuleEvaluation['settingsUsed'] = {};
+  readonly baselinesUsed: RuleEvaluation['baselinesUsed'] = {};
   readonly eventsUsed: AssetEventInput[] = [];
+  uncertainSamplesUsed = 0;
   private readonly inputs: Map<string, RuleInput>;
 
   constructor(private readonly rule: EngineeringRule, private readonly ctx: EngineeringContext, private readonly input: RuleEvaluationInput) {
@@ -115,7 +121,33 @@ class Evaluator {
       return { truth: 'UNKNOWN' };
     }
     this.observed[alias] = { value: res.value, parameterKey: def.parameterKey, sampleCount: res.sampleCount, newestAt: res.newestAt };
+    this.uncertainSamplesUsed += res.uncertainCount;
     return { truth: 'VALUE', value: res.value };
+  }
+
+  private baselineValue(parameterKey: string | undefined, statistic: BaselineStatistic): Val {
+    if (!parameterKey) { this.reasons.push(`Baseline ${statistic} has no parameter to resolve against`); return { truth: 'UNKNOWN' }; }
+    const r = resolveBaseline(this.ctx, parameterKey, statistic, this.input.operatingMode);
+    if (!r.ok) { this.reasons.push(`baseline ${parameterKey}.${statistic}: ${r.reason} - ${r.detail}`); return { truth: 'UNKNOWN' }; }
+    this.baselinesUsed[`${parameterKey}.${statistic}`] = { value: r.value, unit: r.unit, baselineId: r.baselineId, version: r.version, sampleCount: r.sampleCount };
+    return { truth: 'VALUE', value: r.value };
+  }
+
+  /** Usable numeric samples of an input within the window ending now, oldest first. */
+  private windowPoints(alias: string, windowSeconds: number, minSamples: number, what: string): { def: RuleInput; pts: { measuredAt: string; value: number }[] } | null {
+    const def = this.inputs.get(alias);
+    if (!def) { this.reasons.push(`Unknown input alias ${alias}`); return null; }
+    const since = Date.parse(this.input.now) - windowSeconds * 1000;
+    const now = Date.parse(this.input.now);
+    const raw = (this.input.samples[def.parameterKey] ?? [])
+      .filter((s) => (s.quality === 'GOOD' || (def.acceptUncertainQuality && s.quality === 'UNCERTAIN')) && typeof s.value === 'number' && Date.parse(s.measuredAt) >= since && Date.parse(s.measuredAt) <= now);
+    if (raw.length < minSamples) {
+      this.reasons.push(`${alias}: INSUFFICIENT_SAMPLES - ${raw.length} usable samples for ${what}, ${minSamples} required`);
+      return null;
+    }
+    this.uncertainSamplesUsed += raw.filter((s) => s.quality === 'UNCERTAIN').length;
+    const pts = raw.map((s) => ({ measuredAt: s.measuredAt, value: s.value as number })).sort((a, b) => Date.parse(a.measuredAt) - Date.parse(b.measuredAt));
+    return { def, pts };
   }
 
   private limitValue(parameterKey: string | undefined, level: LimitLevel): Val {
@@ -138,6 +170,10 @@ class Evaluator {
     if ('input' in op) return this.inputValue(op.input);
     if ('setting' in op) return this.settingValue(op.setting);
     if ('constant' in op) return { truth: 'VALUE', value: op.constant.value };
+    if ('baseline' in op) {
+      const bk = op.baseline.parameterKey ?? (siblingAlias ? this.inputs.get(siblingAlias)?.parameterKey : undefined);
+      return this.baselineValue(bk, op.baseline.statistic);
+    }
     const pk = op.limit.parameterKey ?? (siblingAlias ? this.inputs.get(siblingAlias)?.parameterKey : undefined);
     return this.limitValue(pk, op.limit.level);
   }
@@ -202,21 +238,52 @@ class Evaluator {
       return 'FALSE';
     }
     if ('trend' in c) {
-      const def = this.inputs.get(c.trend.input);
-      if (!def) { this.reasons.push(`Unknown input alias ${c.trend.input}`); return 'UNKNOWN'; }
-      const since = Date.parse(this.input.now) - c.trend.windowSeconds * 1000;
-      const pts = (this.input.samples[def.parameterKey] ?? [])
-        .filter((s) => (s.quality === 'GOOD' || (def.acceptUncertainQuality && s.quality === 'UNCERTAIN')) && typeof s.value === 'number' && Date.parse(s.measuredAt) >= since)
-        .map((s) => ({ measuredAt: s.measuredAt, value: s.value as number }))
-        .sort((a, b) => Date.parse(a.measuredAt) - Date.parse(b.measuredAt));
-      if (pts.length < c.trend.minSamples) {
-        this.reasons.push(`${c.trend.input}: INSUFFICIENT_SAMPLES - ${pts.length} usable samples for trend, ${c.trend.minSamples} required`);
-        return 'UNKNOWN';
-      }
-      const slope = slopePerHour(pts);
+      const w = this.windowPoints(c.trend.input, c.trend.windowSeconds, c.trend.minSamples, 'trend');
+      if (!w) return 'UNKNOWN';
+      const slope = slopePerHour(w.pts);
       if (slope === null) { this.reasons.push(`${c.trend.input}: trend undefined`); return 'UNKNOWN'; }
-      this.observed[`${c.trend.input}.slopePerHour`] = { value: slope, parameterKey: def.parameterKey, sampleCount: pts.length, newestAt: pts[pts.length - 1]!.measuredAt };
+      this.observed[`${c.trend.input}.slopePerHour`] = { value: slope, parameterKey: w.def.parameterKey, sampleCount: w.pts.length, newestAt: w.pts[w.pts.length - 1]!.measuredAt };
       return this.compare({ truth: 'VALUE', value: slope }, c.trend.op, this.operand(c.trend.right, c.trend.input), `${c.trend.input} slope/h`);
+    }
+    if ('change' in c) {
+      const ch = c.change;
+      const w = this.windowPoints(ch.input, ch.windowSeconds, ch.minSamples, 'change');
+      if (!w) return 'UNKNOWN';
+      const fit = linearFit(w.pts);
+      if (!fit) { this.reasons.push(`${ch.input}: change undefined (all samples at one time)`); return 'UNKNOWN'; }
+      const delta = fit.fittedEnd - fit.fittedStart;
+      let value: number;
+      if (ch.method === 'PERCENT') {
+        if (fit.fittedStart === 0) { this.reasons.push(`${ch.input}: percent change undefined (fitted start is zero)`); return 'UNKNOWN'; }
+        value = (delta / Math.abs(fit.fittedStart)) * 100;
+      } else value = delta;
+      const label = ch.method === 'PERCENT' ? 'changePercent' : 'change';
+      this.observed[`${ch.input}.${label}`] = { value, parameterKey: w.def.parameterKey, sampleCount: w.pts.length, newestAt: w.pts[w.pts.length - 1]!.measuredAt };
+      return this.compare({ truth: 'VALUE', value }, ch.op, this.operand(ch.right, ch.input), `${ch.input} ${label}`);
+    }
+    if ('deviation' in c) {
+      const d = c.deviation;
+      const def = this.inputs.get(d.input);
+      if (!def) { this.reasons.push(`Unknown input alias ${d.input}`); return 'UNKNOWN'; }
+      const v = this.inputValue(d.input);
+      const mean = this.baselineValue(def.parameterKey, 'mean');
+      const sd = d.measure === 'SIGMA' ? this.baselineValue(def.parameterKey, 'stdDev') : null;
+      if (v.truth === 'UNKNOWN' || mean.truth === 'UNKNOWN' || (sd && sd.truth === 'UNKNOWN')) return 'UNKNOWN';
+      if (typeof v.value !== 'number' || typeof mean.value !== 'number') { this.reasons.push(`${d.input}: deviation needs a numeric input`); return 'UNKNOWN'; }
+      const diff = v.value - mean.value;
+      let dev: number;
+      if (d.measure === 'SIGMA') {
+        const s = (sd as { truth: 'VALUE'; value: number }).value;
+        if (!(s > 0)) { this.reasons.push(`baseline ${def.parameterKey}: standard deviation is zero, deviation in sigma undefined`); return 'UNKNOWN'; }
+        dev = diff / s;
+      } else if (d.measure === 'PERCENT') {
+        if (mean.value === 0) { this.reasons.push(`baseline ${def.parameterKey}: mean is zero, percent deviation undefined`); return 'UNKNOWN'; }
+        dev = (diff / Math.abs(mean.value)) * 100;
+      } else dev = diff;
+      const directed = d.direction === 'ABOVE' ? dev : d.direction === 'BELOW' ? -dev : Math.abs(dev);
+      const unit = d.measure === 'SIGMA' ? 'sigma' : d.measure === 'PERCENT' ? 'percent' : 'units';
+      this.observed[`${d.input}.deviation`] = { value: directed, parameterKey: def.parameterKey, sampleCount: this.observed[d.input]?.sampleCount ?? 0, newestAt: this.observed[d.input]?.newestAt ?? this.input.now };
+      return this.compare({ truth: 'VALUE', value: directed }, d.op, this.operand(d.right, d.input), `${d.input} deviation ${d.direction} (${unit})`);
     }
     if ('elapsedSince' in c) {
       const h = this.input.maintenanceHistory?.[c.elapsedSince.requirementKey];
@@ -299,6 +366,8 @@ function renderExplanation(rule: EngineeringRule, ev: Evaluator, outcome: RuleOu
   if (obs) parts.push(`Observed: ${obs}.`);
   if (lim) parts.push(`Approved limits: ${lim}.`);
   if (set) parts.push(`Approved settings: ${set}.`);
+  const bl = Object.entries(ev.baselinesUsed).map(([k, v]) => `${k}=${+v.value.toFixed(4)}${v.unit ? ` ${v.unit}` : ''} (baseline v${v.version}, ${v.sampleCount} samples)`).join(', ');
+  if (bl) parts.push(`Approved baselines: ${bl}.`);
   if (ev.eventsUsed.length) parts.push(`Events: ${ev.eventsUsed.map((e) => `${e.eventType}${e.componentType ? ` (${e.componentType})` : ''} at ${e.occurredAt}`).join(', ')}.`);
   if (outcome === 'NOT_EVALUABLE' && ev.reasons.length) parts.push(`Not evaluable because: ${ev.reasons.join('; ')}.`);
   return parts.join(' ');
@@ -306,7 +375,7 @@ function renderExplanation(rule: EngineeringRule, ev: Evaluator, outcome: RuleOu
 
 export function evaluateRule(rule: EngineeringRule, ctx: EngineeringContext, input: RuleEvaluationInput, opts: EvaluationOptions = {}): RuleEvaluation {
   const base = { ruleKey: rule.ruleKey, ruleVersion: rule.version, evaluatedAt: input.now, simulation: rule.status !== 'APPROVED' };
-  const empty = { observed: {}, limitsUsed: {}, settingsUsed: {}, eventsUsed: [] as AssetEventInput[], trace: [] as string[] };
+  const empty = { observed: {}, limitsUsed: {}, settingsUsed: {}, baselinesUsed: {}, uncertainSamplesUsed: 0, eventsUsed: [] as AssetEventInput[], trace: [] as string[] };
 
   if (rule.status !== 'APPROVED' && !opts.allowUnapprovedRule) {
     return { ...base, ...empty, outcome: 'NOT_EVALUABLE', reasons: [`Rule status is ${rule.status}; only APPROVED rules drive decisions`], explanation: `${rule.ruleKey} v${rule.version} is ${rule.status} and was not evaluated.` };
@@ -331,6 +400,8 @@ export function evaluateRule(rule: EngineeringRule, ctx: EngineeringContext, inp
     observed: ev.observed,
     limitsUsed: ev.limitsUsed,
     settingsUsed: ev.settingsUsed,
+    baselinesUsed: ev.baselinesUsed,
+    uncertainSamplesUsed: ev.uncertainSamplesUsed,
     eventsUsed: outcome === 'TRIGGERED' ? ev.eventsUsed : [],
     trace: ev.trace,
     explanation: renderExplanation(rule, ev, outcome),
@@ -407,6 +478,9 @@ export function requiredData(rule: EngineeringRule): { parameterKey: string; loo
     else if ('trend' in c) {
       const def = rule.inputs.find((i) => i.alias === c.trend.input);
       if (def) bump(def.parameterKey, c.trend.windowSeconds);
+    } else if ('change' in c) {
+      const def = rule.inputs.find((i) => i.alias === c.change.input);
+      if (def) bump(def.parameterKey, c.change.windowSeconds);
     }
   };
   visit(rule.condition);

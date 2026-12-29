@@ -25,6 +25,29 @@ describe('engineering rule schema rejects', () => {
     const r = clone(rule0); r.condition = { compare: { left: { input: r.inputs[0].alias }, op: 'gt', right: { constant: { value: 1, unit: 'Pa' } } } };
     expect(validate('engineeringRule', r).valid).toBe(false);
   });
+  it('an EWMA input without a span, and a span on another aggregation', () => {
+    const r = clone(rule0); r.inputs[0].aggregation = 'EWMA'; delete r.inputs[0].ewmaSpanSamples;
+    expect(validate('engineeringRule', r).valid).toBe(false);
+    r.inputs[0].ewmaSpanSamples = 5;
+    expect(validate('engineeringRule', r).valid).toBe(true);
+    const q = clone(rule0); q.inputs[0].ewmaSpanSamples = 5;
+    expect(validate('engineeringRule', q).valid).toBe(false);
+  });
+  it('baseline deviation and change conditions without an operand, or with unknown measures', () => {
+    const alias = rule0.inputs[0].alias;
+    const ok = clone(rule0); ok.condition = { deviation: { input: alias, measure: 'SIGMA', direction: 'ABOVE', op: 'gte', right: { setting: 'assessment.test.max_deviation' } } };
+    expect(validate('engineeringRule', ok).valid).toBe(true);
+    const noRight = clone(ok); delete noRight.condition.deviation.right;
+    expect(validate('engineeringRule', noRight).valid).toBe(false);
+    const badMeasure = clone(ok); badMeasure.condition.deviation.measure = 'ZSCORE';
+    expect(validate('engineeringRule', badMeasure).valid).toBe(false);
+    const ch = clone(rule0); ch.condition = { change: { input: alias, method: 'PERCENT', windowSeconds: 900, minSamples: 2, op: 'gte', right: { setting: 'x.y' } } };
+    expect(validate('engineeringRule', ch).valid).toBe(false);
+    ch.condition.change.minSamples = 3;
+    expect(validate('engineeringRule', ch).valid).toBe(true);
+    const bl = clone(rule0); bl.condition = { compare: { left: { input: alias }, op: 'gt', right: { baseline: { statistic: 'p99' } } } };
+    expect(validate('engineeringRule', bl).valid).toBe(false);
+  });
   it('unknown rule types and severities', () => {
     expect(validate('engineeringRule', { ...clone(rule0), ruleType: 'ML_MAGIC' }).valid).toBe(false);
     expect(validate('engineeringRule', { ...clone(rule0), severity: 'PANIC' }).valid).toBe(false);

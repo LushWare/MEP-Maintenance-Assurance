@@ -130,15 +130,17 @@ export interface Sample {
 }
 
 export type AggregationResult =
-  | { ok: true; value: number | boolean | string; sampleCount: number; newestAt: string; oldestAt: string }
+  | { ok: true; value: number | boolean | string; sampleCount: number; newestAt: string; oldestAt: string; /** UNCERTAIN samples among those used. */ uncertainCount: number }
   | { ok: false; reason: 'MISSING_DATA' | 'STALE_DATA' | 'INSUFFICIENT_SAMPLES' | 'BAD_QUALITY' | 'NON_NUMERIC'; detail: string };
 
 export interface AggregationSpec {
-  aggregation: 'LATEST' | 'AVG' | 'MIN' | 'MAX';
+  aggregation: 'LATEST' | 'AVG' | 'MIN' | 'MAX' | 'EWMA';
   windowSeconds?: number;
   maxAgeSeconds: number;
   minSamples?: number;
   acceptUncertainQuality?: boolean;
+  /** EWMA: span in samples (smoothing factor 2 / (span + 1)). */
+  ewmaSpanSamples?: number;
 }
 
 export function aggregate(samples: Sample[], spec: AggregationSpec, now: string): AggregationResult {
@@ -155,7 +157,7 @@ export function aggregate(samples: Sample[], spec: AggregationSpec, now: string)
     return { ok: false, reason: 'STALE_DATA', detail: `Newest usable sample ${newest.measuredAt} older than ${spec.maxAgeSeconds}s` };
   }
   if (spec.aggregation === 'LATEST') {
-    return { ok: true, value: newest.value as number | boolean | string, sampleCount: 1, newestAt: newest.measuredAt, oldestAt: newest.measuredAt };
+    return { ok: true, value: newest.value as number | boolean | string, sampleCount: 1, newestAt: newest.measuredAt, oldestAt: newest.measuredAt, uncertainCount: newest.quality === 'UNCERTAIN' ? 1 : 0 };
   }
   const windowStart = nowMs - (spec.windowSeconds ?? 0) * 1000;
   const inWindow = usable.filter((s) => Date.parse(s.measuredAt) >= windowStart);
@@ -165,9 +167,49 @@ export function aggregate(samples: Sample[], spec: AggregationSpec, now: string)
   }
   const nums = inWindow.map((s) => s.value);
   if (!nums.every((x): x is number => typeof x === 'number')) return { ok: false, reason: 'NON_NUMERIC', detail: `${spec.aggregation} requires numeric samples` };
-  const value =
-    spec.aggregation === 'AVG' ? nums.reduce((a, b) => a + b, 0) / nums.length : spec.aggregation === 'MIN' ? Math.min(...nums) : Math.max(...nums);
-  return { ok: true, value, sampleCount: inWindow.length, newestAt: newest.measuredAt, oldestAt: inWindow[0]!.measuredAt };
+  let value: number;
+  if (spec.aggregation === 'EWMA') {
+    const span = spec.ewmaSpanSamples;
+    if (!span || span < 2) return { ok: false, reason: 'NON_NUMERIC', detail: 'EWMA requires ewmaSpanSamples >= 2' };
+    value = ewma(nums, span);
+  } else {
+    value = spec.aggregation === 'AVG' ? nums.reduce((a, b) => a + b, 0) / nums.length : spec.aggregation === 'MIN' ? Math.min(...nums) : Math.max(...nums);
+  }
+  const uncertainCount = inWindow.filter((s) => s.quality === 'UNCERTAIN').length;
+  return { ok: true, value, sampleCount: inWindow.length, newestAt: newest.measuredAt, oldestAt: inWindow[0]!.measuredAt, uncertainCount };
+}
+
+/** Exponentially weighted moving average of values (oldest first), seeded with the first value. */
+export function ewma(values: number[], spanSamples: number): number {
+  const alpha = 2 / (spanSamples + 1);
+  let m = values[0]!;
+  for (let i = 1; i < values.length; i++) m = alpha * values[i]! + (1 - alpha) * m;
+  return m;
+}
+
+/**
+ * Least-squares line through the samples. Returns the slope per hour and the fitted values at the
+ * first and last sample times (a change estimate that one noisy sample cannot dominate).
+ */
+export function linearFit(samples: { measuredAt: string; value: number }[]): { slopePerHour: number; fittedStart: number; fittedEnd: number; hours: number } | null {
+  if (samples.length < 2) return null;
+  const t0 = Date.parse(samples[0]!.measuredAt);
+  const xs = samples.map((s) => (Date.parse(s.measuredAt) - t0) / 3_600_000);
+  const ys = samples.map((s) => s.value);
+  const n = xs.length;
+  const mx = xs.reduce((a, b) => a + b, 0) / n;
+  const my = ys.reduce((a, b) => a + b, 0) / n;
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < n; i++) {
+    num += (xs[i]! - mx) * (ys[i]! - my);
+    den += (xs[i]! - mx) ** 2;
+  }
+  if (den === 0) return null;
+  const slope = num / den;
+  const intercept = my - slope * mx;
+  const hours = xs[n - 1]!;
+  return { slopePerHour: slope, fittedStart: intercept, fittedEnd: intercept + slope * hours, hours };
 }
 
 /** Ordinary least-squares slope, in value units per hour. */
@@ -223,6 +265,29 @@ export function deriveSeries(
     const v = derive(operator, sa.value, best.value);
     if (v === null) continue;
     out.push({ measuredAt: sa.measuredAt, value: v, quality: rank[sa.quality] >= rank[best.quality] ? sa.quality : best.quality });
+  }
+  return out;
+}
+
+export interface DerivedParameterSpec {
+  parameterKey: string;
+  operator: 'difference' | 'sum' | 'ratio';
+  operands: [string, string];
+}
+
+/**
+ * Add the series of derived parameters (template derivations, e.g. pump differential pressure =
+ * discharge - suction) to a samples map, from their operands' samples. A derived sample exists only
+ * where both operands have a reading within toleranceSeconds, and takes the worse quality. Series
+ * already present (measured directly) are kept as they are.
+ */
+export function withDerivedSeries(samples: Record<string, Sample[]>, derived: DerivedParameterSpec[], toleranceSeconds: number): Record<string, Sample[]> {
+  const out = { ...samples };
+  for (const d of derived) {
+    if (out[d.parameterKey]?.length) continue;
+    const a = out[d.operands[0]] ?? [];
+    const b = out[d.operands[1]] ?? [];
+    out[d.parameterKey] = a.length && b.length ? deriveSeries(d.operator, a, b, toleranceSeconds) : [];
   }
   return out;
 }

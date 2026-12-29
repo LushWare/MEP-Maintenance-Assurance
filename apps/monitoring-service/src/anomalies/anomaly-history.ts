@@ -10,7 +10,11 @@ export type AnomalyEventType =
   | 'DATA_UNAVAILABLE'
   | 'DATA_RESTORED'
   | 'ACKNOWLEDGED'
-  | 'CLEARED';
+  | 'CLEARED'
+  // Phase 4, Milestone 2
+  | 'CONFIDENCE_CHANGED'
+  | 'REVIEWED'
+  | 'DISMISSED';
 
 export const SYSTEM_ACTOR = 'system:condition-monitoring';
 

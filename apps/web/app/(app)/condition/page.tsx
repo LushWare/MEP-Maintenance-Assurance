@@ -16,7 +16,7 @@ const nice = (v: string) => v.replaceAll('_', ' ').toLowerCase();
 export default async function ConditionPage(props: PageProps<'/condition'>) {
   const session = await requireSession();
   const sp = await props.searchParams;
-  const f = { kind: one(sp.kind), category: one(sp.category), severity: one(sp.severity), status: one(sp.status) };
+  const f = { kind: one(sp.kind), category: one(sp.category), severity: one(sp.severity), status: one(sp.status), confidence: one(sp.confidence), review: one(sp.review) };
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
   const anomalies = await api<Anomaly[]>(`/api/monitoring/v1/anomalies${qs ? `?${qs}` : ''}`);
   const canAck = hasRole(session, 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER');
@@ -37,6 +37,12 @@ export default async function ConditionPage(props: PageProps<'/condition'>) {
           <label className="flex flex-col gap-1"><span className="text-xs text-muted">Status</span>
             <select name="status" defaultValue={f.status} className={inputCls}><option value="">Open</option>{STATUSES.map((c) => <option key={c} value={c}>{nice(c)}</option>)}</select>
           </label>
+          <label className="flex flex-col gap-1"><span className="text-xs text-muted">Confidence</span>
+            <select name="confidence" defaultValue={f.confidence} className={inputCls}><option value="">All</option>{['HIGH', 'MEDIUM', 'LOW'].map((c) => <option key={c} value={c}>{nice(c)}</option>)}</select>
+          </label>
+          <label className="flex flex-col gap-1"><span className="text-xs text-muted">Review</span>
+            <select name="review" defaultValue={f.review} className={inputCls}><option value="">All</option>{['UNREVIEWED', 'CONFIRMED', 'INCONCLUSIVE', 'FALSE_POSITIVE'].map((c) => <option key={c} value={c}>{nice(c)}</option>)}</select>
+          </label>
           <button className={ghostButtonCls}>Filter</button>
           {qs && <Link href="/condition" className="text-xs text-brand hover:underline">Clear</Link>}
         </form>
@@ -52,6 +58,9 @@ export default async function ConditionPage(props: PageProps<'/condition'>) {
                   <Link href={`/condition/anomalies/${a.id}`} className="font-medium hover:underline">{anomalyTitle(a)}</Link>
                   <Chip tone={isInstrumentation(a) ? 'info' : 'accent'}>{nice(a.category)}</Chip>
                   <Chip>{nice(a.detectionMethod)}</Chip>
+                  {a.confidence && <Chip tone={a.confidence === 'HIGH' ? 'ok' : a.confidence === 'MEDIUM' ? 'warn' : 'bad'}>{a.confidence.toLowerCase()} confidence</Chip>}
+                  {a.occurrence > 1 && <Chip tone="warn">occurrence {a.occurrence}</Chip>}
+                  {a.reviewOutcome && <Badge status={a.reviewOutcome} label={nice(a.reviewOutcome)} />}
                   <Link href={`/assets/${a.assetId}`} className="text-xs text-brand hover:underline">asset</Link>
                   <span className="text-xs text-muted">since {fmtDate(a.conditionSince)} · raised {fmtDate(a.raisedAt)} · seen {a.detectionCount}×</span>
                   {a.dataUnknownSince && <Badge status="UNKNOWN" label={`no data since ${fmtDate(a.dataUnknownSince)}`} />}

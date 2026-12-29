@@ -10,6 +10,7 @@ import {
 } from '@tscrm/assurance-core';
 import { ServiceClient } from '@tscrm/service-kit';
 import { RulesService } from '../rules/rules.service';
+import { AssetDataService } from './asset-data.service';
 import type { AssetParameter } from './evaluation.service';
 
 type Ctx = EngineeringContext & { monitoringEnabled: boolean; status: string };
@@ -20,15 +21,17 @@ type Ctx = EngineeringContext & { monitoringEnabled: boolean; status: string };
  */
 @Injectable()
 export class ConditionService {
-  constructor(private readonly client: ServiceClient, private readonly rules: RulesService) {}
+  constructor(private readonly client: ServiceClient, private readonly rules: RulesService, private readonly data: AssetDataService) {}
 
   private async inputs(companyId: string, assetId: string, at: Date) {
     const id = encodeURIComponent(assetId);
-    const [ctx, params, health] = await Promise.all([
+    const [ctx, params, health, baselines] = await Promise.all([
       this.client.call<Ctx>('asset-service', `/v1/internal/assets/${id}/engineering-context`, { companyId }),
       this.client.call<{ parameters: AssetParameter[] }>('asset-service', `/v1/internal/assets/${id}/parameters`, { companyId }),
       this.client.call<{ points: SensorPointInput[] }>('telemetry-service', `/v1/internal/assets/${id}/sensor-health`, { companyId, query: { at: at.toISOString() }, timeoutMs: 20_000 }),
+      this.data.baselines(companyId, assetId),
     ]);
+    ctx.baselines = baselines;
     return { ctx, params: params.parameters, points: health.points };
   }
 
@@ -55,7 +58,7 @@ export class ConditionService {
       };
     });
     // Parameters that some rule needs a limit or setting for and does not have: the engineer's to-do list.
-    const engineering = [...new Map(rules.flatMap((r) => r.gaps.filter((g) => g.kind === 'LIMIT' || g.kind === 'SETTING').map((g) => [`${g.kind}|${g.key}`, { kind: g.kind, key: g.key, rules: rules.filter((x) => x.gaps.some((y) => y.kind === g.kind && y.key === g.key)).map((x) => x.ruleKey) }] as const))).values()];
+    const engineering = [...new Map(rules.flatMap((r) => r.gaps.filter((g) => g.kind === 'LIMIT' || g.kind === 'SETTING' || g.kind === 'BASELINE').map((g) => [`${g.kind}|${g.key}`, { kind: g.kind, key: g.key, rules: rules.filter((x) => x.gaps.some((y) => y.kind === g.kind && y.key === g.key)).map((x) => x.ruleKey) }] as const))).values()];
     const count = (s: string) => rules.filter((r) => r.status === s).length;
     return {
       assetId, equipmentType: ctx.equipmentType, at: at.toISOString(),

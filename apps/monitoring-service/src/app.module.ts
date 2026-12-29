@@ -1,20 +1,27 @@
 import { Module } from '@nestjs/common';
 import { EVENT_HANDLERS, EVENT_TYPES, EventConsumer, ServiceKitModule, type DomainEvent, type EventHandlerMap } from '@tscrm/service-kit';
 import { AnomaliesController } from './anomalies/anomalies.controller';
+import { BaselinesController } from './baselines/baselines.controller';
+import { BaselinesService } from './baselines/baselines.service';
+import { AssetDataService } from './evaluation/asset-data.service';
 import { ConditionService } from './evaluation/condition.service';
 import { EvaluationController } from './evaluation/evaluation.controller';
 import { EvaluationScheduler } from './evaluation/evaluation.scheduler';
 import { EvaluationService } from './evaluation/evaluation.service';
 import { RuleCatalogueSync } from './rules/rule-catalogue.sync';
 import { RulesController } from './rules/rules.controller';
+import { RuleTestService } from './rules/rule-test.service';
 import { RulesService } from './rules/rules.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'monitoring-service' })],
-  controllers: [RulesController, EvaluationController, AnomaliesController],
+  controllers: [RulesController, EvaluationController, AnomaliesController, BaselinesController],
   providers: [
     RuleCatalogueSync,
     RulesService,
+    RuleTestService,
+    AssetDataService,
+    BaselinesService,
     EvaluationService,
     ConditionService,
     EvaluationScheduler,

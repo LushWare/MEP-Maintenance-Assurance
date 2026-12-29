@@ -1,4 +1,4 @@
-import type { ApprovalStatus, ConfigurationCondition, LimitLevel } from '@tscrm/assurance-contracts';
+import type { ApprovalStatus, BaselineKind, BaselineStatistic, ConfigurationCondition, LimitLevel } from '@tscrm/assurance-contracts';
 
 /**
  * The approved engineering configuration of ONE asset, as loaded by the service
@@ -37,6 +37,34 @@ export interface SpecificationValue {
   sourceReferenceKey?: string | null;
 }
 
+/**
+ * A baseline: statistics of one parameter calculated from the asset's own telemetry over a period
+ * an engineer chose, approved by a second engineer before use (equipment_baselines, Phase 4).
+ */
+export interface BaselineInfo {
+  baselineId: string;
+  parameterKey: string;
+  version: number;
+  status: ApprovalStatus;
+  kind: BaselineKind;
+  unit: string | null;
+  /** null = calculated over running periods without a mode restriction. */
+  operatingMode?: string | null;
+  periodFrom: string;
+  periodTo: string;
+  statistics: Partial<Record<BaselineStatistic, number | null>> & { sampleCount: number };
+}
+
+export interface ResolvedBaseline {
+  value: number;
+  unit: string | null;
+  baselineId: string;
+  version: number;
+  statistic: BaselineStatistic;
+  parameterKey: string;
+  sampleCount: number;
+}
+
 export interface EngineeringContext {
   assetId: string;
   /** The tag on the unit's label (SCAN steps check a scanned code against it). */
@@ -49,6 +77,8 @@ export interface EngineeringContext {
   /** Context attributes for context-dependent rules, e.g. { 'area.criticality': 'HIGH' }. */
   contextAttributes?: Record<string, string>;
   criticality?: string | null;
+  /** Baselines of the asset (monitoring-service adds them; asset-service does not own them). */
+  baselines?: BaselineInfo[];
 }
 
 export type Resolution<T> =
@@ -132,4 +162,30 @@ export function configurationMatches(configuration: Record<string, string>, cond
   if (!condition) return true;
   const v = configuration[condition.option];
   return v !== undefined && condition.in.includes(v);
+}
+
+/**
+ * Resolve one statistic of the asset's APPROVED baseline. Like limits, a baseline for the current
+ * operating mode wins over one without a mode; the highest approved version is used. Never falls back
+ * to a draft or to another parameter's baseline.
+ */
+export function resolveBaseline(
+  ctx: EngineeringContext,
+  parameterKey: string,
+  statistic: BaselineStatistic,
+  operatingMode?: string | null,
+): Resolution<ResolvedBaseline> {
+  const candidates = (ctx.baselines ?? []).filter((b) => b.parameterKey === parameterKey);
+  if (candidates.length === 0) return { ok: false, reason: 'UNCONFIGURED', detail: `No baseline for ${parameterKey}` };
+  const approved = candidates.filter((b) => b.status === 'APPROVED');
+  if (approved.length === 0) return { ok: false, reason: 'NOT_APPROVED', detail: `Baseline for ${parameterKey} exists but is not APPROVED` };
+  const pick =
+    approved.filter((b) => operatingMode && b.operatingMode === operatingMode).sort((a, b) => b.version - a.version)[0] ??
+    approved.filter((b) => !b.operatingMode).sort((a, b) => b.version - a.version)[0];
+  if (!pick) return { ok: false, reason: 'UNCONFIGURED', detail: `No approved baseline for ${parameterKey} applies to mode ${operatingMode ?? '(none)'}` };
+  const value = pick.statistics[statistic];
+  if (value === undefined || value === null || !Number.isFinite(value)) {
+    return { ok: false, reason: 'LEVEL_NOT_SET', detail: `Approved baseline v${pick.version} for ${parameterKey} has no ${statistic}` };
+  }
+  return { ok: true, value, unit: pick.unit, baselineId: pick.baselineId, version: pick.version, statistic, parameterKey, sampleCount: pick.statistics.sampleCount };
 }
