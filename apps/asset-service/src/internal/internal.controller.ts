@@ -118,6 +118,75 @@ export class InternalController {
     return { assetId: asset.id, facilityId: asset.facilityId, parameters: params };
   }
 
+  /**
+   * What the recommendation engine needs about an asset beyond its engineering context (Phase 4
+   * M4): the affected component, the duty/standby arrangement people declared (system memberships
+   * with role DUTY or STANDBY, partners of the same equipment type), and the failure modes of the
+   * equipment type whose symptoms name the rule or a parameter. The tenant's failure mode wins over
+   * the platform's of the same key; retired, rejected and superseded content is not returned. Nothing here is a judgement:
+   * assurance-core assesses redundancy and interprets the anomaly.
+   */
+  @Get('assets/:id/recommendation-context')
+  async recommendationContext(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Query('ruleKey') ruleKey?: string, @Query('params') params?: string, @Query('componentId') componentId?: string) {
+    const asset = await this.prisma.asset.findFirst({
+      where: { id, companyId: p.companyId },
+      select: { id: true, assetTag: true, equipmentTypeId: true, equipmentType: { select: { key: true } }, systems: { select: { systemId: true, role: true, system: { select: { code: true, name: true } } } } },
+    });
+    if (!asset) throw new NotFoundException('Asset not found');
+    const component = componentId
+      ? await this.prisma.assetComponent.findFirst({ where: { id: componentId, assetId: id }, select: { id: true, componentType: true, label: true } })
+      : null;
+    const partners = asset.systems.length
+      ? await this.prisma.assetSystemMembership.findMany({
+          where: { systemId: { in: asset.systems.map((m) => m.systemId) }, assetId: { not: id }, companyId: p.companyId, asset: { equipmentTypeId: asset.equipmentTypeId } },
+          select: { role: true, systemId: true, asset: { select: { id: true, assetTag: true, status: true } } },
+        })
+      : [];
+    const parameterKeys = [...new Set((params ?? '').split(',').map((k) => k.trim()).filter(Boolean))].slice(0, 50);
+    const symptomMatch = [...(ruleKey ? [{ ruleKeys: { has: ruleKey } }] : []), ...(parameterKeys.length ? [{ parameterKeys: { hasSome: parameterKeys } }] : [])];
+    const rows = symptomMatch.length
+      ? await this.prisma.failureMode.findMany({
+          where: {
+            equipmentTypeKey: asset.equipmentType.key,
+            OR: [{ companyId: p.companyId }, { companyId: null }],
+            status: { notIn: ['RETIRED', 'REJECTED', 'SUPERSEDED'] },
+            symptoms: { some: { symptom: { OR: [{ companyId: p.companyId }, { companyId: null }], AND: [{ OR: symptomMatch }] } } },
+          },
+          include: { symptoms: { include: { symptom: true } }, correctiveActions: { orderBy: { actionKey: 'asc' } } },
+          orderBy: { companyId: { sort: 'asc', nulls: 'last' } },
+          take: 100,
+        })
+      : [];
+    const byKey = new Map<string, (typeof rows)[number]>();
+    for (const r of rows) if (!byKey.has(r.failureModeKey)) byKey.set(r.failureModeKey, r);
+    return {
+      assetId: asset.id,
+      assetTag: asset.assetTag,
+      equipmentType: asset.equipmentType.key,
+      component: component ? { id: component.id, type: component.componentType, label: component.label } : null,
+      redundancy: {
+        memberships: asset.systems.map((m) => ({ systemId: m.systemId, code: m.system.code, name: m.system.name, role: m.role })),
+        partners: partners.map((m) => ({ assetId: m.asset.id, assetTag: m.asset.assetTag, status: m.asset.status, role: m.role, systemId: m.systemId })),
+      },
+      failureModes: [...byKey.values()].map((f) => ({
+        failureModeKey: f.failureModeKey, name: f.name, description: f.description, effects: f.effects, status: f.status, componentType: f.componentType,
+        symptoms: f.symptoms.map((s) => ({ symptomKey: s.symptom.symptomKey, name: s.symptom.name, relation: s.relation, parameterKeys: s.symptom.parameterKeys, ruleKeys: s.symptom.ruleKeys })),
+        correctiveActions: f.correctiveActions.map((c) => ({ actionKey: c.actionKey, description: c.description, requirementKey: c.requirementKey, procedureKey: c.procedureKey })),
+      })),
+    };
+  }
+
+  /** A stored knowledge answer (Phase 3), for an AI-assisted recommendation to cite. */
+  @Get('knowledge-answers/:id')
+  async knowledgeAnswer(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
+    const a = await this.prisma.knowledgeAnswer.findFirst({
+      where: { id, companyId: p.companyId },
+      select: { id: true, askedBy: true, question: true, filters: true, mode: true, model: true, answered: true, statements: true, passages: true, fallbackReason: true, createdAt: true },
+    });
+    if (!a) throw new NotFoundException('Knowledge answer not found');
+    return a;
+  }
+
   /** Monitored assets of a tenant (monitoring-service schedules its periodic evaluation from this). */
   @Get('monitored-assets')
   async monitored(@CurrentPrincipal() p: Principal) {

@@ -396,20 +396,55 @@ enum AssetEventSource {
   SYSTEM
 }
 
+/// Maintenance priority (brief §11). Separate from anomaly severity. Phase 4 M4: ROUTINE added, NORMAL renamed MEDIUM.
 enum Priority {
+  ROUTINE
   LOW
-  NORMAL
+  MEDIUM
   HIGH
   EMERGENCY
 }
 
 enum RecommendationStatus {
   PROPOSED
+  /// Phase 4 M4: a further inspection was requested before deciding (a linked inspection recommendation carries it).
+  INSPECTION_REQUESTED
   APPROVED
   REJECTED
   WORK_ORDER_CREATED
   SUPERSEDED
   EXPIRED
+}
+
+/// Phase 4 M4: what the engine recommends doing (assurance-core recommendation-engine.ts).
+enum RecommendationOutcome {
+  CONTINUE_MONITORING
+  MANUAL_INSPECTION
+  PLANNED_MAINTENANCE
+  URGENT_MAINTENANCE
+  ENGINEERING_REVIEW
+  CRITICAL_ESCALATION
+}
+
+/// Phase 4 M4: who wrote the recommendation.
+enum RecommendationSource {
+  RULE
+  MANUAL
+  AI_ASSISTED
+}
+
+/// Phase 4 M4: what the recommended work is about. INSTRUMENTATION never means equipment maintenance.
+enum RecommendationPath {
+  EQUIPMENT_MAINTENANCE
+  INSPECTION
+  INSTRUMENTATION
+  MONITORING
+}
+
+/// Phase 4 M4: who must decide a recommendation.
+enum RecommendationApprover {
+  MAINTENANCE_SUPERVISOR
+  HVAC_ENGINEER
 }
 
 enum FsmKind {
@@ -2026,34 +2061,103 @@ model MaintenanceProcedureVersion {
 
 /// Engine-proposed or user-raised need for maintenance. Never becomes a work order without a human decision.
 model MaintenanceRecommendation {
-  id                   String               @id @default(uuid())
-  companyId            String               @map("company_id")
-  assetId              String               @map("asset_id")
-  requirementVersionId String               @map("requirement_version_id")
-  anomalyId            String?              @map("anomaly_id")
-  triggerKind          TriggerKind          @map("trigger_kind")
-  priority             Priority
-  status               RecommendationStatus @default(PROPOSED)
-  explanation          String
-  dueBy                DateTime?            @map("due_by")
-  proposedBy           String               @map("proposed_by")
-  proposedAt           DateTime             @default(now()) @map("proposed_at")
-  decidedBy            String?              @map("decided_by")
-  decidedAt            DateTime?            @map("decided_at")
-  decisionComment      String?              @map("decision_comment")
+  id                     String                 @id @default(uuid())
+  companyId              String                 @map("company_id")
+  assetId                String                 @map("asset_id")
+  /// Phase 4 M4: optional. Monitoring, instrumentation and some inspections name no requirement;
+  /// maintenance outcomes always do (CHECK recommendations_requirement).
+  requirementVersionId   String?                @map("requirement_version_id")
+  anomalyId              String?                @map("anomaly_id")
+  triggerKind            TriggerKind            @map("trigger_kind")
+  priority               Priority
+  status                 RecommendationStatus   @default(PROPOSED)
+  explanation            String
+  dueBy                  DateTime?              @map("due_by")
+  proposedBy             String                 @map("proposed_by")
+  proposedAt             DateTime               @default(now()) @map("proposed_at")
+  decidedBy              String?                @map("decided_by")
+  decidedAt              DateTime?              @map("decided_at")
+  decisionComment        String?                @map("decision_comment")
   /// What the recommendation rests on (doc 23 §5): trigger, requirement, procedure output,
   /// sources, priority reasons and gaps. Written once with its SHA-256.
-  basis                Json?
-  basisSha256          String?              @map("basis_sha256")
+  basis                  Json?
+  basisSha256            String?                @map("basis_sha256")
+  // ---- Phase 4 M4: recommendation engine
+  outcome                RecommendationOutcome
+  source                 RecommendationSource   @default(RULE)
+  path                   RecommendationPath
+  approver               RecommendationApprover @default(MAINTENANCE_SUPERVISOR)
+  /// The identified condition, in a line.
+  title                  String
+  componentId            String?                @map("component_id")
+  confidence             ConfidenceLevel?
+  /// The inspection requested by a decision on this parent recommendation points back to it.
+  parentRecommendationId String?                @map("parent_recommendation_id")
+  supersededById         String?                @map("superseded_by_id")
+  /// Why it was superseded or expired.
+  closedReason           String?                @map("closed_reason")
+  closedAt               DateTime?              @map("closed_at")
+  /// Recommendation policy version the engine applied (null: defaults, or manual).
+  policyId               String?                @map("policy_id")
+  /// The cited knowledge answer an AI-assisted recommendation was written from.
+  knowledgeAnswerId      String?                @map("knowledge_answer_id")
+  updatedAt              DateTime               @default(now()) @updatedAt @map("updated_at")
 
-  asset              Asset                         @relation(fields: [assetId], references: [id])
-  requirementVersion MaintenanceRequirementVersion @relation(fields: [requirementVersionId], references: [id])
-  anomaly            Anomaly?                      @relation(fields: [anomalyId], references: [id])
+  asset              Asset                          @relation(fields: [assetId], references: [id])
+  requirementVersion MaintenanceRequirementVersion? @relation(fields: [requirementVersionId], references: [id])
+  anomaly            Anomaly?                       @relation(fields: [anomalyId], references: [id])
+  parent             MaintenanceRecommendation?     @relation("RecommendationInspection", fields: [parentRecommendationId], references: [id])
+  inspections        MaintenanceRecommendation[]    @relation("RecommendationInspection")
+  supersededBy       MaintenanceRecommendation?     @relation("RecommendationSupersession", fields: [supersededById], references: [id])
+  supersedes         MaintenanceRecommendation[]    @relation("RecommendationSupersession")
+  policy             RecommendationPolicy?          @relation(fields: [policyId], references: [id])
   records            AssuranceRecord[]
+  events             RecommendationEvent[]
 
   @@index([companyId, status])
   @@index([assetId, status])
+  @@index([anomalyId])
+  @@index([companyId, outcome, status])
   @@map("maintenance_recommendations")
+}
+
+/// Phase 4 M4: hash-chained history of a recommendation (append-only).
+model RecommendationEvent {
+  id               String   @id @default(uuid())
+  companyId        String   @map("company_id")
+  recommendationId String   @map("recommendation_id")
+  seq              Int
+  eventType        String   @map("event_type")
+  fromStatus       String?  @map("from_status")
+  toStatus         String?  @map("to_status")
+  actorId          String   @map("actor_id")
+  payload          Json?
+  occurredAt       DateTime @map("occurred_at")
+  prevHash         String?  @map("prev_hash")
+  entryHash        String   @map("entry_hash")
+
+  recommendation MaintenanceRecommendation @relation(fields: [recommendationId], references: [id])
+
+  @@unique([recommendationId, seq])
+  @@index([companyId, occurredAt])
+  @@map("recommendation_events")
+}
+
+/// Phase 4 M4: a tenant's recommendation policy, versioned (append-only; the newest version applies).
+/// Organisational choices only (assurance-contracts RecommendationPolicyDocument); no engineering value.
+model RecommendationPolicy {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  version    Int
+  document   Json
+  changeNote String   @map("change_note")
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  recommendations MaintenanceRecommendation[]
+
+  @@unique([companyId, version])
+  @@map("recommendation_policies")
 }
 
 // ============================================================ assurance cycle

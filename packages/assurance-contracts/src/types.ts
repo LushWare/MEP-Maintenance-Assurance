@@ -238,6 +238,72 @@ export interface AlertPolicyDocument {
   severities: Partial<Record<Severity, AlertSeverityPolicy>>;
 }
 
+// ---------------------------------------------------------------- maintenance recommendations (Phase 4 M4)
+
+/**
+ * What the engine recommends doing about a condition (brief §10.3), in rising order of
+ * intervention. ENGINEERING_REVIEW and CRITICAL_ESCALATION hand the decision to people
+ * immediately; none of the outcomes ever commands equipment.
+ */
+export const RECOMMENDATION_OUTCOMES = [
+  'CONTINUE_MONITORING',
+  'MANUAL_INSPECTION',
+  'PLANNED_MAINTENANCE',
+  'URGENT_MAINTENANCE',
+  'ENGINEERING_REVIEW',
+  'CRITICAL_ESCALATION',
+] as const;
+export type RecommendationOutcome = (typeof RECOMMENDATION_OUTCOMES)[number];
+
+/** Who wrote the recommendation: an approved rule's outcome, a person, or a person helped by a cited knowledge answer. */
+export const RECOMMENDATION_SOURCES = ['RULE', 'MANUAL', 'AI_ASSISTED'] as const;
+export type RecommendationSource = (typeof RECOMMENDATION_SOURCES)[number];
+
+/**
+ * What the recommended work is about. INSTRUMENTATION: the sensor or its communication, never
+ * the equipment (a sensor fault says nothing about the equipment's condition).
+ */
+export const RECOMMENDATION_PATHS = ['EQUIPMENT_MAINTENANCE', 'INSPECTION', 'INSTRUMENTATION', 'MONITORING'] as const;
+export type RecommendationPath = (typeof RECOMMENDATION_PATHS)[number];
+
+/** Maintenance priority (brief §11). Separate from anomaly severity by design. */
+export const MAINTENANCE_PRIORITIES = ['ROUTINE', 'LOW', 'MEDIUM', 'HIGH', 'EMERGENCY'] as const;
+export type MaintenancePriority = (typeof MAINTENANCE_PRIORITIES)[number];
+
+export const RECOMMENDATION_STATUSES = ['PROPOSED', 'INSPECTION_REQUESTED', 'APPROVED', 'REJECTED', 'WORK_ORDER_CREATED', 'SUPERSEDED', 'EXPIRED'] as const;
+export type RecommendationStatus = (typeof RECOMMENDATION_STATUSES)[number];
+
+/** Who must decide a recommendation. */
+export type RecommendationApprover = 'MAINTENANCE_SUPERVISOR' | 'HVAC_ENGINEER';
+
+/**
+ * A tenant's recommendation policy (versioned, recommendation_policies). Organisational
+ * choices only: it holds no engineering value. Every field is optional; what is left out
+ * falls back to the defaults documented in maintenance-recommendation-engine.md.
+ */
+export interface RecommendationPolicyDocument {
+  /** Outcome for a rule anomaly by severity, before the adjustments below. */
+  outcomeBySeverity?: Partial<Record<Severity, RecommendationOutcome>>;
+  /** Outcome when the evidence confidence is LOW and the base outcome is maintenance. NONE keeps the base. */
+  lowConfidenceOutcome?: 'MANUAL_INSPECTION' | 'ENGINEERING_REVIEW' | 'NONE';
+  /** A CRITICAL anomaly on equipment (or served areas) assessed CRITICAL escalates. */
+  escalateCriticalOnCriticalEquipment?: boolean;
+  /** A recurring condition (occurrence > 1) is inspected rather than only monitored. */
+  inspectRecurringConditions?: boolean;
+  /** Propose an instrumentation check for sensor and communication anomalies. */
+  instrumentation?: 'PROPOSE' | 'NONE';
+  priority?: {
+    raiseOnDeterioration?: boolean;
+    raiseOnRecurrence?: boolean;
+    /** Lowering is opt-in: a verified-available standby may lower a non-critical priority one level. */
+    redundancyLowersPriority?: boolean;
+  };
+  /** Execution timeframe in seconds by priority. No default: without it no due date is set. */
+  timeframes?: Partial<Record<MaintenancePriority, number>>;
+  /** Outcomes approved without a person when the basis has no gaps. Only CRITICAL_ESCALATION is accepted. */
+  autoApprove?: RecommendationOutcome[];
+}
+
 /** Operating state, coarser than the template's operating modes; UNKNOWN is never treated as stopped. */
 export type OperatingState = 'RUNNING' | 'STARTING' | 'STOPPING' | 'STOPPED' | 'STANDBY' | 'MAINTENANCE' | 'UNKNOWN';
 

@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { chainAuditEntry, checkProcedureReadiness, verifyAuditChain, type EngineeringContext } from '@tscrm/assurance-core';
+import { chainAuditEntry, checkProcedureReadiness, verifyAuditChain, workAllowed, type EngineeringContext } from '@tscrm/assurance-core';
 import { Prisma, PrismaService, SERVICE_CONFIG, ServiceClient, type Principal, type ServiceConfig } from '@tscrm/service-kit';
 import { ContentResolver } from '../content-resolver';
 
@@ -80,10 +80,13 @@ export class RecordsService {
       include: { requirementVersion: true, records: { where: { assuranceStatus: { not: 'CANCELLED' } } } },
     });
     if (!rec) throw new NotFoundException('Recommendation not found');
-    if (rec.status !== 'APPROVED') throw new ConflictException(`Recommendation is ${rec.status}: a supervisor must approve it first`);
+    // Phase 4 M4: approved, not continue-monitoring, and with a requirement saying what the work is.
+    const allowed = workAllowed({ status: rec.status, outcome: rec.outcome, requirementVersionId: rec.requirementVersionId });
+    const requirementVersion = rec.requirementVersion;
+    if (!allowed.ok || !requirementVersion) throw new ConflictException(allowed.reason);
     if (rec.records.length) throw new ConflictException(`Record ${rec.records[0]!.recordNumber} already exists for this recommendation`);
 
-    const procedureKey = (rec.requirementVersion.document as { procedureKey?: string }).procedureKey;
+    const procedureKey = (requirementVersion.document as { procedureKey?: string }).procedureKey;
     if (!procedureKey) throw new ConflictException('Requirement names no procedure');
     const proc = await this.content.procedure(p.companyId, procedureKey);
     const ctx = await this.client.call<EngineeringContext>('asset-service', `/v1/internal/assets/${encodeURIComponent(rec.assetId)}/engineering-context`, { companyId: p.companyId });
@@ -98,7 +101,7 @@ export class RecordsService {
           recordNumber: await this.nextRecordNumber(tx, p.companyId),
           assetId: rec.assetId,
           recommendationId: rec.id,
-          requirementVersionId: rec.requirementVersionId,
+          requirementVersionId: requirementVersion.id,
           procedureVersionId: proc.id,
           triggerKind: rec.triggerKind,
         },

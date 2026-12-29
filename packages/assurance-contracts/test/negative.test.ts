@@ -132,6 +132,27 @@ describe('domain event schema rejects', () => {
     expect(validate('domainEvent', alertEvent('ConditionAlertEscalated', { ...e, level: 1 })).valid).toBe(true);
     expect(validate('domainEvent', alertEvent('ConditionAlertEscalated', { ...e, level: 0 })).valid).toBe(false);
   });
+  it('a recommendation states outcome, source and path; maintenance priority uses the five-level scale', () => {
+    const data = {
+      recommendationId: 'rec-0002', assetId: 'asset-ahu-001', requirementKey: null, requirementVersionId: null, anomalyId: 'anom-0002', priority: 'ROUTINE',
+      triggerKind: 'RULE', outcome: 'MANUAL_INSPECTION', source: 'RULE', path: 'INSTRUMENTATION', explanation: 'Illustrative: check the sensor',
+    };
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommended', data)).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommended', { ...data, priority: 'NORMAL' })).valid).toBe(false);
+    const { outcome: _o, ...noOutcome } = data;
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommended', noOutcome)).valid).toBe(false);
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommended', { ...data, path: 'MECHANICAL' })).valid).toBe(false);
+  });
+  it('a requested inspection names the inspection; a supersession names the successor', () => {
+    const d = { recommendationId: 'rec-0001', assetId: 'asset-ahu-001', decidedBy: 'user-s', decidedAt: '2027-01-06T08:00:00.000Z', outcome: 'PLANNED_MAINTENANCE', priority: 'MEDIUM', automatic: false };
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommendationDecided', { ...d, decision: 'APPROVED' })).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommendationDecided', { ...d, decision: 'INSPECTION_REQUESTED' })).valid).toBe(false);
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommendationDecided', { ...d, decision: 'INSPECTION_REQUESTED', inspectionRecommendationId: 'rec-0003' })).valid).toBe(true);
+    const w = { recommendationId: 'rec-0001', assetId: 'asset-ahu-001', reason: 'Illustrative', closedAt: '2027-01-06T08:00:00.000Z' };
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommendationWithdrawn', { ...w, status: 'EXPIRED' })).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommendationWithdrawn', { ...w, status: 'SUPERSEDED' })).valid).toBe(false);
+    expect(validate('domainEvent', alertEvent('MaintenanceRecommendationWithdrawn', { ...w, status: 'SUPERSEDED', supersededById: 'rec-0002' })).valid).toBe(true);
+  });
 });
 
 describe('canonical JSON', () => {

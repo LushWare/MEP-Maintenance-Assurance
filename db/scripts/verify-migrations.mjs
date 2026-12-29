@@ -302,13 +302,13 @@ await expectReject('asset events cannot be deleted', () => q(`DELETE FROM asset_
 await expectReject('voiding needs a reason', () => q(`UPDATE asset_events SET voided_at = now(), voided_by = 'sup-1', void_reason = ' ' WHERE id = 'ae1'`), /asset_events_void_complete/);
 await expectOk('an event is voided once, with a reason', () => q(`UPDATE asset_events SET voided_at = now(), voided_by = 'sup-1', void_reason = 'Recorded on the wrong asset' WHERE id = 'ae1'`));
 await expectReject('a voided event cannot be changed again', () => q(`UPDATE asset_events SET void_reason = 'other' WHERE id = 'ae1'`), /already voided/);
-const recommendation = (id, basis, sha) => q(`INSERT INTO maintenance_recommendations (id, company_id, asset_id, requirement_version_id, trigger_kind, priority, explanation, proposed_by, basis, basis_sha256)
-  VALUES ($1, $2, 'a1', 'mrv1', 'EVENT_BASED', 'NORMAL', 'Inspect after replacement', 'system', $3, $4)`, [id, C, basis, sha]);
+const recommendation = (id, basis, sha, kind = 'EVENT_BASED') => q(`INSERT INTO maintenance_recommendations (id, company_id, asset_id, requirement_version_id, trigger_kind, priority, explanation, proposed_by, basis, basis_sha256, outcome, path, title)
+  VALUES ($1, $2, 'a1', 'mrv1', $5, 'MEDIUM', 'Inspect after replacement', 'system', $3, $4, 'MANUAL_INSPECTION', 'INSPECTION', 'Inspection after component replacement')`, [id, C, basis, sha, kind]);
 await expectReject('a basis needs its SHA-256', () => recommendation('rb0', '{"a":1}', null), /recommendations_basis_hash/);
 await expectOk('event-based recommendation with its basis', () => recommendation('rb1', '{"a":1}', 'e'.repeat(64)));
 await expectReject('the basis of a recommendation cannot change', () => q(`UPDATE maintenance_recommendations SET basis = '{"a":2}' WHERE id = 'rb1'`), /cannot change/);
 await expectOk('the recommendation can still be decided', () => q(`UPDATE maintenance_recommendations SET status = 'APPROVED', decided_by = 'sup-1', decided_at = now() WHERE id = 'rb1'`));
-await expectOk('cycle-based trigger kind exists', () => recommendation('rb2', null, null).then(() => q(`UPDATE maintenance_recommendations SET trigger_kind = 'CYCLE_BASED' WHERE id = 'rb2'`)));
+await expectOk('cycle-based trigger kind exists', () => recommendation('rb2', null, null, 'CYCLE_BASED'));
 
 console.log('8. procedure builder');
 await q(`INSERT INTO maintenance_procedures (id, company_id, procedure_key, title, equipment_type_keys) VALUES ('tp1', $1, 'AHU.PROC.FILTER_INSPECT_REPLACE', 'Filter (tenant)', ARRAY['AHU'])`, [C]);
@@ -529,6 +529,57 @@ await expectReject('a policy document has severities', () => q(`INSERT INTO aler
 await expectOk('a policy version is recorded', () => q(`INSERT INTO alert_policies (id, company_id, version, document, change_note, created_by) VALUES ('ap-3', '${C}', 1, '{"severities":{}}', 'TEST: first policy version', 'mgr')`));
 await expectReject('a policy version number is used once', () => q(`INSERT INTO alert_policies (id, company_id, version, document, change_note, created_by) VALUES ('ap-4', '${C}', 1, '{"severities":{}}', 'TEST: second policy version', 'mgr')`), /unique|duplicate/i);
 await expectReject('policy versions are append-only', () => q(`UPDATE alert_policies SET document = '{"severities":{"INFO":{}}}' WHERE id = 'ap-3'`), /append-only|immutable|not allowed|cannot/i);
+
+console.log('15. maintenance recommendations: outcome, path, decisions, history, policy (Phase 4)');
+await anom('an40', { rule_id: 'r1', rule_version_id: 'rv1', category: 'DIFFERENTIAL_PRESSURE', detection_method: 'THRESHOLD', dedupe_key: 'a1:REC.T1' });
+await anom('an41', { category: 'SENSOR_FAULT', detection_method: 'SENSOR_HEALTH', subject_key: 'point:dp9:SENSOR_FAULT', dedupe_key: 'a1:REC.T2' });
+const mrec = (id, cols = {}) => {
+  const base = { id, company_id: C, asset_id: 'a1', requirement_version_id: 'mrv1', anomaly_id: 'an40', trigger_kind: 'RULE', priority: 'MEDIUM', explanation: 'TEST', proposed_by: 'system:condition-monitoring', outcome: 'PLANNED_MAINTENANCE', path: 'EQUIPMENT_MAINTENANCE', title: 'TEST final filter DP high', ...cols };
+  const keys = Object.keys(base);
+  const vals = keys.map((k) => (base[k] === null ? 'NULL' : `'${String(base[k]).replace(/'/g, "''")}'`));
+  return q(`INSERT INTO maintenance_recommendations (${keys.join(', ')}) VALUES (${vals.join(', ')})`);
+};
+await expectOk('existing NORMAL priorities read as MEDIUM; ROUTINE exists', async () => {
+  const r = await q(`SELECT string_agg(e.enumlabel, ',' ORDER BY e.enumsortorder) AS l FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid WHERE t.typname = 'Priority'`);
+  if (r.rows[0].l !== 'ROUTINE,LOW,MEDIUM,HIGH,EMERGENCY') throw new Error(r.rows[0].l);
+  const old = await q(`SELECT priority::text AS p FROM maintenance_recommendations WHERE id = 'rb1'`);
+  if (old.rows[0].p !== 'MEDIUM') throw new Error(old.rows[0].p);
+});
+await expectOk('a rule recommendation for planned maintenance', () => mrec('mr40'));
+await expectReject('one rule recommendation per anomaly and requirement', () => mrec('mr41'), /maintenance_recommendations_rule_dedupe|unique|duplicate/i);
+await expectReject('maintenance work names its requirement', () => mrec('mr42', { requirement_version_id: null, anomaly_id: null }), /recommendations_requirement/);
+await expectReject('monitoring has the monitoring path', () => mrec('mr43', { outcome: 'CONTINUE_MONITORING', anomaly_id: null }), /recommendations_path/);
+await expectReject('an inspection is not equipment maintenance', () => mrec('mr44', { outcome: 'MANUAL_INSPECTION', anomaly_id: null }), /recommendations_path/);
+await expectOk('an instrumentation check needs no requirement', () => mrec('mr45', { anomaly_id: 'an41', requirement_version_id: null, outcome: 'MANUAL_INSPECTION', path: 'INSTRUMENTATION', title: 'TEST sensor fault' }));
+await expectReject('engineering review is decided by an engineer', () => mrec('mr46', { anomaly_id: null, outcome: 'ENGINEERING_REVIEW', path: 'INSPECTION' }), /recommendations_approver/);
+await expectReject('AI-assisted content is decided by an engineer', () => mrec('mr47', { anomaly_id: null, source: 'AI_ASSISTED', knowledge_answer_id: 'ka1' }), /recommendations_approver|wrong tenant/);
+await expectReject('an AI-assisted recommendation names its knowledge answer', () => mrec('mr48', { anomaly_id: null, source: 'AI_ASSISTED', approver: 'HVAC_ENGINEER' }), /recommendations_ai_answer/);
+await expectReject('a recommendation is in its asset\'s tenant', () => mrec('mr49', { anomaly_id: null, company_id: 'other-co', source: 'MANUAL' }), /wrong tenant/);
+await expectReject('a recommendation states the condition', () => mrec('mr50', { anomaly_id: null, source: 'MANUAL', title: '  ' }), /recommendations_title/);
+await expectReject('decided needs who and when', () => q(`UPDATE maintenance_recommendations SET status = 'APPROVED' WHERE id = 'mr40'`), /recommendations_decision/);
+await expectReject('what a recommendation is cannot change', () => q(`UPDATE maintenance_recommendations SET outcome = 'URGENT_MAINTENANCE' WHERE id = 'mr40'`), /cannot change/);
+await expectOk('a person sets the priority before deciding', () => q(`UPDATE maintenance_recommendations SET priority = 'HIGH' WHERE id = 'mr40'`));
+await expectOk('a further inspection is requested', () => q(`UPDATE maintenance_recommendations SET status = 'INSPECTION_REQUESTED', decided_by = 'sup-1', decided_at = now(), decision_comment = 'TEST: inspect first' WHERE id = 'mr40'`));
+await expectOk('the requested inspection is a linked recommendation', () => mrec('mr51', { anomaly_id: 'an40', source: 'MANUAL', parent_recommendation_id: 'mr40', outcome: 'MANUAL_INSPECTION', path: 'INSPECTION', requirement_version_id: null, proposed_by: 'sup-1' }));
+await expectReject('a closed status needs when and why', () => q(`UPDATE maintenance_recommendations SET status = 'EXPIRED' WHERE id = 'mr51'`), /recommendations_closed/);
+await expectOk('after the inspection, the decision is taken', () => q(`UPDATE maintenance_recommendations SET status = 'APPROVED', decided_by = 'sup-2', decided_at = now(), decision_comment = 'TEST: inspection confirmed' WHERE id = 'mr40'`));
+await expectReject('an approval is final', () => q(`UPDATE maintenance_recommendations SET decided_by = 'sup-3' WHERE id = 'mr40'`), /final/);
+await expectReject('an approved recommendation does not go back', () => q(`UPDATE maintenance_recommendations SET status = 'PROPOSED' WHERE id = 'mr40'`), /cannot go from/);
+await expectReject('the priority is fixed once decided', () => q(`UPDATE maintenance_recommendations SET priority = 'LOW' WHERE id = 'mr40'`), /before the decision/);
+await expectOk('a requirement is linked to an undecided inspection', () => q(`UPDATE maintenance_recommendations SET requirement_version_id = 'mrv1' WHERE id = 'mr51'`));
+await expectReject('a linked requirement is not replaced', () => q(`UPDATE maintenance_recommendations SET requirement_version_id = NULL WHERE id = 'mr51'`), /linked once/);
+await expectOk('a recurrence supersedes the open recommendation', () => q(`UPDATE maintenance_recommendations SET status = 'SUPERSEDED', superseded_by_id = 'mr40', closed_at = now(), closed_reason = 'TEST: superseded' WHERE id = 'mr45'`));
+await expectReject('a closed recommendation stays closed', () => q(`UPDATE maintenance_recommendations SET closed_reason = 'changed' WHERE id = 'mr45'`), /closed only by/);
+await expectReject('a recommendation cannot be deleted', () => q(`DELETE FROM maintenance_recommendations WHERE id = 'mr51'`), /cannot be deleted/);
+const rev = (id, seq, prev, rid = 'mr40', co = C) => q(`INSERT INTO recommendation_events (id, company_id, recommendation_id, seq, event_type, actor_id, occurred_at, prev_hash, entry_hash) VALUES ($1, $2, $3, $4, 'PROPOSED', 'system', now(), $5, $6)`, [id, co, rid, seq, prev, 'c'.repeat(64)]);
+await expectOk('a history entry is recorded', () => rev('re1', 1, null));
+await expectReject('only the first entry has no previous hash', () => rev('re2', 2, null), /recommendation_events_genesis/);
+await expectReject('history is in the recommendation\'s tenant', () => rev('re3', 1, null, 'mr51', 'other-co'), /wrong tenant/);
+await expectReject('history is append-only', () => q(`UPDATE recommendation_events SET actor_id = 'x' WHERE id = 're1'`), /append-only|not allowed/i);
+await expectReject('a policy change needs a note', () => q(`INSERT INTO recommendation_policies (id, company_id, version, document, change_note, created_by) VALUES ('rp1', '${C}', 1, '{}', 'ok', 'mgr')`), /recommendation_policies_change_note/);
+await expectReject('a policy document is an object', () => q(`INSERT INTO recommendation_policies (id, company_id, version, document, change_note, created_by) VALUES ('rp2', '${C}', 1, '[]', 'TEST: first policy version', 'mgr')`), /recommendation_policies_document/);
+await expectOk('a policy version is recorded', () => q(`INSERT INTO recommendation_policies (id, company_id, version, document, change_note, created_by) VALUES ('rp3', '${C}', 1, '{}', 'TEST: first policy version', 'mgr')`));
+await expectReject('policy versions are append-only', () => q(`UPDATE recommendation_policies SET document = '{"instrumentation":"NONE"}' WHERE id = 'rp3'`), /append-only|not allowed/i);
 
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);

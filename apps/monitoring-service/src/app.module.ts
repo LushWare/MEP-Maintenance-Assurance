@@ -11,6 +11,7 @@ import { ConditionService } from './evaluation/condition.service';
 import { EvaluationController } from './evaluation/evaluation.controller';
 import { EvaluationScheduler } from './evaluation/evaluation.scheduler';
 import { EvaluationService } from './evaluation/evaluation.service';
+import { InternalController } from './internal/internal.controller';
 import { RuleCatalogueSync } from './rules/rule-catalogue.sync';
 import { RulesController } from './rules/rules.controller';
 import { RuleTestService } from './rules/rule-test.service';
@@ -18,7 +19,7 @@ import { RulesService } from './rules/rules.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'monitoring-service' })],
-  controllers: [RulesController, EvaluationController, AnomaliesController, BaselinesController, AlertsController, AlertCentreController],
+  controllers: [RulesController, EvaluationController, AnomaliesController, BaselinesController, AlertsController, AlertCentreController, InternalController],
   providers: [
     RuleCatalogueSync,
     RulesService,

@@ -18,3 +18,4 @@ export * from './baseline';
 export * from './confidence';
 export * from './replay';
 export * from './alerts';
+export * from './recommendation-engine';

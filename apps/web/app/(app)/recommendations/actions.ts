@@ -1,13 +1,37 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import type { ActionState } from '@/components/action-form';
 import { api } from '@/lib/api';
 
-export async function decide(id: string, decision: 'APPROVED' | 'REJECTED', _: ActionState, form: FormData): Promise<ActionState> {
-  const r = await api(`/api/assurance/v1/recommendations/${id}/decision`, { method: 'POST', body: { decision, comment: String(form.get('comment') ?? '') || undefined } });
-  if (!r.ok) return { ok: false, message: r.message };
+const text = (form: FormData, k: string) => String(form.get(k) ?? '').trim();
+const done = (id: string, message: string): ActionState => {
   revalidatePath('/recommendations');
-  return { ok: true, message: decision === 'APPROVED' ? 'Approved' : 'Rejected' };
+  revalidatePath(`/recommendations/${id}`);
+  return { ok: true, message };
+};
+
+export async function decide(id: string, decision: 'APPROVED' | 'REJECTED', _: ActionState, form: FormData): Promise<ActionState> {
+  const r = await api(`/api/assurance/v1/recommendations/${id}/decision`, { method: 'POST', body: { decision, comment: text(form, 'comment') || undefined } });
+  return r.ok ? done(id, decision === 'APPROVED' ? 'Approved' : 'Rejected') : { ok: false, message: r.message };
+}
+
+export async function requestInspection(id: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const r = await api<{ inspection: { id: string }; work: { ok: boolean; reason: string } }>(`/api/assurance/v1/recommendations/${id}/inspection-request`, {
+    method: 'POST', body: { comment: text(form, 'comment'), requirementKey: text(form, 'requirementKey') || undefined },
+  });
+  if (!r.ok) return { ok: false, message: r.message };
+  return done(id, `Inspection requested${r.data.work.ok ? '' : ` (${r.data.work.reason})`}`);
+}
+
+export async function setPriority(id: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const r = await api(`/api/assurance/v1/recommendations/${id}/priority`, { method: 'POST', body: { priority: text(form, 'priority'), reason: text(form, 'reason') } });
+  return r.ok ? done(id, 'Priority set') : { ok: false, message: r.message };
+}
+
+export async function linkRequirement(id: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const r = await api(`/api/assurance/v1/recommendations/${id}/requirement`, { method: 'POST', body: { requirementKey: text(form, 'requirementKey') } });
+  return r.ok ? done(id, 'Requirement linked') : { ok: false, message: r.message };
 }
 
 export async function issue(recommendationId: string, _: ActionState): Promise<ActionState> {
@@ -17,6 +41,36 @@ export async function issue(recommendationId: string, _: ActionState): Promise<A
     return { ok: false, message: gaps?.length ? `${r.message}: ${gaps.map((g) => g.key).join(', ')}` : r.message };
   }
   revalidatePath('/records');
+  return done(recommendationId, `Record ${r.data.record.recordNumber} opened${r.data.simulation ? ' (simulation: procedure not approved)' : ''}`);
+}
+
+export async function raiseRecommendation(_: ActionState, form: FormData): Promise<ActionState> {
+  const body = {
+    assetId: text(form, 'assetId'),
+    anomalyId: text(form, 'anomalyId') || undefined,
+    componentId: text(form, 'componentId') || undefined,
+    outcome: text(form, 'outcome'),
+    requirementKey: text(form, 'requirementKey') || undefined,
+    title: text(form, 'title'),
+    explanation: text(form, 'explanation'),
+    priority: text(form, 'priority') || undefined,
+    priorityReason: text(form, 'priorityReason') || undefined,
+    knowledgeAnswerId: text(form, 'knowledgeAnswerId') || undefined,
+  };
+  const r = await api<{ id: string }>('/api/assurance/v1/recommendations', { method: 'POST', body });
+  if (!r.ok) return { ok: false, message: r.message };
   revalidatePath('/recommendations');
-  return { ok: true, message: `Record ${r.data.record.recordNumber} opened${r.data.simulation ? ' (simulation: procedure not approved)' : ''}` };
+  redirect(`/recommendations/${r.data.id}`);
+}
+
+export async function saveRecommendationPolicy(_: ActionState, form: FormData): Promise<ActionState> {
+  let document: unknown;
+  try { document = JSON.parse(text(form, 'document') || '{}'); } catch { return { ok: false, message: 'The policy is not valid JSON' }; }
+  const r = await api('/api/assurance/v1/recommendation-policy', { method: 'POST', body: { document, changeNote: text(form, 'changeNote') } });
+  if (!r.ok) {
+    const issues = (r.details as { issues?: string[] } | undefined)?.issues;
+    return { ok: false, message: issues?.length ? `${r.message}: ${issues.join('; ')}` : r.message };
+  }
+  revalidatePath('/recommendations/policy');
+  return { ok: true, message: 'Policy version saved' };
 }

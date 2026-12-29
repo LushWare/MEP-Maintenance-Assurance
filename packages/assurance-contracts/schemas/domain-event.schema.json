@@ -28,7 +28,9 @@
         "hvactor.assurance.ConditionAlertAssigned.v1",
         "hvactor.assurance.ConditionAlertEscalated.v1",
         "hvactor.assurance.ConditionAlertResolved.v1",
-        "hvactor.assurance.ConditionAlertClosed.v1"
+        "hvactor.assurance.ConditionAlertClosed.v1",
+        "hvactor.assurance.MaintenanceRecommendationDecided.v1",
+        "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1"
       ]
     },
     "source": { "description": "Emitting module, e.g. assurance-service/condition-monitoring", "type": "string" },
@@ -58,7 +60,9 @@
     { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertAssigned.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertAssigned" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertEscalated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertEscalated" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertResolved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertResolved" } } } },
-    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertClosed.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertClosed" } } } }
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertClosed.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertClosed" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommendationDecided.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommendationDecided" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommendationWithdrawn" } } } }
   ],
   "$defs": {
     "ConditionAlertCreated": {
@@ -190,16 +194,54 @@
       }
     },
     "MaintenanceRecommended": {
-      "type": "object", "required": ["recommendationId", "assetId", "requirementKey", "requirementVersionId", "priority", "triggerKind", "explanation"], "additionalProperties": false,
+      "description": "Phase 4 M4: requirement may be null (monitoring, instrumentation, some inspections); outcome, source and path added; priority on the five-level scale. No subscriber existed before M4.",
+      "type": "object", "required": ["recommendationId", "assetId", "requirementKey", "requirementVersionId", "priority", "triggerKind", "explanation", "outcome", "source", "path"], "additionalProperties": false,
       "properties": {
         "recommendationId": { "type": "string" }, "assetId": { "type": "string" },
-        "requirementKey": { "type": "string" }, "requirementVersionId": { "type": "string" },
+        "requirementKey": { "type": ["string", "null"] }, "requirementVersionId": { "type": ["string", "null"] },
         "anomalyId": { "type": ["string", "null"] },
-        "priority": { "enum": ["LOW", "NORMAL", "HIGH", "EMERGENCY"] },
+        "priority": { "$ref": "#/$defs/MaintenancePriority" },
         "triggerKind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "CYCLE_BASED", "EVENT_BASED", "MANUAL", "CORRECTIVE"] },
+        "outcome": { "$ref": "#/$defs/RecommendationOutcome" },
+        "source": { "enum": ["RULE", "MANUAL", "AI_ASSISTED"] },
+        "path": { "enum": ["EQUIPMENT_MAINTENANCE", "INSPECTION", "INSTRUMENTATION", "MONITORING"] },
+        "approver": { "enum": ["MAINTENANCE_SUPERVISOR", "HVAC_ENGINEER"] },
+        "parentRecommendationId": { "type": ["string", "null"] },
+        "supersedes": { "type": "array", "items": { "type": "string" } },
+        "dueBy": { "type": ["string", "null"], "format": "date-time" },
         "basisSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "explanation": { "type": "string" }
       }
+    },
+    "MaintenancePriority": { "enum": ["ROUTINE", "LOW", "MEDIUM", "HIGH", "EMERGENCY"] },
+    "RecommendationOutcome": { "enum": ["CONTINUE_MONITORING", "MANUAL_INSPECTION", "PLANNED_MAINTENANCE", "URGENT_MAINTENANCE", "ENGINEERING_REVIEW", "CRITICAL_ESCALATION"] },
+    "MaintenanceRecommendationDecided": {
+      "description": "A person (or, for a critical escalation the tenant allowed, the policy) decided a recommendation. FSM work-order creation (Milestone 5) follows APPROVED.",
+      "type": "object", "required": ["recommendationId", "assetId", "decision", "decidedBy", "decidedAt", "outcome", "priority", "automatic"], "additionalProperties": false,
+      "properties": {
+        "recommendationId": { "type": "string" }, "assetId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] },
+        "decision": { "enum": ["APPROVED", "REJECTED", "INSPECTION_REQUESTED"] },
+        "decidedBy": { "type": "string" }, "decidedAt": { "type": "string", "format": "date-time" },
+        "outcome": { "$ref": "#/$defs/RecommendationOutcome" },
+        "priority": { "$ref": "#/$defs/MaintenancePriority" },
+        "requirementVersionId": { "type": ["string", "null"] },
+        "automatic": { "type": "boolean" },
+        "inspectionRecommendationId": { "type": ["string", "null"] }
+      },
+      "if": { "properties": { "decision": { "const": "INSPECTION_REQUESTED" } } },
+      "then": { "required": ["inspectionRecommendationId"], "properties": { "inspectionRecommendationId": { "type": "string" } } }
+    },
+    "MaintenanceRecommendationWithdrawn": {
+      "type": "object", "required": ["recommendationId", "assetId", "status", "reason", "closedAt"], "additionalProperties": false,
+      "properties": {
+        "recommendationId": { "type": "string" }, "assetId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] },
+        "status": { "enum": ["SUPERSEDED", "EXPIRED"] },
+        "reason": { "type": "string", "minLength": 1 },
+        "supersededById": { "type": ["string", "null"] },
+        "closedAt": { "type": "string", "format": "date-time" }
+      },
+      "if": { "properties": { "status": { "const": "SUPERSEDED" } } },
+      "then": { "required": ["supersededById"], "properties": { "supersededById": { "type": "string" } } }
     },
     "WorkOrderCreated": {
       "type": "object", "required": ["recommendationId", "assuranceRecordId", "fsm", "fsmJobId"], "additionalProperties": false,

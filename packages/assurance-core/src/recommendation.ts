@@ -17,7 +17,7 @@ export function triggerKindForRule(ruleType: string): TriggerKind {
 
 // ---------------------------------------------------------------- priority
 
-export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'EMERGENCY';
+export type Priority = 'ROUTINE' | 'LOW' | 'MEDIUM' | 'HIGH' | 'EMERGENCY';
 export type CriticalityLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
 export interface PriorityInput {
@@ -29,14 +29,14 @@ export interface PriorityInput {
 
 export interface PriorityResult { priority: Priority; reasons: string[] }
 
-const LEVELS: Priority[] = ['LOW', 'NORMAL', 'HIGH', 'EMERGENCY'];
-const BASE: Record<Severity, Priority> = { INFO: 'LOW', WARNING: 'NORMAL', CRITICAL: 'HIGH' };
+const LEVELS: Priority[] = ['ROUTINE', 'LOW', 'MEDIUM', 'HIGH', 'EMERGENCY'];
+const BASE: Record<Severity, Priority> = { INFO: 'LOW', WARNING: 'MEDIUM', CRITICAL: 'HIGH' };
 const CRIT: CriticalityLevel[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 const crit = (v: string | null | undefined): CriticalityLevel | null => (v && (CRIT as string[]).includes(v) ? (v as CriticalityLevel) : null);
 
 /**
  * Initial priority of a proposed recommendation (a supervisor decides and can change it).
- * The rule's severity gives the base (INFO → LOW, WARNING → NORMAL, CRITICAL → HIGH). The
+ * The rule's severity gives the base (INFO → LOW, WARNING → MEDIUM, CRITICAL → HIGH). The
  * higher of the asset's and its served areas' assessed criticality can only raise it:
  * HIGH raises one level up to HIGH, CRITICAL raises one level (so a CRITICAL anomaly on
  * critical equipment is an EMERGENCY). Low criticality never lowers a priority, and without

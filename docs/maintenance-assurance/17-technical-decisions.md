@@ -281,6 +281,34 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** The brief asks for real-time and recovery notifications. The product has no email, SMS or push service, and adding one is a provider decision. **Decision.** Notifications are recorded and shown in the application ("Notifications for you", the alert detail). Six outbox events (`ConditionAlertCreated`, `…Acknowledged`, `…Assigned`, `…Escalated`, `…Resolved`, `…Closed`) are published with no subscriber yet. **Consequences.** The alert centre works without an external provider, and a delivery service can later subscribe to the events without changing it. Until then, people must look at the application to be told.
 
+### ADR-062: Five-level maintenance priority; NORMAL renamed MEDIUM in place
+
+**Context.** The brief asks for Routine, Low, Medium, High and Emergency. The existing `Priority` enum had LOW, NORMAL, HIGH and EMERGENCY and was used only by recommendations. **Decision.** Rename NORMAL to MEDIUM (`ALTER TYPE … RENAME VALUE`), add ROUTINE before LOW, and keep the meaning of existing rows. **Consequences.** No data is rewritten. `MaintenanceRecommended.v1` changes its priority values; no subscriber existed before Milestone 4.
+
+### ADR-063: The recommendation policy holds organisational choices; the engine falls back to stated defaults
+
+**Context.** The brief asks for configurable outcomes and priorities, and forbids invented engineering thresholds. **Decision.** A versioned, append-only tenant policy (`recommendation_policies`) holds only these choices: outcome per severity, the low-confidence outcome, escalation, recurrence, instrumentation, the priority adjustments, timeframes and automatic approval. It holds no number that judges equipment. The defaults are documented and conservative, and the timeframes have none. **Consequences.** A tenant that sets nothing gets a reviewable, explained behaviour with no due dates invented. Every recommendation records the policy version it was proposed under.
+
+### ADR-064: Sensor and communication faults follow an instrumentation path
+
+**Context.** A sensor fault says nothing about the equipment. Before Milestone 4 such anomalies produced no recommendation. **Decision.** They produce MANUAL_INSPECTION on the INSTRUMENTATION path: "check the instrument". This path never names an equipment requirement and is never matched to equipment procedures. It expires when usable data returns. **Consequences.** Instrument problems reach people as work without being mistaken for equipment maintenance. Tenants can switch the path off (`instrumentation: NONE`).
+
+### ADR-065: Procedures are matched and offered; only the rule's requirements are attached automatically
+
+**Context.** The brief asks for procedure matching, and wrong automatic matches would send the wrong work. **Decision.** `matchRequirements` ranks candidates by stated reasons (rule outcome, rule trigger, corrective action, component, parameter, inspection activity). Only the requirements the approved rule names are attached. A person links any other one, once, before the decision. **Consequences.** Matching helps the decider without changing what was approved.
+
+### ADR-066: Automatic approval only for a critical escalation on a fully approved basis
+
+**Context.** The brief allows configurable automatic work-order creation for critical conditions, and forbids unapproved decisions. **Decision.** A tenant may list CRITICAL_ESCALATION in `autoApprove`. It applies only to RULE recommendations whose basis has no gaps: rule, requirement, procedure and sources all approved, and no unapproved interpretation. The actor is `system:recommendation-policy`. **Consequences.** While content is DRAFT nothing is approved automatically. Everything else waits for a person.
+
+### ADR-067: Redundancy is declared by people and only lowers priority when the tenant opts in
+
+**Context.** A condition on redundant, non-critical equipment may deserve a lesser response, but assuming a standby can take over is a safety risk. **Decision.** Redundancy is DUTY/STANDBY membership of the same system for assets of the same equipment type. A partner is counted only when it is shown to be available: ACTIVE, evaluated, in a known non-maintenance state, and without open condition or instrumentation anomalies. It lowers priority one level only with `redundancyLowersPriority`, and never for CRITICAL conditions, HIGH or CRITICAL equipment, EMERGENCY, or below LOW. **Consequences.** The default never lowers a priority. The reasons always state the standby's state.
+
+### ADR-068: AI-assisted recommendations are an engineer's decision and never the author's
+
+**Context.** The brief forbids safety-critical decisions on unapproved AI assumptions. **Decision.** A recommendation written from a stored knowledge answer is AI_ASSISTED. The database requires the HVAC_ENGINEER approver, the basis records the answer and reports it as a gap, and its author cannot decide it (the same holds for every manual recommendation). **Consequences.** AI output is evidence for an engineer, never an approval.
+
 ---
 
 ## Alternatives considered
@@ -376,3 +404,10 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 059 | Default intervals and escalation times | Invented values; each organisation's response times differ. |
 | 060 | Read users from Supabase Auth with the service-role key | Spreads the most powerful key to a domain service. |
 | 061 | Add an email or SMS provider now | A provider and data-processing decision outside this milestone. |
+| 062 | A second priority enum for recommendations | Two scales for the same meaning; the old one had no other user. |
+| 063 | Default timeframes per priority | Invented response times; each organisation's differ. |
+| 064 | Drop sensor-fault anomalies from recommendations | Instrument faults would reach nobody as work. |
+| 065 | Attach the best-scoring match automatically | Unapproved routing of work; scores are aids, not approvals. |
+| 066 | Auto-create work for every CRITICAL anomaly | Unreviewed work on unapproved content; the brief asks not to create work for every anomaly. |
+| 067 | Lower priority whenever a standby exists | A standby that is down or unmonitored would hide risk. |
+| 068 | Let a supervisor approve AI-assisted content | Engineering content needs an engineer's review. |

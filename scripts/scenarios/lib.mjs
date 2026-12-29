@@ -296,7 +296,7 @@ export async function ensureKnowledge({ A, B }, { locator, ...item }, source, li
 export async function recommendationToRecord({ S }, assetId, requirementKey, { seconds = 40 } = {}) {
   const rec = await poll(async () => {
     const l = (await S('GET', `${AS}/recommendations?assetId=${assetId}`)).body;
-    return (Array.isArray(l) ? l : []).find((x) => x.status === 'PROPOSED' && x.basis?.requirement?.key === requirementKey);
+    return (Array.isArray(l) ? l : []).find((x) => x.status === 'PROPOSED' && x.requirementVersion?.requirement?.requirementKey === requirementKey);
   }, { seconds });
   if (!rec) return { rec: null };
   const detail = (await S('GET', `${AS}/recommendations/${rec.id}`)).body;

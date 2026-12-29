@@ -12,7 +12,7 @@ const NAV = [
   { href: '/assets', label: 'Equipment', icon: Gauge },
   { href: '/condition', label: 'Condition monitoring', icon: Activity },
   { href: '/alerts', label: 'Alert centre', icon: Bell },
-  { href: '/recommendations', label: 'Recommendations', icon: ListChecks },
+  { href: '/recommendations', label: 'Recommendation centre', icon: ListChecks },
   { href: '/records', label: 'Assurance records', icon: ClipboardCheck },
   { href: '/approvals', label: 'Engineering approvals', icon: ShieldCheck },
   { href: '/rules', label: 'Rules', icon: ScrollText },

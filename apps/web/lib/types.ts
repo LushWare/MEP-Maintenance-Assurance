@@ -31,11 +31,18 @@ export const isInstrumentation = (a: { category: string }) => INSTRUMENTATION.in
 /** Display label: an instrumentation anomaly has no rule, its title is its kind. */
 export const anomalyTitle = (a: Pick<Anomaly, 'rule' | 'anomalyType' | 'parameterKeys'>) =>
   a.rule?.name ?? `${a.anomalyType.replace(/^INSTRUMENTATION_/, '').replaceAll('_', ' ').toLowerCase()}: ${a.parameterKeys.join(', ')}`;
+/** Phase 4 M4: maintenance recommendation (assurance-service). */
 export interface Recommendation {
   id: string; assetId: string; status: string; priority: string; triggerKind: string; explanation: string; proposedAt: string; anomalyId: string | null;
+  componentId: string | null; title: string; outcome: string; path: string; source: string; approver: string; confidence: string | null;
+  dueBy: string | null; proposedBy: string; decidedBy: string | null; decidedAt: string | null; parentRecommendationId: string | null;
   basisSha256?: string | null;
-  requirementVersion: { version: string; status: string; requirement: { requirementKey: string; title: string } };
+  /** null: monitoring, instrumentation and some inspections name no requirement. */
+  requirementVersion: { version: string; status: string; requirement: { requirementKey: string; title: string } } | null;
+  records: { id: string; recordNumber: string; assuranceStatus: string; workOrderLinks: { fsm: string; fsmJobNumber: string | null; fsmStatus: string | null }[] }[];
 }
+export interface RecommendationEventRow { seq: number; eventType: string; fromStatus: string | null; toStatus: string | null; actorId: string; payload: unknown; occurredAt: string }
+export interface RecommendationPolicyVersion { id: string; version: number; document: Record<string, unknown>; changeNote: string; createdBy: string; createdAt: string }
 export interface RecordRow {
   id: string; recordNumber: string; assetId: string; triggerKind: string; executionStatus: string; verificationStatus: string; outcomeStatus: string;
   assuranceStatus: string; engineeringReviewRequired: boolean; createdAt: string; sealedAt: string | null;

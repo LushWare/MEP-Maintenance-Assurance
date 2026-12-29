@@ -17,7 +17,7 @@ Phase 4 adds no service. Each capability goes into the service that already owns
 | Confidence, review and dismissal, recurrence | `confidence.ts` | monitoring-service `anomalies/`, `evaluation/` | 2 (built) |
 | Rule test against history | `replay.ts` | monitoring-service `rules/rule-test.service.ts` | 2 (built) |
 | Alert centre (lifecycle, assignment, escalation, notifications, policy) | `alerts.ts` | monitoring-service `alerts/` | 3 (built) |
-| Recommendation engine | `recommendation` basis (exists) | assurance-service `recommendations/` | 4 |
+| Recommendation engine | `recommendation-engine` (outcome, path, priority, redundancy, matching, interpretation, approval), `recommendation` basis | assurance-service `recommendations/` (engine, decisions, policy, history); see [maintenance-recommendation-engine.md](maintenance-recommendation-engine.md) | 4 |
 | FSM adapter, work-order link, status sync | none | assurance-service `fsm/` plus a local `fsm-sandbox` test double | 5 |
 | Post-maintenance monitoring, recurrence windows, timeline | planned | monitoring-service and assurance-service | 6 |
 
@@ -41,7 +41,8 @@ monitoring-service EvaluationService.run ─────────────
   7. upsert asset_condition_states
         │
         ▼ outbox -> BullMQ
-assurance-service: AnomalyDetected -> recommendation (rule anomalies only, never SENSOR_HEALTH)
+assurance-service: AnomalyDetected -> recommendation (equipment path for rule anomalies; SENSOR_HEALTH -> instrument check, never equipment maintenance)
+assurance-service: AnomalyCleared (false positive / instrument restored) -> open recommendations expire
 ```
 
 Telemetry and evaluation never call the FSM. If assurance-service is down, AnomalyDetected stays in the outbox and is delivered later. Detection does not wait for it.
@@ -54,12 +55,12 @@ The brief requires anomaly, alert, recommendation, work-order, inspection and ou
 |---|---|---|---|
 | Anomaly | `anomalies.status` | monitoring | ACTIVE, ACKNOWLEDGED, CLEARED, RESOLVED_BY_MAINTENANCE, DISMISSED |
 | Alert | `alerts.status` | monitoring | OPEN, ACKNOWLEDGED, RESOLVED, CLOSED (stage derived; resolves only when its anomaly closes) |
-| Recommendation | `maintenance_recommendations.status` | assurance | PROPOSED, APPROVED, REJECTED, WORK_ORDER_CREATED, SUPERSEDED, EXPIRED |
+| Recommendation | `maintenance_recommendations.status` | assurance | PROPOSED, INSPECTION_REQUESTED, APPROVED, REJECTED, WORK_ORDER_CREATED, SUPERSEDED, EXPIRED (outcome and path are separate attributes) |
 | Work order | `fsm_work_order_links.fsm_status` (exists, unused until Milestone 5) | assurance | the FSM job status as last synced; the FSM is the owner |
 | Execution, verification | `assurance_records.execution_status`, `verification_status` | assurance | Phase 3 |
 | Outcome | `assurance_records.outcome_status` | assurance | Phase 3 |
 
-Clearing an anomaly never closes a recommendation or a work order, and completing a work order never clears an anomaly. Recovery is judged from telemetry (Milestone 6).
+Clearing an anomaly never closes a work order and closes a recommendation only when the anomaly was dismissed as a false positive or an instrument check is no longer needed (expiry), and completing a work order never clears an anomaly. Recovery is judged from telemetry (Milestone 6).
 
 ## Equipment condition versus instrumentation
 

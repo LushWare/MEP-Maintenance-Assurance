@@ -4,7 +4,8 @@ import { ApiError, Badge, Card, Chip, Empty, Field, fmtDate, ghostButtonCls, Pag
 import { inputCls } from '@/components/styles';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
-import { anomalyTitle, isInstrumentation, type Anomaly } from '@/lib/types';
+import { anomalyTitle, isInstrumentation, type Anomaly, type Recommendation } from '@/lib/types';
+import { OutcomeChip, PathChip, PriorityChip } from '@/components/recommendation-ui';
 import { acknowledge, review } from '../../actions';
 
 export const metadata = { title: 'Anomaly' };
@@ -42,6 +43,7 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
   const r = await api<Detail>(`/api/monitoring/v1/anomalies/${id}`);
   if (!r.ok) return <><PageHeader title="Anomaly" /><ApiError result={r} what="anomaly" /></>;
   const a = r.data;
+  const recs = await api<Recommendation[]>(`/api/assurance/v1/recommendations?anomalyId=${encodeURIComponent(a.id)}&status=ALL`);
   const instrumentation = isInstrumentation(a);
   const limits = Object.entries(a.limitsUsed ?? {});
   return (
@@ -121,6 +123,18 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
                 <li key={o.id} className="flex flex-wrap items-center gap-2 py-1.5">
                   <Link className="text-brand hover:underline" href={`/condition/anomalies/${o.id}`}>#{o.occurrence}</Link><Badge status={o.status} /><Badge status={o.severity} />
                   <span className="text-xs text-muted">raised {fmtDate(o.raisedAt)}{o.clearedAt ? `, closed ${fmtDate(o.clearedAt)} (${o.clearedBy ?? '—'})` : ''}{o.reviewOutcome ? ` · ${nice(o.reviewOutcome)}` : ''}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        <Card title="Recommendations" action={hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') ? <Link className="text-sm text-brand hover:underline" href={`/recommendations/new?assetId=${a.assetId}&anomalyId=${a.id}`}>Raise one</Link> : undefined}>
+          {!recs.ok ? <ApiError result={recs} what="recommendations" /> : recs.data.length === 0 ? <Empty>No maintenance recommendation for this anomaly.</Empty> : (
+            <ul className="divide-y divide-line text-sm">
+              {recs.data.map((rec) => (
+                <li key={rec.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <Badge status={rec.status} /><OutcomeChip outcome={rec.outcome} /><PriorityChip priority={rec.priority} /><PathChip path={rec.path} />
+                  <Link href={`/recommendations/${rec.id}`} className="text-brand hover:underline">{rec.title}</Link>
                 </li>
               ))}
             </ul>

@@ -28,7 +28,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
   const [responders, latest, recs, records] = await Promise.all([
     api<AlertResponder[]>('/api/monitoring/v1/alert-responders'),
     api<Latest>(`/api/telemetry/v1/assets/${a.assetId}/latest`),
-    api<Recommendation[]>(`/api/assurance/v1/recommendations?assetId=${a.assetId}`),
+    api<Recommendation[]>(`/api/assurance/v1/recommendations?assetId=${a.assetId}&status=ALL`),
     api<RecordRow[]>(`/api/assurance/v1/records?assetId=${a.assetId}`),
   ]);
   const related = recs.ok && an ? recs.data.filter((x) => x.anomalyId === an.id) : [];
@@ -96,7 +96,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
             <ul className="space-y-2 text-sm">
               {related.map((rec) => (
                 <li key={rec.id}>
-                  <div className="flex flex-wrap items-center gap-2"><Link className="text-brand hover:underline" href={`/recommendations/${rec.id}`}>{rec.requirementVersion.requirement.title}</Link><Badge status={rec.status} /><Chip>{nice(rec.priority)}</Chip></div>
+                  <div className="flex flex-wrap items-center gap-2"><Link className="text-brand hover:underline" href={`/recommendations/${rec.id}`}>{rec.title}</Link><Badge status={rec.status} /><Chip>{nice(rec.priority)}</Chip></div>
                   {relatedRecords.filter((x) => x.recommendationId === rec.id).map((x) => (
                     <p key={x.id} className="mt-1 text-xs text-soft">
                       Record <Link className="text-brand hover:underline" href={`/records/${x.id}`}>{x.recordNumber}</Link> · {nice(x.assuranceStatus)}
