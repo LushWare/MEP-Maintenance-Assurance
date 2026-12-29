@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { EVENT_HANDLERS, EVENT_TYPES, EventConsumer, ServiceKitModule, type DomainEvent, type EventHandlerMap } from '@tscrm/service-kit';
 import { AnomaliesController } from './anomalies/anomalies.controller';
+import { ConditionService } from './evaluation/condition.service';
 import { EvaluationController } from './evaluation/evaluation.controller';
 import { EvaluationScheduler } from './evaluation/evaluation.scheduler';
 import { EvaluationService } from './evaluation/evaluation.service';
@@ -15,6 +16,7 @@ import { RulesService } from './rules/rules.service';
     RuleCatalogueSync,
     RulesService,
     EvaluationService,
+    ConditionService,
     EvaluationScheduler,
     EventConsumer,
     {

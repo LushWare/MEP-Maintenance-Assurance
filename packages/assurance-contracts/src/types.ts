@@ -154,6 +154,28 @@ export type TriggerKind = 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'CYCLE_BASED
 
 export type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
 
+// ---------------------------------------------------------------- anomaly classification (Phase 4)
+
+/** What kind of condition an anomaly describes. Instrumentation categories are never raised by rules. */
+export const ANOMALY_CATEGORIES = [
+  'TEMPERATURE', 'HUMIDITY', 'PRESSURE', 'DIFFERENTIAL_PRESSURE', 'VIBRATION', 'ELECTRICAL', 'FLOW',
+  'PERFORMANCE_DEGRADATION', 'OPERATING_BEHAVIOUR', 'MAINTENANCE_DUE', 'EQUIPMENT_EVENT',
+  'SENSOR_FAULT', 'COMMUNICATION_FAULT', 'DATA_QUALITY', 'UNKNOWN_CONDITION',
+] as const;
+export type AnomalyCategory = (typeof ANOMALY_CATEGORIES)[number];
+export type InstrumentationCategory = Extract<AnomalyCategory, 'SENSOR_FAULT' | 'COMMUNICATION_FAULT' | 'DATA_QUALITY'>;
+export const INSTRUMENTATION_CATEGORIES: readonly InstrumentationCategory[] = ['SENSOR_FAULT', 'COMMUNICATION_FAULT', 'DATA_QUALITY'];
+export type RuleAnomalyCategory = Exclude<AnomalyCategory, InstrumentationCategory>;
+
+export const DETECTION_METHODS = [
+  'THRESHOLD', 'TREND', 'BASELINE', 'MULTI_PARAMETER', 'STATISTICAL', 'CONDITION', 'MAINTENANCE_SCHEDULE', 'EVENT', 'SENSOR_HEALTH',
+] as const;
+export type DetectionMethod = (typeof DETECTION_METHODS)[number];
+export type RuleDetectionMethod = Exclude<DetectionMethod, 'SENSOR_HEALTH'>;
+
+/** Operating state, coarser than the template's operating modes; UNKNOWN is never treated as stopped. */
+export type OperatingState = 'RUNNING' | 'STARTING' | 'STOPPING' | 'STOPPED' | 'STANDBY' | 'MAINTENANCE' | 'UNKNOWN';
+
 export type ContextAttribute =
   | 'asset.criticality' | 'area.criticality' | 'area.profileType' | 'facility.facilityType' | 'schedule.occupancyState';
 
@@ -188,6 +210,10 @@ export interface EngineeringRule {
   persistence?: { forSeconds: number };
   clearCondition?: Condition;
   severity: Severity;
+  /** Graded severity within one rule; the highest TRUE level applies (Phase 4). */
+  escalation?: { severity: Exclude<Severity, 'INFO'>; condition: Condition; label?: string }[];
+  /** Explicit classification; derived from the rule when absent (assurance-core detection.ts). */
+  classification?: { category?: RuleAnomalyCategory; detectionMethod?: RuleDetectionMethod };
   outcome: {
     anomalyType: string;
     recommendedAction: string;

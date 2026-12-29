@@ -2,9 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   advanceAnomalyState,
   aggregate,
+  assessSensorHealth,
+  classifyRule,
   determineOperatingMode,
   evaluateClearCondition,
   evaluateRule,
+  evaluateSeverity,
+  instrumentationFindings,
+  severityRank,
   occupancyAt,
   requiredData,
   requiredHistory,
@@ -14,6 +19,10 @@ import {
   type AnomalyState,
   type AssetEventInput,
   type EngineeringContext,
+  type InstrumentationFinding,
+  type ModeResult,
+  type SensorHealthFinding,
+  type SensorPointInput,
   type MaintenanceHistoryEntry,
   type RuleEvaluation,
   type Sample,
@@ -22,6 +31,8 @@ import {
   type UsageResult,
 } from '@tscrm/assurance-core';
 import { EVENT_TYPES, OutboxService, Prisma, PrismaService, ServiceClient } from '@tscrm/service-kit';
+import type { OperatingState } from '@tscrm/assurance-contracts';
+import { appendAnomalyEvent, SYSTEM_ACTOR } from '../anomalies/anomaly-history';
 import { RulesService, type EffectiveRule } from '../rules/rules.service';
 
 type Ctx = EngineeringContext & {
@@ -32,8 +43,10 @@ type Ctx = EngineeringContext & {
   schedules?: ScheduleInput[];
 };
 /** What an anomaly was raised in: carried on AnomalyDetected so the recommendation can set its priority. */
-interface EvaluationContext { assetCriticality: string | null; areaCriticality: string | null; occupancyState: string | null; operatingMode: string }
-interface AssetParameters { parameters: { id: string; parameterKey: string }[] }
+interface EvaluationContext { assetCriticality: string | null; areaCriticality: string | null; occupancyState: string | null; operatingMode: string; operatingState: OperatingState }
+export interface AssetParameter { id: string; parameterKey: string; quantity?: string; componentId?: string | null; derivation?: { operator: string; operands: string[] } | null }
+interface AssetParameters { parameters: AssetParameter[] }
+interface SensorHealthInputs { points: SensorPointInput[] }
 interface MaintenanceContext { maintenanceOverride: boolean; history: Record<string, MaintenanceHistoryEntry> }
 
 /** Platform data-handling setting (not an equipment limit): how fresh run status must be to trust the operating mode. */
@@ -45,7 +58,10 @@ export interface AssetEvaluationResult {
   assetId: string;
   evaluatedAt: string;
   skipped?: string;
-  operatingMode?: { mode: string; reason: string };
+  operatingMode?: ModeResult;
+  /** Per mapped parameter; null when telemetry-service could not be asked (nothing is raised or cleared then). */
+  sensorHealth?: SensorHealthFinding[] | null;
+  instrumentation?: { subjectKey: string; status: string; transition: 'RAISED' | 'CLEARED' | 'NONE' }[];
   rules: (Pick<RuleEvaluation, 'ruleKey' | 'ruleVersion' | 'outcome' | 'simulation' | 'reasons' | 'explanation'> & {
     phase: AnomalyState['phase'];
     transition: string;
@@ -81,11 +97,18 @@ export class EvaluationService {
     if (!ctx.monitoringEnabled || ctx.status !== 'ACTIVE') return { assetId, evaluatedAt: now, skipped: ctx.monitoringEnabled ? `asset is ${ctx.status}` : 'monitoring not enabled', rules: [] };
 
     const effective = await this.rules.effectiveRules(companyId, ctx.equipmentType, at);
-    if (!effective.length) return { assetId, evaluatedAt: now, skipped: 'no rules apply', rules: [] };
-
-    const [params, maintenance] = await Promise.all([
+    const [params, maintenance, health] = await Promise.all([
       this.client.call<AssetParameters>('asset-service', `/v1/internal/assets/${encodeURIComponent(assetId)}/parameters`, { companyId }),
-      this.client.call<MaintenanceContext>('assurance-service', `/v1/internal/assets/${encodeURIComponent(assetId)}/maintenance-context`, { companyId }),
+      effective.length
+        ? this.client.call<MaintenanceContext>('assurance-service', `/v1/internal/assets/${encodeURIComponent(assetId)}/maintenance-context`, { companyId })
+        : Promise.resolve<MaintenanceContext>({ maintenanceOverride: false, history: {} }),
+      // Sensor health is evaluated even when no rule applies: a silent sensor is a finding of its own.
+      this.client
+        .call<SensorHealthInputs>('telemetry-service', `/v1/internal/assets/${encodeURIComponent(assetId)}/sensor-health`, { companyId, query: { at: now }, timeoutMs: 20_000 })
+        .catch((err: unknown) => {
+          this.log.warn(`${assetId}: sensor health unavailable: ${(err as Error).message}`);
+          return null;
+        }),
     ]);
     const runKey = params.parameters.find((x) => x.parameterKey.endsWith('run_status'))?.parameterKey;
     const cmdKey = params.parameters.find((x) => x.parameterKey.endsWith('.command'))?.parameterKey;
@@ -129,20 +152,36 @@ export class EvaluationService {
       maintenanceOverride: maintenance.maintenanceOverride,
       occupancy: occupancyState === null ? null : occupancyState === 'OCCUPIED' ? 'OCCUPIED' : 'UNOCCUPIED',
     });
-    const history = await this.usageHistory(companyId, assetId, effective, maintenance.history, ctx.commissionedAt, runKey ?? null, now);
-    const evalContext: EvaluationContext = { assetCriticality: ctx.criticality ?? null, areaCriticality: ctx.areaCriticality ?? null, occupancyState, operatingMode: mode.mode };
+    const history = effective.length
+      ? await this.usageHistory(companyId, assetId, effective, maintenance.history, ctx.commissionedAt, runKey ?? null, now)
+      : { maintenanceHistory: {}, cycles: {} };
+    const evalContext: EvaluationContext = { assetCriticality: ctx.criticality ?? null, areaCriticality: ctx.areaCriticality ?? null, occupancyState, operatingMode: mode.mode, operatingState: mode.state };
+    const quantities = Object.fromEntries(params.parameters.map((x) => [x.parameterKey, x.quantity]));
 
     const results: AssetEvaluationResult['rules'] = [];
     for (const e of effective) {
-      const input = { now, operatingMode: mode.mode, samples, maintenanceHistory: history.maintenanceHistory, commissionedAt: ctx.commissionedAt, cycles: history.cycles, runStatusKey: runKey ?? null, events: history.events };
+      const input = { now, operatingMode: mode.mode, operatingState: mode.state, samples, maintenanceHistory: history.maintenanceHistory, commissionedAt: ctx.commissionedAt, cycles: history.cycles, runStatusKey: runKey ?? null, events: 'events' in history ? history.events : undefined };
       const ev = evaluateRule(e.rule, ctx, input, { allowUnapprovedRule: e.simulation });
       const clearTruth = ev.outcome === 'NOT_TRIGGERED' ? evaluateClearCondition(e.rule, ctx, input) : null;
-      const r = await this.persist(companyId, assetId, e, ev, clearTruth, evalContext, opts.causationId);
+      const severity = ev.outcome === 'TRIGGERED' ? evaluateSeverity(e.rule, ctx, input) : null;
+      const detection = { classification: classifyRule(e.rule, quantities), severity, parameters: params.parameters };
+      const r = await this.persist(companyId, assetId, e, ev, clearTruth, evalContext, detection, opts.causationId);
       results.push({ ruleKey: ev.ruleKey, ruleVersion: ev.ruleVersion, outcome: ev.outcome, simulation: ev.simulation, reasons: ev.reasons, explanation: ev.explanation, scope: e.scope, ...r });
     }
-    const raised = results.filter((r) => r.transition === 'RAISED').length;
+
+    // Instrumentation: sensor, communication and data-quality conditions, never equipment conditions.
+    const sensorHealth = health ? health.points.map((pt) => assessSensorHealth(pt, now)) : null;
+    const instrumentation = sensorHealth ? await this.persistInstrumentation(companyId, assetId, instrumentationFindings(sensorHealth), effective, evalContext, at, opts.causationId) : [];
+
+    await this.prisma.assetConditionState.upsert({
+      where: { assetId },
+      create: { companyId, assetId, operatingMode: mode.mode, operatingState: mode.state, modeReason: mode.reason, evaluatedAt: at, rulesEvaluated: results.length, sensorHealth: (sensorHealth ?? []) as unknown as Prisma.InputJsonValue },
+      update: { operatingMode: mode.mode, operatingState: mode.state, modeReason: mode.reason, evaluatedAt: at, rulesEvaluated: results.length, ...(sensorHealth ? { sensorHealth: sensorHealth as unknown as Prisma.InputJsonValue } : {}) },
+    });
+
+    const raised = results.filter((r) => r.transition === 'RAISED').length + instrumentation.filter((i) => i.transition === 'RAISED').length;
     if (raised) this.log.log(`${assetId}: ${raised} anomaly(ies) raised (${opts.trigger})`);
-    return { assetId, evaluatedAt: now, operatingMode: mode, rules: results };
+    return { assetId, evaluatedAt: now, operatingMode: mode, sensorHealth, instrumentation, rules: results, ...(effective.length ? {} : { skipped: 'no rules apply' }) };
   }
 
   /**
@@ -228,6 +267,7 @@ export class EvaluationService {
     ev: RuleEvaluation,
     clearTruth: ReturnType<typeof evaluateClearCondition>,
     context: EvaluationContext,
+    detection: { classification: ReturnType<typeof classifyRule>; severity: ReturnType<typeof evaluateSeverity> | null; parameters: AssetParameter[] },
     causationId?: string,
   ): Promise<{ phase: AnomalyState['phase']; transition: string }> {
     return this.prisma.$transaction(async (tx) => {
@@ -273,25 +313,50 @@ export class EvaluationService {
       const dedupeKey = `${assetId}:${e.rule.ruleKey}`;
       const open = await tx.anomaly.findFirst({ where: { dedupeKey, status: { in: ['ACTIVE', 'ACKNOWLEDGED'] } } });
       const at = new Date(ev.evaluatedAt);
+      const cls = detection.classification;
+      const sev = detection.severity;
+      const severity = sev?.severity ?? e.rule.severity;
       if (transition === 'RAISED' && !open) {
+        const limitsUsed = { ...ev.limitsUsed, ...(sev?.limitsUsed ?? {}) };
         const anomaly = await tx.anomaly.create({
           data: {
             companyId,
             assetId,
+            componentId: componentOf(cls.subjectParameterKeys, detection.parameters),
             ruleId: e.ruleId,
             ruleVersionId: e.ruleVersionId,
             dedupeKey,
-            severity: e.rule.severity,
+            severity,
             anomalyType: e.rule.outcome.anomalyType,
+            category: cls.category,
+            detectionMethod: cls.detectionMethod,
+            parameterKeys: cls.parameterKeys,
+            classificationBasis: cls.basis,
+            operatingMode: context.operatingMode,
+            operatingState: context.operatingState,
+            interpretation: e.rule.description,
+            recommendedAction: e.rule.outcome.recommendedAction,
             conditionSince: new Date(state.conditionSince ?? ev.evaluatedAt),
             raisedAt: at,
             lastEvaluatedAt: at,
+            lastDetectedAt: at,
             observed: ev.observed as Prisma.InputJsonValue,
-            limitsUsed: ev.limitsUsed as Prisma.InputJsonValue,
+            limitsUsed: limitsUsed as Prisma.InputJsonValue,
+            latestObserved: ev.observed as Prisma.InputJsonValue,
             explanation: ev.explanation,
           },
         });
-        await tx.alert.create({ data: { companyId, anomalyId: anomaly.id, assetId, severity: e.rule.severity, title: e.rule.name, message: ev.explanation } });
+        await tx.alert.create({ data: { companyId, anomalyId: anomaly.id, assetId, severity, title: e.rule.name, message: ev.explanation } });
+        await appendAnomalyEvent(tx, companyId, anomaly.id, {
+          eventType: 'DETECTED',
+          toStatus: 'ACTIVE',
+          occurredAt: at,
+          payload: {
+            ruleKey: e.rule.ruleKey, ruleVersion: e.version, ruleVersionId: e.ruleVersionId, severity, baseSeverity: e.rule.severity,
+            escalatedBy: sev?.escalatedBy ?? null, escalationUnknown: sev?.unknown ?? [], category: cls.category, detectionMethod: cls.detectionMethod,
+            operatingMode: context.operatingMode, operatingState: context.operatingState, conditionSince: state.conditionSince, explanation: ev.explanation,
+          },
+        });
         await this.outbox.add(tx, {
           type: EVENT_TYPES.AnomalyDetected,
           module: 'condition-monitoring',
@@ -301,14 +366,17 @@ export class EvaluationService {
           data: {
             anomalyId: anomaly.id,
             assetId,
-            componentId: null,
+            componentId: anomaly.componentId,
             ruleKey: e.rule.ruleKey,
             ruleVersion: e.version,
             ruleVersionId: e.ruleVersionId,
-            severity: e.rule.severity,
+            severity,
             anomalyType: e.rule.outcome.anomalyType,
+            category: cls.category,
+            detectionMethod: cls.detectionMethod,
+            parameterKeys: cls.parameterKeys,
             observed: ev.observed,
-            limitsUsed: ev.limitsUsed,
+            limitsUsed,
             settingsUsed: ev.settingsUsed,
             explanation: ev.explanation,
             ruleType: e.rule.ruleType,
@@ -320,6 +388,10 @@ export class EvaluationService {
       } else if (transition === 'CLEARED' && open) {
         await tx.anomaly.update({ where: { id: open.id }, data: { status: 'CLEARED', clearedAt: at, clearedBy: 'RULE', lastEvaluatedAt: at, dataUnknownSince: null } });
         await tx.alert.updateMany({ where: { anomalyId: open.id, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: at } });
+        await appendAnomalyEvent(tx, companyId, open.id, {
+          eventType: 'CLEARED', fromStatus: open.status, toStatus: 'CLEARED', occurredAt: at,
+          payload: { clearedBy: 'RULE', clearCondition: e.rule.clearCondition ? 'TRUE' : null, observed: ev.observed, explanation: ev.explanation, note: 'The condition no longer holds. This is not a verified maintenance outcome.' },
+        });
         await this.outbox.add(tx, {
           type: EVENT_TYPES.AnomalyCleared,
           module: 'condition-monitoring',
@@ -329,9 +401,133 @@ export class EvaluationService {
           data: { anomalyId: open.id, assetId, clearedAt: ev.evaluatedAt, clearedBy: 'RULE' },
         });
       } else if (open) {
-        await tx.anomaly.update({ where: { id: open.id }, data: { lastEvaluatedAt: at, dataUnknownSince: state.unknownSince ? new Date(state.unknownSince) : null } });
+        const unknownSince = state.unknownSince ? new Date(state.unknownSince) : null;
+        const triggered = ev.outcome === 'TRIGGERED';
+        const escalate = triggered && severityRank(severity) > severityRank(open.severity);
+        await tx.anomaly.update({
+          where: { id: open.id },
+          data: {
+            lastEvaluatedAt: at,
+            dataUnknownSince: unknownSince,
+            ...(triggered ? { detectionCount: { increment: 1 }, lastDetectedAt: at, latestObserved: ev.observed as Prisma.InputJsonValue } : {}),
+            ...(escalate ? { severity } : {}),
+          },
+        });
+        if (escalate) {
+          await tx.alert.updateMany({ where: { anomalyId: open.id, status: { not: 'RESOLVED' } }, data: { severity } });
+          await appendAnomalyEvent(tx, companyId, open.id, {
+            eventType: 'SEVERITY_ESCALATED', occurredAt: at,
+            payload: { from: open.severity, to: severity, escalatedBy: sev?.escalatedBy ?? null, limitsUsed: sev?.limitsUsed ?? {}, observed: ev.observed },
+          });
+        }
+        if (!open.dataUnknownSince && unknownSince) {
+          await appendAnomalyEvent(tx, companyId, open.id, { eventType: 'DATA_UNAVAILABLE', occurredAt: at, payload: { outcome: ev.outcome, reasons: ev.reasons, note: 'Missing data never clears an anomaly.' } });
+        } else if (open.dataUnknownSince && !unknownSince) {
+          await appendAnomalyEvent(tx, companyId, open.id, { eventType: 'DATA_RESTORED', occurredAt: at, payload: { outcome: ev.outcome, unknownSince: open.dataUnknownSince.toISOString() } });
+        }
       }
       return { phase: state.phase, transition };
     });
+  }
+
+  /**
+   * Raises, refreshes and clears instrumentation anomalies (sensor, communication, data quality)
+   * for one asset. They have no rule; they never propose equipment maintenance. One open anomaly
+   * per (asset, subject); an anomaly clears when its subject no longer shows the condition.
+   */
+  private async persistInstrumentation(
+    companyId: string,
+    assetId: string,
+    findings: InstrumentationFinding[],
+    effective: EffectiveRule[],
+    context: EvaluationContext,
+    at: Date,
+    causationId?: string,
+  ): Promise<{ subjectKey: string; status: string; transition: 'RAISED' | 'CLEARED' | 'NONE' }[]> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sensor_health:${assetId}`}))`;
+      const out: { subjectKey: string; status: string; transition: 'RAISED' | 'CLEARED' | 'NONE' }[] = [];
+      const open = await tx.anomaly.findMany({ where: { companyId, assetId, detectionMethod: 'SENSOR_HEALTH', status: { in: ['ACTIVE', 'ACKNOWLEDGED'] } } });
+      const openBySubject = new Map(open.map((a) => [a.subjectKey, a]));
+      for (const f of findings) {
+        const affected = effective.filter((e) => e.rule.inputs.some((i) => f.parameterKeys.includes(i.parameterKey))).map((e) => `${e.rule.ruleKey}${e.simulation ? ' (simulation)' : ''}`);
+        const observed = { status: f.status, parameterKeys: f.parameterKeys, dataPointIds: f.dataPointIds, affectedRules: affected };
+        const existing = openBySubject.get(f.subjectKey);
+        if (existing) {
+          await tx.anomaly.update({ where: { id: existing.id }, data: { lastEvaluatedAt: at, lastDetectedAt: at, detectionCount: { increment: 1 }, latestObserved: observed as Prisma.InputJsonValue } });
+          out.push({ subjectKey: f.subjectKey, status: f.status, transition: 'NONE' });
+          continue;
+        }
+        const explanation = `${f.explanation}.${affected.length ? ` Equipment rules that cannot be evaluated meanwhile: ${affected.join(', ')}.` : ''} This is an instrumentation condition, not an equipment condition.`;
+        const anomaly = await tx.anomaly.create({
+          data: {
+            companyId,
+            assetId,
+            ruleId: null,
+            ruleVersionId: null,
+            dedupeKey: `${assetId}:sensor:${f.subjectKey}`,
+            severity: f.severity,
+            anomalyType: `INSTRUMENTATION_${f.status}`,
+            category: f.category,
+            detectionMethod: 'SENSOR_HEALTH',
+            parameterKeys: f.parameterKeys,
+            subjectKey: f.subjectKey,
+            classificationBasis: 'sensor-health assessment from the data point configuration (stale-after time, sensor range) and gateway status',
+            operatingMode: context.operatingMode,
+            operatingState: context.operatingState,
+            interpretation: 'The measurement chain (sensor, field connection or gateway) is not delivering usable data. Equipment condition for these parameters is unknown, not normal.',
+            recommendedAction: f.recommendedAction,
+            conditionSince: at,
+            raisedAt: at,
+            lastEvaluatedAt: at,
+            lastDetectedAt: at,
+            observed: observed as Prisma.InputJsonValue,
+            limitsUsed: {},
+            latestObserved: observed as Prisma.InputJsonValue,
+            explanation,
+          },
+        });
+        await tx.alert.create({ data: { companyId, anomalyId: anomaly.id, assetId, severity: f.severity, title: instrumentationTitle(f), message: explanation } });
+        await appendAnomalyEvent(tx, companyId, anomaly.id, { eventType: 'DETECTED', toStatus: 'ACTIVE', occurredAt: at, payload: { ...observed, category: f.category, detectionMethod: 'SENSOR_HEALTH', explanation } });
+        await this.outbox.add(tx, {
+          type: EVENT_TYPES.AnomalyDetected,
+          module: 'condition-monitoring',
+          companyId,
+          subject: anomaly.id,
+          causationId,
+          data: { anomalyId: anomaly.id, assetId, componentId: null, ruleKey: null, severity: f.severity, anomalyType: anomaly.anomalyType, category: f.category, detectionMethod: 'SENSOR_HEALTH', parameterKeys: f.parameterKeys, observed, explanation, context },
+        });
+        out.push({ subjectKey: f.subjectKey, status: f.status, transition: 'RAISED' });
+      }
+      const current = new Set(findings.map((f) => f.subjectKey));
+      for (const a of open) {
+        if (a.subjectKey && current.has(a.subjectKey)) continue;
+        await tx.anomaly.update({ where: { id: a.id }, data: { status: 'CLEARED', clearedAt: at, clearedBy: 'SENSOR_HEALTH', lastEvaluatedAt: at } });
+        await tx.alert.updateMany({ where: { anomalyId: a.id, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: at } });
+        await appendAnomalyEvent(tx, companyId, a.id, { eventType: 'CLEARED', fromStatus: a.status, toStatus: 'CLEARED', occurredAt: at, payload: { clearedBy: 'SENSOR_HEALTH', note: 'Usable data returned (or the data point is no longer mapped or active).' } });
+        await this.outbox.add(tx, { type: EVENT_TYPES.AnomalyCleared, module: 'condition-monitoring', companyId, subject: a.id, causationId, data: { anomalyId: a.id, assetId, clearedAt: at.toISOString(), clearedBy: 'SENSOR_HEALTH' } });
+        out.push({ subjectKey: a.subjectKey ?? a.id, status: 'OK', transition: 'CLEARED' });
+      }
+      return out;
+    });
+  }
+}
+
+/** The component the judged parameters belong to, when they all belong to one. */
+function componentOf(subjectKeys: string[], parameters: AssetParameter[]): string | null {
+  const ids = new Set(subjectKeys.map((k) => parameters.find((x) => x.parameterKey === k)?.componentId ?? null));
+  const [only] = [...ids];
+  return ids.size === 1 && only ? only : null;
+}
+
+function instrumentationTitle(f: InstrumentationFinding): string {
+  const what = f.parameterKeys.join(', ');
+  switch (f.status) {
+    case 'COMMUNICATION_LOST': return `Communication lost: ${what}`;
+    case 'NO_DATA': return `No data received: ${what}`;
+    case 'STALE': return `Sensor not reporting: ${what}`;
+    case 'SENSOR_FAULT': return `Sensor fault: ${what}`;
+    case 'DATA_QUALITY': return `Unusable data: ${what}`;
+    case 'CALIBRATION_OVERDUE': return `Calibration overdue: ${what}`;
   }
 }

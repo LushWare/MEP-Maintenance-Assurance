@@ -61,6 +61,28 @@ describe('domain event schema rejects', () => {
     const f = clone(events0[2]); f.data = events0[0].data;
     expect(validate('domainEvent', f).valid).toBe(false);
   });
+  it('a rule anomaly without classification, or classified as an instrumentation fault', () => {
+    const e = clone(events0[2]); delete e.data.category;
+    expect(validate('domainEvent', e).valid).toBe(false);
+    const f = clone(events0[2]); f.data.category = 'SENSOR_FAULT';
+    expect(validate('domainEvent', f).valid).toBe(false);
+    const g = clone(events0[2]); delete g.data.ruleVersionId;
+    expect(validate('domainEvent', g).valid).toBe(false);
+  });
+  it('a sensor-health anomaly that names a rule or an equipment category; accepts a well-formed one', () => {
+    const base = clone(events0[2]);
+    base.data = {
+      anomalyId: 'anom-0002', assetId: 'asset-ahu-001', componentId: null, ruleKey: null, severity: 'WARNING',
+      anomalyType: 'INSTRUMENTATION_COMMUNICATION_LOST', category: 'COMMUNICATION_FAULT', detectionMethod: 'SENSOR_HEALTH',
+      parameterKeys: ['ahu.final_filter.dp'], observed: {}, explanation: 'Illustrative: gateway offline, no readings in the stale window.',
+      context: { operatingMode: null, operatingState: 'UNKNOWN' },
+    };
+    expect(validate('domainEvent', base).valid).toBe(true);
+    const r = clone(base); r.data.ruleKey = 'AHU.FILTER_FINAL_DP_HIGH';
+    expect(validate('domainEvent', r).valid).toBe(false);
+    const c = clone(base); c.data.category = 'DIFFERENTIAL_PRESSURE';
+    expect(validate('domainEvent', c).valid).toBe(false);
+  });
 });
 
 describe('canonical JSON', () => {

@@ -10,8 +10,15 @@ export interface TemplateRow {
 }
 export interface Anomaly {
   id: string; assetId: string; status: string; severity: string; anomalyType: string; explanation: string; raisedAt: string; conditionSince: string;
-  dataUnknownSince: string | null; rule: { ruleKey: string; name: string };
+  dataUnknownSince: string | null; rule: { ruleKey: string; name: string } | null;
+  category: string; detectionMethod: string; parameterKeys: string[]; subjectKey: string | null; operatingMode: string | null; operatingState: string | null;
+  detectionCount: number; lastDetectedAt: string | null; lastEvaluatedAt: string; recommendedAction: string | null; componentId: string | null;
 }
+export const INSTRUMENTATION = ['SENSOR_FAULT', 'COMMUNICATION_FAULT', 'DATA_QUALITY'];
+export const isInstrumentation = (a: { category: string }) => INSTRUMENTATION.includes(a.category);
+/** Display label: an instrumentation anomaly has no rule, its title is its kind. */
+export const anomalyTitle = (a: Pick<Anomaly, 'rule' | 'anomalyType' | 'parameterKeys'>) =>
+  a.rule?.name ?? `${a.anomalyType.replace(/^INSTRUMENTATION_/, '').replaceAll('_', ' ').toLowerCase()}: ${a.parameterKeys.join(', ')}`;
 export interface Recommendation {
   id: string; assetId: string; status: string; priority: string; triggerKind: string; explanation: string; proposedAt: string; anomalyId: string | null;
   basisSha256?: string | null;

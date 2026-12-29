@@ -1,4 +1,4 @@
-import type { AssetEventType, Comparator, Condition, EngineeringRule, LimitLevel, Operand, RuleInput } from '@tscrm/assurance-contracts';
+import type { AssetEventType, Comparator, Condition, EngineeringRule, LimitLevel, Operand, OperatingState, RuleInput, Severity } from '@tscrm/assurance-contracts';
 import { configurationMatches, EngineeringContext, resolveLimit, resolveSetting } from './engineering-context';
 import { aggregate, Sample, slopePerHour } from './telemetry';
 
@@ -46,6 +46,11 @@ export interface AssetEventInput {
 export interface RuleEvaluationInput {
   now: string;
   operatingMode: string;
+  /**
+   * Operating state next to the mode (Phase 4). UNKNOWN makes a rule restricted to operating
+   * modes NOT_EVALUABLE instead of NOT_APPLICABLE: missing run status is not a stopped unit.
+   */
+  operatingState?: OperatingState;
   /** Samples per parameter key covering at least the rule's windows. */
   samples: Record<string, Sample[]>;
   maintenanceHistory?: Record<string, MaintenanceHistoryEntry>;
@@ -307,7 +312,14 @@ export function evaluateRule(rule: EngineeringRule, ctx: EngineeringContext, inp
     return { ...base, ...empty, outcome: 'NOT_EVALUABLE', reasons: [`Rule status is ${rule.status}; only APPROVED rules drive decisions`], explanation: `${rule.ruleKey} v${rule.version} is ${rule.status} and was not evaluated.` };
   }
   const na = ruleApplicability(rule, ctx, input);
-  if (na) return { ...base, ...empty, outcome: 'NOT_APPLICABLE', reasons: [na], explanation: `${rule.ruleKey} not applicable: ${na}.` };
+  if (na) {
+    const modes = rule.applicability.operatingModes;
+    if (input.operatingState === 'UNKNOWN' && modes?.length && !ruleApplicability(rule, ctx, { ...input, operatingMode: modes[0]! })) {
+      const why = `operating state UNKNOWN (run status missing or stale); the rule applies only in ${modes.join(',')}`;
+      return { ...base, ...empty, outcome: 'NOT_EVALUABLE', reasons: [why], explanation: `${rule.ruleKey} v${rule.version}: NOT_EVALUABLE. Not evaluable because: ${why}.` };
+    }
+    return { ...base, ...empty, outcome: 'NOT_APPLICABLE', reasons: [na], explanation: `${rule.ruleKey} not applicable: ${na}.` };
+  }
 
   const ev = new Evaluator(rule, ctx, input);
   const truth = ev.evaluate(rule.condition);
@@ -323,6 +335,41 @@ export function evaluateRule(rule: EngineeringRule, ctx: EngineeringContext, inp
     trace: ev.trace,
     explanation: renderExplanation(rule, ev, outcome),
   };
+}
+
+const SEVERITY_RANK: Record<Severity, number> = { INFO: 0, WARNING: 1, CRITICAL: 2 };
+export const severityRank = (s: Severity): number => SEVERITY_RANK[s];
+export const maxSeverity = (a: Severity, b: Severity): Severity => (SEVERITY_RANK[b] > SEVERITY_RANK[a] ? b : a);
+
+export interface SeverityAssessment {
+  severity: Severity;
+  /** Label (or index) of the escalation level that applied, if any. */
+  escalatedBy: string | null;
+  /** Escalation levels that could not be evaluated (e.g. unapproved critical limit). Never guessed. */
+  unknown: string[];
+  limitsUsed: RuleEvaluation['limitsUsed'];
+  trace: string[];
+}
+
+/**
+ * Graded severity within one rule. Call only for a TRIGGERED evaluation. The base severity holds;
+ * each escalation level whose condition is TRUE can raise it; an UNKNOWN level is reported and
+ * does not change it (an unapproved critical limit never makes an anomaly critical by default).
+ */
+export function evaluateSeverity(rule: EngineeringRule, ctx: EngineeringContext, input: RuleEvaluationInput): SeverityAssessment {
+  const out: SeverityAssessment = { severity: rule.severity, escalatedBy: null, unknown: [], limitsUsed: {}, trace: [] };
+  (rule.escalation ?? []).forEach((lvl, i) => {
+    const ev = new Evaluator(rule, ctx, input);
+    const t = ev.evaluate(lvl.condition);
+    const label = lvl.label ?? `escalation[${i}] ${lvl.severity}`;
+    out.trace.push(`${label}: ${t}`, ...ev.trace);
+    if (t === 'UNKNOWN') { out.unknown.push(`${label}: ${ev.reasons.join('; ') || 'unknown'}`); return; }
+    if (t === 'TRUE') {
+      Object.assign(out.limitsUsed, ev.limitsUsed);
+      if (SEVERITY_RANK[lvl.severity] > SEVERITY_RANK[out.severity]) { out.severity = lvl.severity; out.escalatedBy = label; }
+    }
+  });
+  return out;
 }
 
 /** Evaluate the rule's clearCondition (hysteresis). Returns UNKNOWN-safe truth. */
@@ -344,6 +391,7 @@ export function requiredHistory(rule: EngineeringRule): { runtime: string[]; cyc
   };
   visit(rule.condition);
   if (rule.clearCondition) visit(rule.clearCondition);
+  for (const e of rule.escalation ?? []) visit(e.condition);
   return { runtime: [...out.runtime], cycles: [...out.cycles.values()], events: out.events };
 }
 
@@ -363,6 +411,7 @@ export function requiredData(rule: EngineeringRule): { parameterKey: string; loo
   };
   visit(rule.condition);
   if (rule.clearCondition) visit(rule.clearCondition);
+  for (const e of rule.escalation ?? []) visit(e.condition);
   return [...out.entries()].map(([parameterKey, lookbackSeconds]) => ({ parameterKey, lookbackSeconds }));
 }
 

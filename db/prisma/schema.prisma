@@ -267,6 +267,49 @@ enum Severity {
   CRITICAL
 }
 
+/// What kind of condition an anomaly describes (Phase 4). SENSOR_FAULT, COMMUNICATION_FAULT and
+/// DATA_QUALITY are instrumentation conditions, raised only by sensor-health detection.
+enum AnomalyCategory {
+  TEMPERATURE
+  HUMIDITY
+  PRESSURE
+  DIFFERENTIAL_PRESSURE
+  VIBRATION
+  ELECTRICAL
+  FLOW
+  PERFORMANCE_DEGRADATION
+  OPERATING_BEHAVIOUR
+  MAINTENANCE_DUE
+  EQUIPMENT_EVENT
+  SENSOR_FAULT
+  COMMUNICATION_FAULT
+  DATA_QUALITY
+  UNKNOWN_CONDITION
+}
+
+enum DetectionMethod {
+  THRESHOLD
+  TREND
+  BASELINE
+  MULTI_PARAMETER
+  STATISTICAL
+  CONDITION
+  MAINTENANCE_SCHEDULE
+  EVENT
+  SENSOR_HEALTH
+}
+
+/// Coarse operating state next to the template operating mode. UNKNOWN is never STOPPED.
+enum OperatingState {
+  RUNNING
+  STARTING
+  STOPPING
+  STOPPED
+  STANDBY
+  MAINTENANCE
+  UNKNOWN
+}
+
 enum AlertStatus {
   OPEN
   ACKNOWLEDGED
@@ -631,6 +674,7 @@ model Asset {
   records            AssuranceRecord[]
   criticalityHistory CriticalityAssessment[]
   events             AssetEvent[]
+  conditionState     AssetConditionState?
 
   @@unique([companyId, assetTag])
   @@unique([companyId, fsmEquipmentId])
@@ -1531,37 +1575,103 @@ model RuleState {
 }
 
 model Anomaly {
-  id               String        @id @default(uuid())
-  companyId        String        @map("company_id")
-  assetId          String        @map("asset_id")
-  componentId      String?       @map("component_id")
-  ruleId           String        @map("rule_id")
-  ruleVersionId    String        @map("rule_version_id")
-  /// asset_id:rule_key. Unique while open (partial index in SQL migration).
-  dedupeKey        String        @map("dedupe_key")
-  status           AnomalyStatus @default(ACTIVE)
-  severity         Severity
-  anomalyType      String        @map("anomaly_type")
-  conditionSince   DateTime      @map("condition_since")
-  raisedAt         DateTime      @map("raised_at")
-  lastEvaluatedAt  DateTime      @map("last_evaluated_at")
-  dataUnknownSince DateTime?     @map("data_unknown_since")
-  clearedAt        DateTime?     @map("cleared_at")
-  clearedBy        String?       @map("cleared_by")
-  observed         Json
-  limitsUsed       Json          @map("limits_used")
-  explanation      String
-  createdAt        DateTime      @default(now()) @map("created_at")
-  updatedAt        DateTime      @updatedAt @map("updated_at")
+  id                  String          @id @default(uuid())
+  companyId           String          @map("company_id")
+  assetId             String          @map("asset_id")
+  componentId         String?         @map("component_id")
+  /// Null only for sensor-health (instrumentation) anomalies, which no engineering rule raises (CHECK).
+  ruleId              String?         @map("rule_id")
+  ruleVersionId       String?         @map("rule_version_id")
+  /// asset_id:rule_key, or asset_id:sensor:<subject> for instrumentation. Unique while open (partial index in SQL migration).
+  dedupeKey           String          @map("dedupe_key")
+  status              AnomalyStatus   @default(ACTIVE)
+  /// Current severity; escalation within a rule can raise it, never lower it automatically (trigger).
+  severity            Severity
+  anomalyType         String          @map("anomaly_type")
+  category            AnomalyCategory
+  detectionMethod     DetectionMethod @map("detection_method")
+  /// Every parameter the detection read.
+  parameterKeys       String[]        @default([]) @map("parameter_keys")
+  /// Instrumentation subject, e.g. point:<dataPointId>:STALE or gateway:<id>:COMMUNICATION_LOST.
+  subjectKey          String?         @map("subject_key")
+  /// How category and method were reached (explicit on the rule, or derived).
+  classificationBasis String?         @map("classification_basis")
+  operatingMode       String?         @map("operating_mode")
+  operatingState      OperatingState? @map("operating_state")
+  /// Engineering interpretation and next action as stated by the rule (or the sensor-health policy) at detection.
+  interpretation      String?
+  recommendedAction   String?         @map("recommended_action")
+  conditionSince      DateTime        @map("condition_since")
+  raisedAt            DateTime        @map("raised_at")
+  lastEvaluatedAt     DateTime        @map("last_evaluated_at")
+  /// Evaluations that found the condition while the anomaly was open (1 = the raising one).
+  detectionCount      Int             @default(1) @map("detection_count")
+  lastDetectedAt      DateTime?       @map("last_detected_at")
+  dataUnknownSince    DateTime?       @map("data_unknown_since")
+  clearedAt           DateTime?       @map("cleared_at")
+  clearedBy           String?         @map("cleared_by")
+  /// Evidence at detection: immutable (trigger). latest_observed is the newest evaluation's values.
+  observed            Json
+  limitsUsed          Json            @map("limits_used")
+  latestObserved      Json?           @map("latest_observed")
+  explanation         String
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
 
   asset           Asset                       @relation(fields: [assetId], references: [id])
-  rule            EngineeringRule             @relation(fields: [ruleId], references: [id])
+  rule            EngineeringRule?            @relation(fields: [ruleId], references: [id], onDelete: Restrict)
   alerts          Alert[]
   recommendations MaintenanceRecommendation[]
+  events          AnomalyEvent[]
 
   @@index([companyId, status])
   @@index([assetId, status])
+  @@index([companyId, category, status])
   @@map("anomalies")
+}
+
+/// Append-only, hash-chained history of one anomaly (Phase 4): detection, escalation, data loss
+/// and return, acknowledgement, clearing. Evidence of what the system and people did, and when.
+model AnomalyEvent {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  anomalyId  String   @map("anomaly_id")
+  seq        Int
+  eventType  String   @map("event_type")
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  actorId    String   @map("actor_id")
+  payload    Json?
+  occurredAt DateTime @map("occurred_at")
+  prevHash   String?  @map("prev_hash")
+  entryHash  String   @map("entry_hash")
+
+  anomaly Anomaly @relation(fields: [anomalyId], references: [id])
+
+  @@unique([anomalyId, seq])
+  @@index([companyId, occurredAt])
+  @@map("anomaly_events")
+}
+
+/// Latest condition context per monitored asset (Phase 4): operating state and sensor health from
+/// the newest evaluation. Overwritten on every evaluation; the history lives in rule_evaluations and anomaly_events.
+model AssetConditionState {
+  id             String         @id @default(uuid())
+  companyId      String         @map("company_id")
+  assetId        String         @unique @map("asset_id")
+  operatingMode  String         @map("operating_mode")
+  operatingState OperatingState @map("operating_state")
+  modeReason     String         @map("mode_reason")
+  evaluatedAt    DateTime       @map("evaluated_at")
+  rulesEvaluated Int            @map("rules_evaluated")
+  /// Per mapped parameter: status (OK, STALE, SENSOR_FAULT, ...), category, explanation.
+  sensorHealth   Json           @map("sensor_health")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  asset Asset @relation(fields: [assetId], references: [id])
+
+  @@index([companyId])
+  @@map("asset_condition_states")
 }
 
 model Alert {

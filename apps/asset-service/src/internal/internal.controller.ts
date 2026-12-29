@@ -114,7 +114,7 @@ export class InternalController {
   async parameters(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
     const asset = await this.prisma.asset.findFirst({ where: { id, companyId: p.companyId }, select: { id: true, facilityId: true } });
     if (!asset) throw new NotFoundException('Asset not found');
-    const params = await this.prisma.parameter.findMany({ where: { assetId: id }, select: { id: true, parameterKey: true, unit: true, quantity: true } });
+    const params = await this.prisma.parameter.findMany({ where: { assetId: id }, select: { id: true, parameterKey: true, unit: true, quantity: true, componentId: true, derivation: true } });
     return { assetId: asset.id, facilityId: asset.facilityId, parameters: params };
   }
 

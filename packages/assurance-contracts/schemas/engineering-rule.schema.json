@@ -80,7 +80,36 @@
       "description": "Optional hysteresis: when present the anomaly clears only when this holds (instead of when condition stops holding).",
       "$ref": "#/$defs/condition"
     },
-    "severity": { "enum": ["INFO", "WARNING", "CRITICAL"] },
+    "severity": {
+      "description": "Severity when the condition holds. Escalation levels can raise it while the anomaly is open.",
+      "enum": ["INFO", "WARNING", "CRITICAL"]
+    },
+    "escalation": {
+      "description": "Graded severity within one rule (for example warning_high, then critical_high). Evaluated only while the condition holds; the highest level whose condition is TRUE applies. An UNKNOWN escalation (for example an unapproved critical limit) keeps the base severity and is reported. Severity of an open anomaly is never lowered automatically.",
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["severity", "condition"],
+        "additionalProperties": false,
+        "properties": {
+          "severity": { "enum": ["WARNING", "CRITICAL"] },
+          "condition": { "$ref": "#/$defs/condition" },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "classification": {
+      "description": "Optional explicit classification of the anomalies this rule raises. When absent it is derived from the rule type and the quantities of the parameters compared against limits.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "enum": ["TEMPERATURE", "HUMIDITY", "PRESSURE", "DIFFERENTIAL_PRESSURE", "VIBRATION", "ELECTRICAL", "FLOW", "PERFORMANCE_DEGRADATION", "OPERATING_BEHAVIOUR", "MAINTENANCE_DUE", "EQUIPMENT_EVENT", "UNKNOWN_CONDITION"]
+        },
+        "detectionMethod": { "enum": ["THRESHOLD", "TREND", "BASELINE", "MULTI_PARAMETER", "STATISTICAL", "CONDITION", "MAINTENANCE_SCHEDULE", "EVENT"] }
+      }
+    },
     "outcome": {
       "type": "object",
       "required": ["anomalyType", "recommendedAction"],

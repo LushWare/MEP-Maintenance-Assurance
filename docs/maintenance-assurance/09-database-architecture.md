@@ -29,7 +29,7 @@
 | IoT | gateways, devices, data_points, sensor_configurations, sensor_mappings, sensor_calibrations, measurement_instruments, telemetry_ingest_batches, device_status_events, **telemetry**, **telemetry_rollups** |
 | Context | context_profiles, environmental_requirements, operating_schedules, operating_schedule_rules, operating_schedule_exceptions, criticality_assessments |
 | Knowledge | knowledge_items, knowledge_item_sources, knowledge_links, engineering_document_versions (doc 22); failure_modes, failure_symptoms, failure_mode_symptoms, corrective_actions (unused, ADR-029) (+ optional knowledge_chunks) |
-| Rules and monitoring | engineering_rules, engineering_rule_versions, rule_evaluations, rule_states, anomalies, alerts, alert_acknowledgements |
+| Rules and monitoring | engineering_rules, engineering_rule_versions, rule_evaluations, rule_states, anomalies, anomaly_events, asset_condition_states, alerts, alert_acknowledgements |
 | Maintenance | maintenance_requirements, maintenance_requirement_versions, maintenance_procedures, maintenance_procedure_versions, maintenance_recommendations |
 | Assurance cycle | assurance_records, fsm_work_order_links, inspection_instances, inspection_responses, inspection_measurements, inspection_findings, evidence_items, verification_evaluations, assurance_record_events, assurance_reports |
 | Governance | approvals, configuration_changes, user_assurance_roles, outbox_events, idempotency_keys |
@@ -48,7 +48,10 @@ The service enforces these too; the database makes them true even for a buggy cl
 | Approvals, record events, configuration changes, verification evaluations, inspection responses and measurements, calibrations, criticality history, evidence are append-only | Trigger `assurance_reject_mutation` |
 | Sealed assurance records cannot change; records are never deleted | Trigger `assurance_guard_sealed_record` |
 | Sealing only in a final status, with snapshot, SHA-256 and sealer | CHECK |
-| One open anomaly per (asset, rule) | Partial unique index |
+| One open anomaly per dedupe key: (asset, rule), or (asset, sensor subject) for instrumentation | Partial unique index |
+| An anomaly has a rule exactly when it is not a SENSOR_HEALTH anomaly; only those use SENSOR_FAULT, COMMUNICATION_FAULT, DATA_QUALITY | CHECK (Phase 4) |
+| Anomalies are never deleted; only state columns change; severity never decreases, detection count never decreases | Trigger `assurance_guard_anomaly` (Phase 4) |
+| Anomaly history is append-only and hash-chained (seq, genesis, SHA-256 format) | Trigger `assurance_reject_mutation` and CHECKs (Phase 4) |
 | One open sensor mapping per data point and per parameter | Partial unique indexes |
 | Specification "verified" requires verifier, time and source | CHECK |
 | Evidence hash is SHA-256 hex; record number format `MAR-YYYY-NNNNN` | CHECK |

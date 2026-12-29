@@ -1,6 +1,6 @@
 # Maintenance Assurance: Phase 1 documentation
 
-Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink). Phase 3 starts with the [assessment](21-phase-3-assessment.md) and ends with the [completion report](28-phase-3-completion-report.md).
+Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink). Phase 3 starts with the [assessment](21-phase-3-assessment.md) and ends with the [completion report](28-phase-3-completion-report.md). Phase 4 (anomaly detection and FSM integration) starts with the [assessment](phase-4-assessment.md) and the [architecture](phase-4-architecture.md).
 
 | # | Document |
 |---|---|
@@ -32,5 +32,14 @@ Start with the [completion report](18-phase-1-completion-report.md). To run the 
 | 26 | [Clarification requests, the verification report and cited knowledge answers (Phase 3, Milestone 5)](26-review-report-and-knowledge-answers.md) |
 | 27 | [Phase 3 testing report (Phase 3, Milestone 6)](27-phase-3-testing-report.md) |
 | 28 | [Phase 3 completion report](28-phase-3-completion-report.md) |
+
+Phase 4 documents use the names given in the Phase 4 brief, without numbers:
+
+| Document | Milestone |
+|---|---|
+| [Phase 4 assessment](phase-4-assessment.md) | before 1 |
+| [Phase 4 architecture](phase-4-architecture.md) | 1 |
+| [Anomaly detection engine](anomaly-detection-engine.md) | 1 |
+| [Threshold detection](threshold-detection.md) | 1 |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

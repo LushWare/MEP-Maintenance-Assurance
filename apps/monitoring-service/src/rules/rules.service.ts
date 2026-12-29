@@ -85,6 +85,32 @@ export class RulesService {
     return out.sort((a, b) => a.rule.ruleKey.localeCompare(b.rule.ruleKey));
   }
 
+  /**
+   * Every rule that could apply to an equipment type, for detection readiness: the tenant's
+   * approved, effective version when there is one (approved = true), otherwise the newest tenant
+   * or platform version (approved = false). Independent of ALLOW_DRAFT_SIMULATION.
+   */
+  async readinessRules(companyId: string, equipmentType: string, at: Date): Promise<{ rule: EngineeringRule; ruleKey: string; version: string; versionStatus: string; scope: 'TENANT' | 'PLATFORM'; approved: boolean }[]> {
+    const rules = await this.prisma.engineeringRule.findMany({
+      where: { OR: [{ companyId: null }, { companyId }] },
+      include: { versions: { orderBy: { createdAt: 'desc' } } },
+    });
+    const byKey = new Map<string, typeof rules>();
+    for (const r of rules) byKey.set(r.ruleKey, [...(byKey.get(r.ruleKey) ?? []), r]);
+    const out = [];
+    for (const [ruleKey, group] of byKey) {
+      const tenant = group.find((r) => r.companyId === companyId);
+      const platform = group.find((r) => r.companyId === null);
+      const approved = tenant?.versions.find((v) => v.status === 'APPROVED' && v.effectiveFrom && v.effectiveFrom <= at && (!v.effectiveTo || v.effectiveTo > at));
+      const pick = approved ? { r: tenant!, v: approved } : tenant?.versions[0] ? { r: tenant, v: tenant.versions[0] } : platform?.versions[0] ? { r: platform, v: platform.versions[0] } : null;
+      if (!pick) continue;
+      const doc = pick.v.document as unknown as EngineeringRule;
+      if (!doc.applicability.equipmentTypes.includes(equipmentType)) continue;
+      out.push({ rule: doc, ruleKey, version: pick.v.version, versionStatus: pick.v.status, scope: pick.r.companyId ? ('TENANT' as const) : ('PLATFORM' as const), approved: !!approved });
+    }
+    return out.sort((a, b) => a.ruleKey.localeCompare(b.ruleKey));
+  }
+
   /** Tenant copy of the latest platform version, IN_REVIEW, authored by the caller. */
   async adopt(p: Principal, ruleKey: string) {
     const platform = await this.prisma.engineeringRule.findFirst({ where: { companyId: null, ruleKey }, include: { versions: { orderBy: { createdAt: 'desc' }, take: 1 } } });

@@ -15,6 +15,7 @@
     "data": {
       "anomalyId": "anom-0001", "assetId": "asset-ahu-001", "componentId": "comp-ahu-001-final-filter",
       "ruleKey": "AHU.FILTER_FINAL_DP_HIGH", "ruleVersion": "1.0.0", "ruleVersionId": "rv-0001", "severity": "WARNING", "anomalyType": "FILTER_LOADING",
+      "category": "DIFFERENTIAL_PRESSURE", "detectionMethod": "THRESHOLD", "parameterKeys": ["ahu.final_filter.dp"],
       "observed": { "ffdp": { "value": 230.8, "unit": "Pa", "measuredAt": "2026-12-01T10:34:00.000Z" }, "freq": { "value": 45.0, "unit": "Hz", "measuredAt": "2026-12-01T10:34:00.000Z" } },
       "limitsUsed": { "ahu.final_filter.dp.warning_high": { "value": 200, "unit": "Pa", "limitSetVersionId": "lsv-0001" } },
       "explanation": "Final filter DP average 230.8 Pa over 15 min at fan output >= approved minimum frequency, at or above approved warning limit 200 Pa (limit set v1), for 30 min."

@@ -7,7 +7,10 @@ import { ContentResolver } from '../content-resolver';
 interface AnomalyDetectedData {
   anomalyId: string;
   assetId: string;
-  ruleKey: string;
+  /** null for instrumentation (sensor-health) anomalies, which no engineering rule raises. */
+  ruleKey: string | null;
+  detectionMethod?: string;
+  category?: string;
   ruleVersion?: string;
   ruleVersionId?: string;
   severity: 'INFO' | 'WARNING' | 'CRITICAL';
@@ -50,6 +53,9 @@ export class RecommendationsService {
   /** AnomalyDetected handler. Idempotent: one recommendation per (anomaly, requirement version). */
   async onAnomalyDetected(e: DomainEvent): Promise<void> {
     const d = e.data as unknown as AnomalyDetectedData;
+    // Sensor and communication faults never propose equipment maintenance. An instrumentation path
+    // (check the sensor, not the equipment) is added with the recommendation engine (Phase 4, Milestone 4).
+    if (!d.ruleKey || d.detectionMethod === 'SENSOR_HEALTH') return;
     const rule = await this.client.call<{ document: EngineeringRule }>('monitoring-service', `/v1/rules/${encodeURIComponent(d.ruleKey)}`, { companyId: e.companyid });
     const outcome = rule.document.outcome;
     if (outcome.createRecommendation !== 'AUTO_PROPOSE') return;

@@ -144,8 +144,8 @@ await expectReject('APPROVED rule version needs approval and effective date', ()
 await q(`INSERT INTO engineering_rule_versions (id, rule_id, version, status, document, document_sha256, approval_id, effective_from) VALUES ('rv1', 'r1', '1.0.0', 'APPROVED', '{"a":1}', 'h', 'ap1', now())`);
 await expectReject('approved rule document is immutable', () => q(`UPDATE engineering_rule_versions SET document = '{"a":2}' WHERE id = 'rv1'`), /immutable/);
 
-const anomaly = (id, status = 'ACTIVE') => q(`INSERT INTO anomalies (id, company_id, asset_id, rule_id, rule_version_id, dedupe_key, status, severity, anomaly_type, condition_since, raised_at, last_evaluated_at, observed, limits_used, explanation, updated_at)
-  VALUES ('${id}', '${C}', 'a1', 'r1', 'rv1', 'a1:AHU.FILTER_FINAL_DP_HIGH', '${status}', 'WARNING', 'FILTER_LOADING', now(), now(), now(), '{}', '{}', 'x', now())`);
+const anomaly = (id, status = 'ACTIVE') => q(`INSERT INTO anomalies (id, company_id, asset_id, rule_id, rule_version_id, dedupe_key, status, severity, anomaly_type, category, detection_method, condition_since, raised_at, last_evaluated_at, observed, limits_used, explanation, updated_at)
+  VALUES ('${id}', '${C}', 'a1', 'r1', 'rv1', 'a1:AHU.FILTER_FINAL_DP_HIGH', '${status}', 'WARNING', 'FILTER_LOADING', 'DIFFERENTIAL_PRESSURE', 'THRESHOLD', now(), now(), now(), '{}', '{}', 'x', now())`);
 await expectOk('open anomaly', () => anomaly('an1'));
 await expectReject('second open anomaly for the same asset+rule is rejected', () => anomaly('an2'), /anomalies_open_dedupe_key|unique|duplicate/i);
 await expectOk('a new anomaly is allowed once the previous one is cleared', async () => {
@@ -406,6 +406,33 @@ await expectReject('a stored evaluation cannot be deleted', () => q(`DELETE FROM
 await expectReject('a record event cannot be rewritten', () => q(`UPDATE assurance_record_events SET justification = 'edited' WHERE id = 'e1'`), /append-only/);
 const kept = await db.query(`SELECT count(*)::int AS n FROM inspection_measurements WHERE inspection_id = 'ins1' AND measurement_key = 'post.ff_dp'`);
 if (kept.rows[0].n === 2) ok('both revisions of the corrected measurement are kept'); else { failed++; console.log(`  FAIL both revisions of the corrected measurement are kept (${kept.rows[0].n})`); }
+
+console.log('12. detection infrastructure (Phase 4): classification, instrumentation anomalies, history');
+const anom = (id, cols) => {
+  const base = { id, company_id: C, asset_id: 'a1', dedupe_key: `a1:${id}`, status: 'ACTIVE', severity: 'WARNING', anomaly_type: 'X', condition_since: 'now()', raised_at: 'now()', last_evaluated_at: 'now()', observed: '{}', limits_used: '{}', explanation: 'x', updated_at: 'now()', ...cols };
+  const keys = Object.keys(base);
+  const vals = keys.map((k) => (base[k] === 'now()' ? 'now()' : base[k] === null ? 'NULL' : `'${String(base[k]).replace(/'/g, "''")}'`));
+  return q(`INSERT INTO anomalies (${keys.join(', ')}) VALUES (${vals.join(', ')})`);
+};
+await expectOk('a rule anomaly carries category and detection method', () => anom('an10', { rule_id: 'r1', rule_version_id: 'rv1', category: 'VIBRATION', detection_method: 'THRESHOLD', dedupe_key: 'a1:CHWP.VIB' }));
+await expectOk('a sensor-health anomaly has no rule and an instrumentation category', () => anom('an11', { category: 'SENSOR_FAULT', detection_method: 'SENSOR_HEALTH', subject_key: 'point:dp1:SENSOR_FAULT' }));
+await expectReject('an equipment category cannot come from sensor health', () => anom('an12', { category: 'VIBRATION', detection_method: 'SENSOR_HEALTH', subject_key: 'point:dp1:X' }), /anomalies_instrumentation_category/);
+await expectReject('an instrumentation category cannot come from a rule', () => anom('an13', { rule_id: 'r1', rule_version_id: 'rv1', category: 'SENSOR_FAULT', detection_method: 'THRESHOLD', dedupe_key: 'a1:other' }), /anomalies_instrumentation_category/);
+await expectReject('a rule anomaly needs its rule and version', () => anom('an14', { category: 'VIBRATION', detection_method: 'THRESHOLD' }), /anomalies_rule_iff_not_sensor_health/);
+await expectReject('a sensor-health anomaly names its subject', () => anom('an15', { category: 'SENSOR_FAULT', detection_method: 'SENSOR_HEALTH' }), /anomalies_rule_iff_not_sensor_health/);
+await expectOk('lifecycle fields move: severity rises, counts grow, latest values update', () => q(`UPDATE anomalies SET severity = 'CRITICAL', detection_count = 5, last_detected_at = now(), latest_observed = '{"v":1}' WHERE id = 'an10'`));
+await expectReject('severity is never lowered automatically', () => q(`UPDATE anomalies SET severity = 'WARNING' WHERE id = 'an10'`), /cannot be lowered/);
+await expectReject('detection evidence is immutable (observed values)', () => q(`UPDATE anomalies SET observed = '{"v":2}' WHERE id = 'an10'`), /immutable/);
+await expectReject('detection evidence is immutable (classification)', () => q(`UPDATE anomalies SET category = 'TEMPERATURE' WHERE id = 'an10'`), /immutable/);
+await expectReject('detection count cannot decrease', () => q(`UPDATE anomalies SET detection_count = 1 WHERE id = 'an10'`), /cannot decrease/);
+await expectReject('an anomaly cannot be deleted', () => q(`DELETE FROM anomalies WHERE id = 'an10'`), /cannot be deleted/);
+const aev = (id, seq, prev) => q(`INSERT INTO anomaly_events (id, company_id, anomaly_id, seq, event_type, actor_id, occurred_at, prev_hash, entry_hash) VALUES ($1, $2, 'an10', $3, 'DETECTED', 'system', now(), $4, repeat('e', 64))`, [id, C, seq, prev]);
+await expectOk('the first history entry starts the chain', () => aev('ae1', 1, null));
+await expectReject('a later entry must link to the previous hash', () => aev('ae2', 2, null), /anomaly_events_genesis/);
+await expectReject('a sequence number is used once per anomaly', () => aev('ae3', 1, null), /unique|duplicate/i);
+await expectReject('anomaly history is append-only', () => q(`UPDATE anomaly_events SET event_type = 'X' WHERE id = 'ae1'`), /append-only/);
+await expectOk('condition state is kept per asset', () => q(`INSERT INTO asset_condition_states (id, company_id, asset_id, operating_mode, operating_state, mode_reason, evaluated_at, rules_evaluated, sensor_health, updated_at) VALUES ('cs1', $1, 'a1', 'off', 'UNKNOWN', 'run status unknown', now(), 0, '[]', now())`, [C]));
+await expectReject('condition state is in the asset\'s tenant', () => q(`INSERT INTO asset_condition_states (id, company_id, asset_id, operating_mode, operating_state, mode_reason, evaluated_at, rules_evaluated, sensor_health, updated_at) VALUES ('cs2', 'other-co', 'a1', 'off', 'UNKNOWN', 'x', now(), 0, '[]', now())`), /unique|wrong tenant/i);
 
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -1,0 +1,76 @@
+# Phase 4 architecture: anomaly detection and FSM integration
+
+**Status:** Milestone 1 (detection infrastructure) implemented on branch `phase4-anomaly-fsm`. Milestones 2 to 7 are planned, not built. The reasoning behind this layout is in the [assessment](phase-4-assessment.md) and in ADR-046 to ADR-050 ([17](17-technical-decisions.md)).
+
+## Where each capability lives
+
+Phase 4 adds no service. Each capability goes into the service that already owns its data (ADR-046).
+
+| Capability | Pure logic (`@tscrm/assurance-core`) | Persistence and API | Milestone |
+|---|---|---|---|
+| Rule evaluation, limits, operating mode and state | `rule-engine.ts`, `operating-mode.ts`, `limits.ts` | monitoring-service `evaluation/` | 1 (built) |
+| Classification, detection readiness, sensor health | `detection.ts` | monitoring-service `evaluation/condition.service.ts` | 1 (built) |
+| Per-point health inputs | none | telemetry-service `samples/sensor-health.service.ts` (internal API) | 1 (built) |
+| Anomaly record and history | `audit-chain` (hashing) | monitoring-service `anomalies/` | 1 (built) |
+| Trend, baseline, multi-parameter, dedupe across rules | planned in `detection.ts` / `baseline.ts` | monitoring-service | 2 |
+| Alert centre (assignment, snooze, escalation) | none | monitoring-service `alerts/` | 3 |
+| Recommendation engine | `recommendation` basis (exists) | assurance-service `recommendations/` | 4 |
+| FSM adapter, work-order link, status sync | none | assurance-service `fsm/` plus a local `fsm-sandbox` test double | 5 |
+| Post-maintenance monitoring, recurrence, timeline | planned | monitoring-service and assurance-service | 6 |
+
+## Data flow (Milestone 1)
+
+```
+gateway ──MQTT/HTTPS──▶ telemetry-service ──▶ telemetry_samples, data_points.last_measured_at
+                                  │
+                                  └─ GET /v1/internal/assets/:id/sensor-health   (per-point inputs)
+                                                         ▲
+scheduler / POST /assets/:id/evaluate                    │
+        │                                                │
+        ▼                                                │
+monitoring-service EvaluationService.run ────────────────┘
+  1. asset context, effective rules, parameters, maintenance context   (asset-service, assurance-service)
+  2. samples for the rules' inputs plus run status and command           (telemetry-service)
+  3. determineOperatingMode -> {mode, state}                             (core)
+  4. per rule: evaluateRule -> evaluateSeverity -> classifyRule -> advanceAnomalyState
+  5. assessSensorHealth per point -> instrumentationFindings            (core)
+  6. one transaction per change: anomaly, alert, anomaly_events, outbox (AnomalyDetected / AnomalyCleared)
+  7. upsert asset_condition_states
+        │
+        ▼ outbox -> BullMQ
+assurance-service: AnomalyDetected -> recommendation (rule anomalies only, never SENSOR_HEALTH)
+```
+
+Telemetry and evaluation never call the FSM. If assurance-service is down, AnomalyDetected stays in the outbox and is delivered later. Detection does not wait for it.
+
+## Status separation
+
+The brief requires anomaly, alert, recommendation, work-order, inspection and outcome statuses to stay separate. Each one lives in its own table and is owned by one service:
+
+| Status | Table | Owner | Values |
+|---|---|---|---|
+| Anomaly | `anomalies.status` | monitoring | ACTIVE, ACKNOWLEDGED, CLEARED, RESOLVED_BY_MAINTENANCE, DISMISSED |
+| Alert | `alerts.status` | monitoring | OPEN, ACKNOWLEDGED, RESOLVED |
+| Recommendation | `maintenance_recommendations.status` | assurance | PROPOSED, APPROVED, REJECTED, WORK_ORDER_CREATED, SUPERSEDED, EXPIRED |
+| Work order | `fsm_work_order_links.fsm_status` (exists, unused until Milestone 5) | assurance | the FSM job status as last synced; the FSM is the owner |
+| Execution, verification | `assurance_records.execution_status`, `verification_status` | assurance | Phase 3 |
+| Outcome | `assurance_records.outcome_status` | assurance | Phase 3 |
+
+Clearing an anomaly never closes a recommendation or a work order, and completing a work order never clears an anomaly. Recovery is judged from telemetry (Milestone 6).
+
+## Equipment condition versus instrumentation
+
+Every anomaly has a `detection_method`. `SENSOR_HEALTH` anomalies describe the instrumentation, not the equipment (ADR-047):
+
+- They have no rule (`rule_id` null), enforced by the CHECK `anomalies_rule_iff_not_sensor_health`.
+- Only they may use the categories SENSOR_FAULT, COMMUNICATION_FAULT and DATA_QUALITY (CHECK `anomalies_instrumentation_category`).
+- The equipment condition (`GET /assets/:id/condition`) is computed from the other anomalies. Open instrumentation issues make it UNKNOWN, never FAULT.
+- assurance-service ignores them, so they never propose maintenance.
+
+## Security and tenancy
+
+The rules are unchanged from Phase 3 ([14](14-security-and-governance.md)):
+
+- Every new table carries `company_id`, with a tenant trigger where rows reference another table.
+- Internal endpoints require a service token.
+- Table ownership is checked by `pnpm check:ownership`. monitoring-service now also owns `anomaly_events` and `asset_condition_states`.

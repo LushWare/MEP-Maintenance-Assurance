@@ -1,3 +1,5 @@
+import type { OperatingState } from '@tscrm/assurance-contracts';
+
 /**
  * Operating mode determination. Rules are scoped to modes, so a unit that is off,
  * starting, or under maintenance never raises condition anomalies.
@@ -17,11 +19,31 @@ export interface OperatingModeInput {
   occupancy?: 'OCCUPIED' | 'UNOCCUPIED' | null;
 }
 
-export type ModeResult = { mode: string; reason: string };
+/**
+ * mode: the template operating mode that rules and limit sets are scoped to (unchanged since Phase 1).
+ * state: the coarser operating state (Phase 4), reported next to the mode and never changing it.
+ * UNKNOWN means run status is missing or stale; it is never reported as STOPPED, and rules
+ * restricted to operating modes are then NOT_EVALUABLE rather than NOT_APPLICABLE.
+ * STANDBY is not derived: there is no standby signal yet (duty/standby designation is future work).
+ */
+export type ModeResult = { mode: string; reason: string; state: OperatingState };
 
 export function determineOperatingMode(equipmentType: string, i: OperatingModeInput): ModeResult {
+  const m = modeOf(equipmentType, i);
+  return { ...m, state: operatingStateOf(i, m.mode) };
+}
+
+function operatingStateOf(i: OperatingModeInput, mode: string): OperatingState {
+  if (i.maintenanceOverride) return 'MAINTENANCE';
+  if (i.runStatus === null) return 'UNKNOWN';
+  if (i.runStatus === false) return i.command === true ? 'STARTING' : 'STOPPED';
+  if (i.command === false) return 'STOPPING';
+  return mode === 'start_up' ? 'STARTING' : 'RUNNING';
+}
+
+function modeOf(equipmentType: string, i: OperatingModeInput): { mode: string; reason: string } {
   if (i.maintenanceOverride) return { mode: 'maintenance', reason: 'open inspection or hand override' };
-  if (i.runStatus !== true) return { mode: 'off', reason: i.runStatus === null ? 'run status unknown (treated as off: rules suppressed)' : 'not proven running' };
+  if (i.runStatus !== true) return { mode: 'off', reason: i.runStatus === null ? 'run status unknown (missing or stale): condition rules suppressed' : i.command === true ? 'commanded on, not proven running' : 'not proven running' };
   if (i.settleSeconds === null) return { mode: 'start_up', reason: 'start-up settle time unconfigured: unit treated as in start-up, condition rules suppressed' };
   if (!i.runningSince || Date.parse(i.now) - Date.parse(i.runningSince) < i.settleSeconds * 1000) {
     return { mode: 'start_up', reason: 'within approved settle time' };

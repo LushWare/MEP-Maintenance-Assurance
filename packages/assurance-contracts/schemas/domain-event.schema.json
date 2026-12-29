@@ -78,11 +78,15 @@
     },
     "conditionState": { "enum": ["NORMAL", "WATCH", "WARNING", "CRITICAL", "UNKNOWN", "NOT_MONITORED"] },
     "AnomalyDetected": {
-      "type": "object", "required": ["anomalyId", "assetId", "ruleKey", "ruleVersion", "ruleVersionId", "severity", "anomalyType", "observed", "explanation"], "additionalProperties": false,
+      "description": "A rule anomaly names its rule version. A sensor-health (instrumentation) anomaly has no rule: ruleKey is null and the category is SENSOR_FAULT, COMMUNICATION_FAULT or DATA_QUALITY.",
+      "type": "object", "required": ["anomalyId", "assetId", "ruleKey", "severity", "anomalyType", "category", "detectionMethod", "observed", "explanation"], "additionalProperties": false,
       "properties": {
         "anomalyId": { "type": "string" }, "assetId": { "type": "string" }, "componentId": { "type": ["string", "null"] },
-        "ruleKey": { "type": "string" }, "ruleVersion": { "type": "string" }, "ruleVersionId": { "type": "string" },
+        "ruleKey": { "type": ["string", "null"] }, "ruleVersion": { "type": "string" }, "ruleVersionId": { "type": "string" },
         "severity": { "enum": ["INFO", "WARNING", "CRITICAL"] }, "anomalyType": { "type": "string" },
+        "category": { "enum": ["TEMPERATURE", "HUMIDITY", "PRESSURE", "DIFFERENTIAL_PRESSURE", "VIBRATION", "ELECTRICAL", "FLOW", "PERFORMANCE_DEGRADATION", "OPERATING_BEHAVIOUR", "MAINTENANCE_DUE", "EQUIPMENT_EVENT", "SENSOR_FAULT", "COMMUNICATION_FAULT", "DATA_QUALITY", "UNKNOWN_CONDITION"] },
+        "detectionMethod": { "enum": ["THRESHOLD", "TREND", "BASELINE", "MULTI_PARAMETER", "STATISTICAL", "CONDITION", "MAINTENANCE_SCHEDULE", "EVENT", "SENSOR_HEALTH"] },
+        "parameterKeys": { "type": "array", "items": { "type": "string" }, "description": "Parameters the condition tests (rule) or the affected points measure (sensor health)." },
         "observed": { "type": "object", "description": "alias -> {value, unit, measuredAt}" },
         "limitsUsed": { "type": "object", "description": "limit reference -> {value, unit, limitSetVersionId}" },
         "settingsUsed": { "type": "object", "description": "setting key -> {value, unit, settingId, version}" },
@@ -92,7 +96,8 @@
           "type": "object", "additionalProperties": false, "description": "Asset context when the anomaly was raised (context-aware priority).",
           "properties": {
             "assetCriticality": { "type": ["string", "null"] }, "areaCriticality": { "type": ["string", "null"] },
-            "occupancyState": { "type": ["string", "null"] }, "operatingMode": { "type": ["string", "null"] }
+            "occupancyState": { "type": ["string", "null"] }, "operatingMode": { "type": ["string", "null"] },
+            "operatingState": { "enum": ["RUNNING", "STARTING", "STOPPING", "STOPPED", "STANDBY", "MAINTENANCE", "UNKNOWN", null] }
           }
         },
         "events": {
@@ -103,14 +108,17 @@
           }
         },
         "explanation": { "type": "string" }
-      }
+      },
+      "if": { "properties": { "detectionMethod": { "const": "SENSOR_HEALTH" } } },
+      "then": { "properties": { "ruleKey": { "type": "null" }, "category": { "enum": ["SENSOR_FAULT", "COMMUNICATION_FAULT", "DATA_QUALITY"] } } },
+      "else": { "required": ["ruleVersion", "ruleVersionId"], "properties": { "ruleKey": { "type": "string" }, "category": { "not": { "enum": ["SENSOR_FAULT", "COMMUNICATION_FAULT", "DATA_QUALITY"] } } } }
     },
     "AnomalyCleared": {
       "type": "object", "required": ["anomalyId", "assetId", "clearedAt", "clearedBy"], "additionalProperties": false,
       "properties": {
         "anomalyId": { "type": "string" }, "assetId": { "type": "string" },
         "clearedAt": { "type": "string", "format": "date-time" },
-        "clearedBy": { "enum": ["RULE", "MAINTENANCE_VERIFIED", "USER"] }
+        "clearedBy": { "enum": ["RULE", "MAINTENANCE_VERIFIED", "USER", "SENSOR_HEALTH"], "description": "SENSOR_HEALTH: usable data returned for an instrumentation anomaly." }
       }
     },
     "MaintenanceRecommended": {

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { ApiError, Badge, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -17,11 +18,20 @@ interface AssetDetail {
   sensorSlots: { key: string; parameterKey: string; classification: string }[];
 }
 interface LimitSet { version: number; designValue: number | null; warningLow: number | null; warningHigh: number | null; criticalLow: number | null; criticalHigh: number | null; expectedMin: number | null; expectedMax: number | null }
+interface SensorFinding { parameterKey: string; externalRef: string; status: string; category: string | null; explanation: string }
 interface Condition {
   condition: string;
+  operatingState: { mode: string; state: string; reason: string; evaluatedAt: string } | null;
+  sensorHealth: SensorFinding[] | null;
+  instrumentationIssues: number;
   rules: { ruleKey: string; name: string; scope: string; phase: string; lastOutcome: string | null; lastEvaluation: { evaluatedAt: string; simulation: boolean; explanation: string; reasons: string[]; operatingMode: string } | null }[];
 }
 interface Latest { parameters: { parameterKey: string | null; unit: string; latest: { measuredAt: string; value: unknown; quality: string } | null; stale: boolean; dataPoint: { externalRef: string } }[] }
+interface DetectionReadiness {
+  summary: { rules: number; ready: number; notApproved: number; requiresEngineeringConfiguration: number; requiresInstrumentation: number; notApplicable: number };
+  requiresEngineeringConfiguration: { kind: string; key: string; rules: string[] }[];
+  rules: { ruleKey: string; name: string; version: string; versionStatus: string; scope: string; approved: boolean; category: string; detectionMethod: string; severity: string; escalation: string[]; status: string; summary: string; gaps: { kind: string; key: string; detail: string; blocking: boolean }[] }[];
+}
 interface Procedure { procedureKey: string; title: string; equipmentTypes: string[] }
 interface Readiness { procedure: { key: string; version: string; status: string }; issuable: boolean; issuableInSimulation: boolean; gaps: { kind: string; key: string; blocking: boolean; detail: string }[] }
 interface Reference { id: string; referenceKey: string; title: string }
@@ -43,9 +53,10 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
   const { id } = await props.params;
   const session = await requireSession();
   const engineer = hasRole(session, 'HVAC_ENGINEER');
-  const [asset, condition, latest, procedures, references, events] = await Promise.all([
+  const [asset, condition, detection, latest, procedures, references, events] = await Promise.all([
     api<AssetDetail>(`/api/asset/v1/assets/${id}`),
     api<Condition>(`/api/monitoring/v1/assets/${id}/condition`),
+    api<DetectionReadiness>(`/api/monitoring/v1/assets/${id}/detection-readiness`),
     api<Latest>(`/api/telemetry/v1/assets/${id}/latest`),
     api<Procedure[]>('/api/assurance/v1/procedures'),
     api<Reference[]>('/api/asset/v1/references'),
@@ -81,7 +92,10 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
       )}
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card title={<>Condition {condition.ok && <Badge status={condition.data.condition} />}</>}>
+        <Card title={<>Condition {condition.ok && <Badge status={condition.data.condition} />} {condition.ok && condition.data.operatingState && <Badge status={condition.data.operatingState.state === 'UNKNOWN' ? 'UNKNOWN' : 'INFO'} label={`state ${condition.data.operatingState.state.toLowerCase()}`} title={condition.data.operatingState.reason} />}</>}>
+          {condition.ok && condition.data.instrumentationIssues > 0 && (
+            <p className="mb-2 rounded border border-info/30 bg-info/5 p-2 text-xs"><Link href={`/condition?kind=instrumentation`} className="font-medium text-brand hover:underline">{condition.data.instrumentationIssues} sensor or communication issue(s)</Link>: the condition of the affected parameters is unknown, not normal.</p>
+          )}
           {!condition.ok ? <ApiError result={condition} what="condition" /> : condition.data.rules.length === 0 ? <Empty>Not evaluated yet. Enable monitoring and send telemetry, or evaluate now.</Empty> : (
             <ul className="divide-y divide-line text-sm">
               {condition.data.rules.map((r) => (
@@ -112,6 +126,46 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
                 </tr>
               ))}
             </Table>
+          )}
+        </Card>
+
+        <Card title="Sensor health">
+          {!condition.ok ? <ApiError result={condition} what="sensor health" /> : !condition.data.sensorHealth?.length ? <Empty>No sensor health yet (no mapped sensors, or not evaluated since Phase 4).</Empty> : (
+            <Table head={['Parameter', 'Status', 'Detail']}>
+              {condition.data.sensorHealth.map((f) => (
+                <tr key={`${f.parameterKey}:${f.externalRef}`}>
+                  <Td>{f.parameterKey}<div className="text-xs text-muted">{f.externalRef}</div></Td>
+                  <Td><Badge status={f.status === 'OK' ? 'GOOD' : f.status === 'INACTIVE' ? 'UNKNOWN' : f.status === 'CALIBRATION_OVERDUE' ? 'UNCERTAIN' : 'BAD'} label={f.status.replaceAll('_', ' ').toLowerCase()} /></Td>
+                  <Td className="text-xs text-soft">{f.explanation}</Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+
+        <Card title="Detection readiness">
+          {!detection.ok ? <ApiError result={detection} what="detection readiness" /> : (
+            <div className="space-y-3 text-sm">
+              <p className="text-xs text-muted">{detection.data.summary.ready} of {detection.data.summary.rules} rules ready · {detection.data.summary.notApproved} not approved for this tenant · {detection.data.summary.requiresEngineeringConfiguration} need engineering configuration · {detection.data.summary.requiresInstrumentation} need sensors · {detection.data.summary.notApplicable} not applicable</p>
+              {detection.data.requiresEngineeringConfiguration.length > 0 && (
+                <div className="rounded border border-line bg-inset p-2 text-xs">
+                  <strong>Requires engineering configuration</strong> (approved values from OEM data or commissioning; nothing is defaulted):
+                  <ul className="ml-4 mt-1 list-disc">{detection.data.requiresEngineeringConfiguration.map((g) => <li key={`${g.kind}:${g.key}`}><span className="font-mono">{g.key}</span> ({g.kind.toLowerCase()}) for {g.rules.join(', ')}</li>)}</ul>
+                </div>
+              )}
+              <ul className="divide-y divide-line">
+                {detection.data.rules.filter((r) => r.status !== 'NOT_APPLICABLE').map((r) => (
+                  <li key={r.ruleKey} className="py-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{r.name}</span>
+                      <Badge status={r.status === 'READY' ? 'APPROVED' : r.status === 'NOT_APPROVED' ? 'SIMULATION' : 'NOT_EVALUABLE'} label={r.status.replaceAll('_', ' ').toLowerCase()} />
+                      <span className="text-xs text-muted">{r.ruleKey} v{r.version} · {r.category.replaceAll('_', ' ').toLowerCase()} · {r.detectionMethod.toLowerCase()}{r.escalation.length ? ` · escalates to ${r.escalation.join(', ')}` : ''}</span>
+                    </div>
+                    {r.gaps.length > 0 && <ul className="ml-4 mt-1 list-disc text-xs text-soft">{r.gaps.map((g) => <li key={`${g.kind}:${g.key}`}><span className="font-mono">{g.kind}</span> {g.detail}{g.blocking ? '' : ' (not blocking)'}</li>)}</ul>}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </Card>
 
