@@ -17,3 +17,4 @@ export * from './detection';
 export * from './baseline';
 export * from './confidence';
 export * from './replay';
+export * from './alerts';

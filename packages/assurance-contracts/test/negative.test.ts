@@ -106,6 +106,32 @@ describe('domain event schema rejects', () => {
     const c = clone(base); c.data.category = 'DIFFERENTIAL_PRESSURE';
     expect(validate('domainEvent', c).valid).toBe(false);
   });
+  const alertEvent = (type: string, data: Record<string, unknown>) => ({ ...clone(events0[2]), type: `hvactor.assurance.${type}.v1`, subject: 'alert-0001', data });
+  it('condition alert events: a created alert must say whether people were told', () => {
+    const data = {
+      alertId: 'alert-0001', anomalyId: 'anom-0001', assetId: 'asset-ahu-001', componentId: null, severity: 'WARNING', kind: 'EQUIPMENT',
+      title: 'Illustrative alert', repeatOfAlertId: null, policyVersion: null, notification: { status: 'SENT', recipientRoles: ['MAINTENANCE_SUPERVISOR'], reason: null },
+    };
+    expect(validate('domainEvent', alertEvent('ConditionAlertCreated', data)).valid).toBe(true);
+    const { notification: _n, ...noNotification } = data;
+    expect(validate('domainEvent', alertEvent('ConditionAlertCreated', noNotification)).valid).toBe(false);
+    expect(validate('domainEvent', alertEvent('ConditionAlertCreated', { ...data, kind: 'MECHANICAL' })).valid).toBe(false);
+  });
+  it('an assignment names a user or a role queue, not both and not neither', () => {
+    const base = { alertId: 'alert-0001', assetId: 'asset-ahu-001', assignedBy: 'user-s' };
+    expect(validate('domainEvent', alertEvent('ConditionAlertAssigned', { ...base, assignedTo: 'user-t', assignedRole: null })).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('ConditionAlertAssigned', { ...base, assignedTo: null, assignedRole: 'TECHNICIAN' })).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('ConditionAlertAssigned', { ...base, assignedTo: 'user-t', assignedRole: 'TECHNICIAN' })).valid).toBe(false);
+    expect(validate('domainEvent', alertEvent('ConditionAlertAssigned', { ...base, assignedTo: null, assignedRole: null })).valid).toBe(false);
+  });
+  it('a resolution is one of the stated kinds; escalation has a level of at least one', () => {
+    const r = { alertId: 'alert-0001', anomalyId: 'anom-0001', assetId: 'asset-ahu-001', resolvedAt: '2027-01-05T08:00:00.000Z' };
+    expect(validate('domainEvent', alertEvent('ConditionAlertResolved', { ...r, resolution: 'CONDITION_CLEARED' })).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('ConditionAlertResolved', { ...r, resolution: 'FIXED' })).valid).toBe(false);
+    const e = { alertId: 'alert-0001', assetId: 'asset-ahu-001', escalatedBy: 'POLICY', notifyRoles: ['HVAC_ENGINEER'], reason: 'Illustrative' };
+    expect(validate('domainEvent', alertEvent('ConditionAlertEscalated', { ...e, level: 1 })).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('ConditionAlertEscalated', { ...e, level: 0 })).valid).toBe(false);
+  });
 });
 
 describe('canonical JSON', () => {

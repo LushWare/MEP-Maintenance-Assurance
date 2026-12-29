@@ -35,7 +35,7 @@ Sensor health stays with the operands. A fault on the suction sensor raises a SE
 
 ## Deduplication and repeated anomalies
 
-Two rules that detect the same condition are two separate anomalies, each with its own dedupe key (`<assetId>:<ruleKey>`). Milestone 2 does not merge anomalies across rules. Grouping related alerts for the user is part of the alert centre (Milestone 3), where it can be shown without changing what was detected.
+Two rules that detect the same condition are two separate anomalies, each with its own dedupe key (`<assetId>:<ruleKey>`). Milestone 2 does not merge anomalies across rules. The alert centre (Milestone 3) groups alerts per equipment and correlates related ones, without changing what was detected; see [condition-alert-management.md](condition-alert-management.md).
 
 A rule that raises again after its anomaly cleared is linked to the earlier one (see [anomaly-classification.md](anomaly-classification.md), recurrence).
 

@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 import { EVENT_HANDLERS, EVENT_TYPES, EventConsumer, ServiceKitModule, type DomainEvent, type EventHandlerMap } from '@tscrm/service-kit';
+import { AlertScheduler } from './alerts/alert.scheduler';
+import { AlertCentreController, AlertsController } from './alerts/alerts.controller';
+import { AlertsService } from './alerts/alerts.service';
 import { AnomaliesController } from './anomalies/anomalies.controller';
 import { BaselinesController } from './baselines/baselines.controller';
 import { BaselinesService } from './baselines/baselines.service';
@@ -15,7 +18,7 @@ import { RulesService } from './rules/rules.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'monitoring-service' })],
-  controllers: [RulesController, EvaluationController, AnomaliesController, BaselinesController],
+  controllers: [RulesController, EvaluationController, AnomaliesController, BaselinesController, AlertsController, AlertCentreController],
   providers: [
     RuleCatalogueSync,
     RulesService,
@@ -25,6 +28,8 @@ import { RulesService } from './rules/rules.service';
     EvaluationService,
     ConditionService,
     EvaluationScheduler,
+    AlertsService,
+    AlertScheduler,
     EventConsumer,
     {
       provide: EVENT_HANDLERS,

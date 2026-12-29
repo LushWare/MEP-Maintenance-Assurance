@@ -40,5 +40,48 @@ export interface RecordRow {
   id: string; recordNumber: string; assetId: string; triggerKind: string; executionStatus: string; verificationStatus: string; outcomeStatus: string;
   assuranceStatus: string; engineeringReviewRequired: boolean; createdAt: string; sealedAt: string | null;
   procedureVersion: { version: string; status: string; procedure: { procedureKey: string; title: string } };
+  /** Phase 4 M3: the recommendation the record carries out, and its FSM work orders. */
+  recommendationId?: string | null;
+  workOrderLinks?: { fsm: string; fsmJobId: string; fsmJobNumber: string | null; fsmStatus: string | null; lastSyncedAt: string | null }[];
 }
+
+// ------------------------------------------------------------------ condition alerts (Phase 4 M3)
+
+export interface AlertRow {
+  id: string; assetId: string; componentId: string | null; anomalyId: string | null; severity: string; status: string; stage: string; kind: string;
+  title: string; message: string; groupKey: string | null; repeatOfAlertId: string | null; acknowledgedAt: string | null; acknowledgedBy: string | null;
+  assignedTo: string | null; assignedRole: string | null; assignedAt: string | null; escalationLevel: number; escalatedAt: string | null;
+  resolution: string | null; resolvedAt: string | null; closedAt: string | null; closedBy: string | null; closureNote: string | null;
+  lastNotifiedAt: string | null; nextReminderAt: string | null; nextEscalationAt: string | null; createdAt: string;
+  anomaly: { id: string; status: string; severity: string; category: string; detectionMethod: string; parameterKeys: string[]; confidence: string | null; occurrence: number; reviewOutcome: string | null; raisedAt: string; clearedAt: string | null; clearedBy: string | null } | null;
+}
+export interface AlertGroup {
+  groupKey: string; assetId: string; componentId: string | null; count: number; bySeverity: Record<string, number>; highest: string; kinds: string[];
+  unacknowledged: number; escalated: number; oldestAt: string; alertIds: string[];
+}
+export interface AlertNotification {
+  id: string; kind: string; status: string; channel: string; recipientRoles: string[]; recipientUserIds: string[]; message: string; reason: string | null; createdAt: string;
+  alert?: { id: string; title: string; severity: string; status: string; kind: string; assetId: string };
+}
+export interface AlertEventRow { seq: number; eventType: string; fromStatus: string | null; toStatus: string | null; actorId: string; payload: unknown; occurredAt: string }
+export interface AlertDetail extends Omit<AlertRow, 'anomaly'> {
+  resolutionMeaning: string | null;
+  anomaly: (NonNullable<AlertRow['anomaly']> & {
+    confidenceFactors: { level: string; factor: string }[] | null; previousOccurrenceId: string | null; conditionSince: string; operatingMode: string | null; operatingState: string | null;
+    observed: Record<string, { value: unknown; unit?: string; newestAt?: string; sampleCount?: number }>; latestObserved: Record<string, { value: unknown; unit?: string; newestAt?: string }> | null;
+    limitsUsed: Record<string, { value: number; unit?: string; level?: string; kind?: string; version?: string | number }>; explanation: string; interpretation: string | null; recommendedAction: string | null;
+    ruleVersionId: string | null; rule: { ruleKey: string; name: string } | null;
+  }) | null;
+  events: AlertEventRow[];
+  historyIntegrity: { valid: boolean; brokenAt: number | null };
+  notifications: AlertNotification[];
+  assignments: { id: string; assignedTo: string | null; assignedRole: string | null; assignedBy: string; note: string | null; createdAt: string }[];
+  acknowledgements: { userId: string; comment: string | null; acknowledgedAt: string }[];
+  repeatOf: { id: string; createdAt: string; resolvedAt: string | null; status: string } | null;
+  correlations: { alertId: string; reason: string; alert: { id: string; title: string; severity: string; kind: string; status: string; createdAt: string } }[];
+  condition: { operatingMode: string; operatingState: string; modeReason: string; evaluatedAt: string } | null;
+  effectivePolicy: { version: number | null; configured: boolean; notifyRoles: string[]; reminderIntervalSeconds?: number | null; suppressRepeatWithinSeconds?: number | null; escalation?: { afterSeconds: number; notifyRoles: string[] }[] };
+}
+export interface AlertResponder { userId: string; email: string | null; roles: string[]; lastSeenAt: string }
+export interface AlertPolicyVersion { id: string; version: number; document: { severities: Record<string, unknown> }; changeNote: string; createdBy: string; createdAt: string }
 export interface HealthResponse { gateway: 'ok'; services: Record<string, { status: 'ok' | 'down'; detail?: unknown }> }

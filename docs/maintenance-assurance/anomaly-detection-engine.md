@@ -1,6 +1,6 @@
 # Anomaly detection engine (Phase 4, Milestones 1 and 2)
 
-The engine turns telemetry, asset context and approved engineering content into anomaly records that can be audited. It is the Phase 1 rule engine extended, not a second engine (ADR-046). Threshold rules are covered in [threshold-detection.md](threshold-detection.md), trends in [trend-detection.md](trend-detection.md), baselines in [baseline-management.md](baseline-management.md), combinations and derived parameters in [multi-parameter-rules.md](multi-parameter-rules.md), and confidence, review and recurrence in [anomaly-classification.md](anomaly-classification.md). The service layout is in [phase-4-architecture.md](phase-4-architecture.md).
+The engine turns telemetry, asset context and approved engineering content into anomaly records that can be audited. It is the Phase 1 rule engine extended, not a second engine (ADR-046). Threshold rules are covered in [threshold-detection.md](threshold-detection.md), trends in [trend-detection.md](trend-detection.md), baselines in [baseline-management.md](baseline-management.md), combinations and derived parameters in [multi-parameter-rules.md](multi-parameter-rules.md), confidence, review and recurrence in [anomaly-classification.md](anomaly-classification.md), and the alerts anomalies cause in [condition-alert-management.md](condition-alert-management.md). The service layout is in [phase-4-architecture.md](phase-4-architecture.md).
 
 ## What a rule may do
 
@@ -92,7 +92,7 @@ There is at most one open (ACTIVE or ACKNOWLEDGED) anomaly per dedupe key, enfor
 - Rule anomalies use the key `<assetId>:<ruleKey>`.
 - Sensor-health anomalies use `<assetId>:sensor:<subjectKey>`.
 
-Seeing the condition again increments `detection_count`; it never creates a second row. Once the anomaly has closed, a new one with the same key is a new occurrence, linked to the previous one. Anomalies of different rules are not merged; grouping related alerts is part of the alert centre (Milestone 3).
+Seeing the condition again increments `detection_count`; it never creates a second row. Once the anomaly has closed, a new one with the same key is a new occurrence, linked to the previous one. Anomalies of different rules are not merged; the alert centre groups and correlates their alerts without merging them (Milestone 3).
 
 ## Classification
 

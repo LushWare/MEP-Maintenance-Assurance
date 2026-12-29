@@ -261,6 +261,26 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** An engineer approving a rule needs to know how it would have behaved on real data. **Decision.** `replayRule` evaluates a rule version at fixed steps over stored telemetry with the live engine, mode logic and persistence, and reports outcomes, episodes and NOT_EVALUABLE reasons. It writes nothing. It is limited to 5 000 steps and 90 days of telemetry, assumes no maintenance periods, uses the values approved now, and refuses rules based on maintenance, runtime, cycle or event history. Derived parameters are computed by pairing operand readings within `MONITORING_DERIVATION_ALIGNMENT_SECONDS`, a platform data-handling setting like the run-status age, not an engineering value. **Consequences.** Rule approval can rest on observed behaviour, and the limits of that evidence are stated in every result. History-dependent rules still need judgement.
 
+### ADR-057: An alert is a separate record, one per anomaly; repeats are notifications
+
+**Context.** The brief separates anomalies (conditions) from alerts (requests for attention) and asks for no duplicate alerts, while one anomaly may notify many times. Phase 1 had one minimal alert per anomaly. **Decision.** The existing `alerts` table is extended, with one alert per anomaly (unique index). Reminders, escalations, assignments and recovery notices are rows in an append-only `alert_notifications` table, including suppressed ones and why. Alert status holds only what moves forward (OPEN, ACKNOWLEDGED, RESOLVED, CLOSED). Assignment and escalation are attributes, and the lifecycle stage the brief lists (New … Closed) is derived from them. Alert history is append-only and hash-chained, like the anomaly history. **Consequences.** No duplicate alert can exist for one condition, and every notification is auditable. An alert can be assigned and escalated at once without a combined status. Escalation level and severity are kept apart.
+
+### ADR-058: An alert resolves only when its anomaly closes
+
+**Context.** If people could resolve or close alerts freely, an active condition could disappear from view while the equipment is still abnormal, and a cleared condition could look like a maintenance success. **Decision.** An alert resolves when its anomaly closes, with a resolution saying how: condition cleared, instrumentation restored, dismissed as a false positive, or resolved by verified maintenance. Only the last is a maintenance outcome, and the wording says so. `POST /alerts/:id/resolve` is refused while the condition is detected. The way for a person to end an open condition is the anomaly review (ADR-054). Closing is a separate step after resolution, with a note. **Consequences.** The alert list never hides a detected condition, and "resolved" never claims more than happened. A user who believes an alert is wrong must say so on the evidence, as a reviewed false positive.
+
+### ADR-059: Notification timing is a versioned tenant policy with no defaults
+
+**Context.** The brief asks for configurable notification intervals, duplicate suppression and escalation rules. Any built-in interval would be an invented value. **Decision.** `alert_policies` stores append-only versions of a per-severity document: who is told, reminder interval, repeat window, and up to five escalation steps. A facility manager or supervisor sets it with a change note. Absent values switch the action off. A severity not listed notifies alert handlers once. A scheduler applies due reminders and steps from times stored on each alert. Automatic escalation stops on acknowledgement, and after downtime only the highest overdue step is applied. **Consequences.** Nothing repeats or escalates until a tenant decides how. The policy history shows who changed what and why. The scheduler's one-minute resolution bounds the shortest policy time.
+
+### ADR-060: Assignees come from a directory of people who used the alert centre
+
+**Context.** Assignment needs a list of people, but users and roles live in Supabase Auth, and the services do not hold its admin key. **Decision.** Monitoring-service keeps `alert_responders`: user id, email and roles copied from the verified token whenever a user works in the alert centre. A person can be assigned only if they are in it with a technician, supervisor or engineer role. Role queues need no directory. **Consequences.** No service needs the Supabase service-role key, and assignment never names an unknown user. A person who has never opened the alert centre cannot be assigned yet, and role changes show at their next visit. A proper user directory belongs to a later identity integration.
+
+### ADR-061: Notifications are delivered in the application; events allow other channels later
+
+**Context.** The brief asks for real-time and recovery notifications. The product has no email, SMS or push service, and adding one is a provider decision. **Decision.** Notifications are recorded and shown in the application ("Notifications for you", the alert detail). Six outbox events (`ConditionAlertCreated`, `…Acknowledged`, `…Assigned`, `…Escalated`, `…Resolved`, `…Closed`) are published with no subscriber yet. **Consequences.** The alert centre works without an external provider, and a delivery service can later subscribe to the events without changing it. Until then, people must look at the application to be told.
+
 ---
 
 ## Alternatives considered
@@ -350,3 +370,9 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 054 | Let users edit or delete wrong anomalies | Destroys evidence; the review records the judgement instead. |
 | 055 | A recurrence window now | It is an engineering value; deferred to Milestone 6 as an approved setting. |
 | 056 | Replay maintenance periods and past approvals | Needs reconstructing inspections, overrides and limit histories for past times; stated as a limit instead. |
+| 057 | A new alert for each reminder or repeat | Duplicates the condition; counts of alerts would no longer mean anything. |
+| 057 | ASSIGNED and ESCALATED as statuses | An alert can be both; a single status would lose one of them. |
+| 058 | Let users resolve or close open alerts | Hides a condition that is still detected. |
+| 059 | Default intervals and escalation times | Invented values; each organisation's response times differ. |
+| 060 | Read users from Supabase Auth with the service-role key | Spreads the most powerful key to a domain service. |
+| 061 | Add an email or SMS provider now | A provider and data-processing decision outside this milestone. |

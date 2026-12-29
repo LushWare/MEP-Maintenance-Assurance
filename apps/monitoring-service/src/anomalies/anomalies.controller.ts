@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiQuery, ApiTags } fr
 import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { ANOMALY_CATEGORIES, ANOMALY_REVIEW_OUTCOMES, CONFIDENCE_LEVELS, DETECTION_METHODS, INSTRUMENTATION_CATEGORIES, type AnomalyReviewOutcome } from '@tscrm/assurance-contracts';
 import { CurrentPrincipal, EVENT_TYPES, OutboxService, PrismaService, Roles, type Principal } from '@tscrm/service-kit';
+import { AlertsService } from '../alerts/alerts.service';
 import { appendAnomalyEvent, historyIntegrity } from './anomaly-history';
 
 class AcknowledgeDto {
@@ -23,7 +24,7 @@ const pick = <T extends string>(all: readonly T[], v?: string): T | undefined =>
 @ApiBearerAuth()
 @Controller('v1/anomalies')
 export class AnomaliesController {
-  constructor(private readonly prisma: PrismaService, private readonly outbox: OutboxService) {}
+  constructor(private readonly prisma: PrismaService, private readonly outbox: OutboxService, private readonly alerts: AlertsService) {}
 
   /** Open anomalies by default (ACTIVE, ACKNOWLEDGED). `kind=equipment|instrumentation` separates equipment conditions from sensor and communication faults. */
   @Get()
@@ -118,9 +119,9 @@ export class AnomaliesController {
         data: { reviewOutcome: dto.outcome, reviewedBy: p.id, reviewedAt, reviewNotes: notes, ...(dismiss ? { status: 'DISMISSED', clearedAt: now, clearedBy: 'USER' } : {}) },
       });
       if (dismiss) {
-        await tx.alert.updateMany({ where: { anomalyId: id, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: now } });
         await appendAnomalyEvent(tx, p.companyId, id, { eventType: 'DISMISSED', fromStatus: a.status, toStatus: 'DISMISSED', actorId: p.id, occurredAt: reviewedAt, payload: { reason: 'FALSE_POSITIVE', notes } });
         await this.outbox.add(tx, { type: EVENT_TYPES.AnomalyCleared, module: 'condition-monitoring', companyId: p.companyId, subject: id, data: { anomalyId: id, assetId: a.assetId, clearedAt: now.toISOString(), clearedBy: 'USER' } });
+        await this.alerts.resolveForAnomaly(tx, p.companyId, id, 'USER', now, p.id);
       }
       return updated;
     });
@@ -134,13 +135,15 @@ export class AnomaliesController {
       const a = await tx.anomaly.findFirst({ where: { id, companyId: p.companyId }, include: { alerts: true } });
       if (!a) throw new NotFoundException('Anomaly not found');
       if (a.status !== 'ACTIVE') throw new ConflictException(`Anomaly is ${a.status}`);
-      for (const alert of a.alerts) {
-        if (alert.status === 'RESOLVED') continue;
-        await tx.alertAcknowledgement.create({ data: { companyId: p.companyId, alertId: alert.id, userId: p.id, comment: dto.comment ?? null } });
-        await tx.alert.update({ where: { id: alert.id }, data: { status: 'ACKNOWLEDGED' } });
+      // Through the alert centre, so each alert's history records it; the first one acknowledges the anomaly.
+      const comment = dto.comment?.trim() || null;
+      for (const alert of a.alerts) if (alert.status === 'OPEN') await this.alerts.acknowledgeInTx(tx, p, alert, comment);
+      const after = await tx.anomaly.findUniqueOrThrow({ where: { id } });
+      if (after.status === 'ACTIVE') {
+        await appendAnomalyEvent(tx, p.companyId, id, { eventType: 'ACKNOWLEDGED', fromStatus: 'ACTIVE', toStatus: 'ACKNOWLEDGED', actorId: p.id, payload: { comment, roles: [...p.roles] } });
+        return tx.anomaly.update({ where: { id }, data: { status: 'ACKNOWLEDGED' } });
       }
-      await appendAnomalyEvent(tx, p.companyId, id, { eventType: 'ACKNOWLEDGED', fromStatus: 'ACTIVE', toStatus: 'ACKNOWLEDGED', actorId: p.id, payload: { comment: dto.comment ?? null, roles: [...p.roles] } });
-      return tx.anomaly.update({ where: { id }, data: { status: 'ACKNOWLEDGED' } });
+      return after;
     });
   }
 }

@@ -33,6 +33,7 @@ import {
 } from '@tscrm/assurance-core';
 import { EVENT_TYPES, OutboxService, Prisma, PrismaService, ServiceClient } from '@tscrm/service-kit';
 import type { OperatingState } from '@tscrm/assurance-contracts';
+import { AlertsService } from '../alerts/alerts.service';
 import { appendAnomalyEvent, SYSTEM_ACTOR } from '../anomalies/anomaly-history';
 import { RulesService, type EffectiveRule } from '../rules/rules.service';
 import { AssetDataService, RUN_STATUS_MAX_AGE_SECONDS, type AssetParameter } from './asset-data.service';
@@ -80,6 +81,7 @@ export class EvaluationService {
     private readonly rules: RulesService,
     private readonly outbox: OutboxService,
     private readonly data: AssetDataService,
+    private readonly alerts: AlertsService,
   ) {}
 
   /** Coalesces concurrent requests for the same asset in this process. */
@@ -349,7 +351,7 @@ export class EvaluationService {
             occurrence: previous ? previous.occurrence + 1 : 1,
           },
         });
-        await tx.alert.create({ data: { companyId, anomalyId: anomaly.id, assetId, severity, title: e.rule.name, message: ev.explanation } });
+        await this.alerts.raiseForAnomaly(tx, companyId, { id: anomaly.id, assetId, componentId: anomaly.componentId, severity, category: cls.category, detectionMethod: cls.detectionMethod, parameterKeys: cls.parameterKeys, previousOccurrenceId: anomaly.previousOccurrenceId }, { title: e.rule.name, message: ev.explanation }, at, causationId);
         await appendAnomalyEvent(tx, companyId, anomaly.id, {
           eventType: 'DETECTED',
           toStatus: 'ACTIVE',
@@ -396,7 +398,7 @@ export class EvaluationService {
         });
       } else if (transition === 'CLEARED' && open) {
         await tx.anomaly.update({ where: { id: open.id }, data: { status: 'CLEARED', clearedAt: at, clearedBy: 'RULE', lastEvaluatedAt: at, dataUnknownSince: null } });
-        await tx.alert.updateMany({ where: { anomalyId: open.id, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: at } });
+        await this.alerts.resolveForAnomaly(tx, companyId, open.id, 'RULE', at, undefined, causationId);
         await appendAnomalyEvent(tx, companyId, open.id, {
           eventType: 'CLEARED', fromStatus: open.status, toStatus: 'CLEARED', occurredAt: at,
           payload: { clearedBy: 'RULE', clearCondition: e.rule.clearCondition ? 'TRUE' : null, observed: ev.observed, explanation: ev.explanation, note: 'The condition no longer holds. This is not a verified maintenance outcome.' },
@@ -427,7 +429,7 @@ export class EvaluationService {
           await appendAnomalyEvent(tx, companyId, open.id, { eventType: 'CONFIDENCE_CHANGED', occurredAt: at, payload: { from: open.confidence, to: conf.level, factors: conf.factors } });
         }
         if (escalate) {
-          await tx.alert.updateMany({ where: { anomalyId: open.id, status: { not: 'RESOLVED' } }, data: { severity } });
+          await this.alerts.severityRaised(tx, companyId, open.id, severity, at);
           await appendAnomalyEvent(tx, companyId, open.id, {
             eventType: 'SEVERITY_ESCALATED', occurredAt: at,
             payload: { from: open.severity, to: severity, escalatedBy: sev?.escalatedBy ?? null, limitsUsed: sev?.limitsUsed ?? {}, observed: ev.observed },
@@ -500,7 +502,7 @@ export class EvaluationService {
             explanation,
           },
         });
-        await tx.alert.create({ data: { companyId, anomalyId: anomaly.id, assetId, severity: f.severity, title: instrumentationTitle(f), message: explanation } });
+        await this.alerts.raiseForAnomaly(tx, companyId, { id: anomaly.id, assetId, componentId: null, severity: f.severity, category: f.category, detectionMethod: 'SENSOR_HEALTH', parameterKeys: f.parameterKeys, previousOccurrenceId: null }, { title: instrumentationTitle(f), message: explanation }, at, causationId);
         await appendAnomalyEvent(tx, companyId, anomaly.id, { eventType: 'DETECTED', toStatus: 'ACTIVE', occurredAt: at, payload: { ...observed, category: f.category, detectionMethod: 'SENSOR_HEALTH', explanation } });
         await this.outbox.add(tx, {
           type: EVENT_TYPES.AnomalyDetected,
@@ -516,7 +518,7 @@ export class EvaluationService {
       for (const a of open) {
         if (a.subjectKey && current.has(a.subjectKey)) continue;
         await tx.anomaly.update({ where: { id: a.id }, data: { status: 'CLEARED', clearedAt: at, clearedBy: 'SENSOR_HEALTH', lastEvaluatedAt: at } });
-        await tx.alert.updateMany({ where: { anomalyId: a.id, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: at } });
+        await this.alerts.resolveForAnomaly(tx, companyId, a.id, 'SENSOR_HEALTH', at, undefined, causationId);
         await appendAnomalyEvent(tx, companyId, a.id, { eventType: 'CLEARED', fromStatus: a.status, toStatus: 'CLEARED', occurredAt: at, payload: { clearedBy: 'SENSOR_HEALTH', note: 'Usable data returned (or the data point is no longer mapped or active).' } });
         await this.outbox.add(tx, { type: EVENT_TYPES.AnomalyCleared, module: 'condition-monitoring', companyId, subject: a.id, causationId, data: { anomalyId: a.id, assetId, clearedAt: at.toISOString(), clearedBy: 'SENSOR_HEALTH' } });
         out.push({ subjectKey: a.subjectKey ?? a.id, status: 'OK', transition: 'CLEARED' });

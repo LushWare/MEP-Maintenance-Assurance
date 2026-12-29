@@ -131,7 +131,7 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
             <ul className="divide-y divide-line text-sm">
               {a.alerts.map((al) => (
                 <li key={al.id} className="py-2">
-                  <div className="flex flex-wrap items-center gap-2"><Badge status={al.severity} /><Badge status={al.status} /><span>{al.title}</span><span className="text-xs text-muted">{fmtDate(al.createdAt)}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><Badge status={al.severity} /><Badge status={al.status} /><Link href={`/alerts/${al.id}`} className="hover:underline">{al.title}</Link><span className="text-xs text-muted">{fmtDate(al.createdAt)}</span></div>
                   {al.acknowledgements.map((k) => <p key={k.acknowledgedAt} className="mt-1 text-xs text-soft">Acknowledged {fmtDate(k.acknowledgedAt)}{k.comment ? `: ${k.comment}` : ''}</p>)}
                 </li>
               ))}

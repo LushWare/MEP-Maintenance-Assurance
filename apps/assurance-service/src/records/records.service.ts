@@ -118,6 +118,9 @@ export class RecordsService {
         id: true, recordNumber: true, assetId: true, triggerKind: true, executionStatus: true, verificationStatus: true,
         outcomeStatus: true, assuranceStatus: true, engineeringReviewRequired: true, createdAt: true, sealedAt: true,
         procedureVersion: { select: { version: true, status: true, procedure: { select: { procedureKey: true, title: true } } } },
+        // Phase 4: lets the alert centre follow anomaly -> recommendation -> record -> work order.
+        recommendationId: true,
+        workOrderLinks: { select: { fsm: true, fsmJobId: true, fsmJobNumber: true, fsmStatus: true, lastSyncedAt: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 200,

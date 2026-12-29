@@ -22,7 +22,13 @@
         "hvactor.assurance.MaintenanceVerified.v1",
         "hvactor.assurance.AssuranceOutcomeGenerated.v1",
         "hvactor.assurance.EngineeringKnowledgeApproved.v1",
-        "hvactor.assurance.AssetEventRecorded.v1"
+        "hvactor.assurance.AssetEventRecorded.v1",
+        "hvactor.assurance.ConditionAlertCreated.v1",
+        "hvactor.assurance.ConditionAlertAcknowledged.v1",
+        "hvactor.assurance.ConditionAlertAssigned.v1",
+        "hvactor.assurance.ConditionAlertEscalated.v1",
+        "hvactor.assurance.ConditionAlertResolved.v1",
+        "hvactor.assurance.ConditionAlertClosed.v1"
       ]
     },
     "source": { "description": "Emitting module, e.g. assurance-service/condition-monitoring", "type": "string" },
@@ -46,9 +52,68 @@
     { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceVerified.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceVerified" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.AssuranceOutcomeGenerated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssuranceOutcomeGenerated" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.EngineeringKnowledgeApproved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/EngineeringKnowledgeApproved" } } } },
-    { "if": { "properties": { "type": { "const": "hvactor.assurance.AssetEventRecorded.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssetEventRecorded" } } } }
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AssetEventRecorded.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssetEventRecorded" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertCreated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertCreated" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertAcknowledged.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertAcknowledged" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertAssigned.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertAssigned" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertEscalated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertEscalated" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertResolved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertResolved" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertClosed.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertClosed" } } } }
   ],
   "$defs": {
+    "ConditionAlertCreated": {
+      "description": "A condition alert was raised for an anomaly (Phase 4). notification says whether people were told, or why not.",
+      "type": "object", "required": ["alertId", "anomalyId", "assetId", "severity", "kind", "title", "notification"], "additionalProperties": false,
+      "properties": {
+        "alertId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] }, "assetId": { "type": "string" }, "componentId": { "type": ["string", "null"] },
+        "severity": { "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "kind": { "enum": ["EQUIPMENT", "TREND", "SENSOR", "COMMUNICATION", "MAINTENANCE_DUE"] },
+        "title": { "type": "string" },
+        "repeatOfAlertId": { "type": ["string", "null"] },
+        "policyVersion": { "type": ["integer", "null"] },
+        "notification": {
+          "type": "object", "required": ["status", "recipientRoles"], "additionalProperties": false,
+          "properties": { "status": { "enum": ["SENT", "SUPPRESSED"] }, "recipientRoles": { "type": "array", "items": { "type": "string" } }, "reason": { "type": ["string", "null"] } }
+        }
+      }
+    },
+    "ConditionAlertAcknowledged": {
+      "type": "object", "required": ["alertId", "assetId", "acknowledgedBy", "acknowledgedAt"], "additionalProperties": false,
+      "properties": { "alertId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] }, "assetId": { "type": "string" }, "acknowledgedBy": { "type": "string" }, "acknowledgedAt": { "type": "string", "format": "date-time" } }
+    },
+    "ConditionAlertAssigned": {
+      "description": "Exactly one of assignedTo (a user) and assignedRole (a role queue).",
+      "type": "object", "required": ["alertId", "assetId", "assignedTo", "assignedRole", "assignedBy"], "additionalProperties": false,
+      "properties": {
+        "alertId": { "type": "string" }, "assetId": { "type": "string" },
+        "assignedTo": { "type": ["string", "null"] }, "assignedRole": { "enum": ["TECHNICIAN", "MAINTENANCE_SUPERVISOR", "HVAC_ENGINEER", null] }, "assignedBy": { "type": "string" }
+      },
+      "oneOf": [
+        { "properties": { "assignedTo": { "type": "string" }, "assignedRole": { "const": null } } },
+        { "properties": { "assignedTo": { "const": null }, "assignedRole": { "type": "string" } } }
+      ]
+    },
+    "ConditionAlertEscalated": {
+      "type": "object", "required": ["alertId", "assetId", "level", "escalatedBy", "notifyRoles", "reason"], "additionalProperties": false,
+      "properties": {
+        "alertId": { "type": "string" }, "assetId": { "type": "string" }, "level": { "type": "integer", "minimum": 1 },
+        "escalatedBy": { "description": "A user id, or POLICY for an automatic step.", "type": "string" },
+        "notifyRoles": { "type": "array", "items": { "type": "string" } }, "reason": { "type": "string" }
+      }
+    },
+    "ConditionAlertResolved": {
+      "description": "Only RESOLVED_BY_MAINTENANCE refers to verified maintenance; a cleared condition is not a maintenance success.",
+      "type": "object", "required": ["alertId", "assetId", "resolution", "resolvedAt"], "additionalProperties": false,
+      "properties": {
+        "alertId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] }, "assetId": { "type": "string" },
+        "resolution": { "enum": ["CONDITION_CLEARED", "INSTRUMENTATION_RESTORED", "DISMISSED_FALSE_POSITIVE", "RESOLVED_BY_MAINTENANCE"] },
+        "resolvedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ConditionAlertClosed": {
+      "type": "object", "required": ["alertId", "assetId", "closedBy", "closedAt"], "additionalProperties": false,
+      "properties": { "alertId": { "type": "string" }, "assetId": { "type": "string" }, "closedBy": { "type": "string" }, "closedAt": { "type": "string", "format": "date-time" } }
+    },
     "TelemetryReceived": {
       "description": "Per accepted batch, not per reading (per-reading events would flood the queue).",
       "type": "object", "required": ["gatewayId", "batchId", "accepted", "rejected", "duplicates", "assetIds", "maxMeasuredAt"], "additionalProperties": false,

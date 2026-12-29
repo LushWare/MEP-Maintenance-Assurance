@@ -335,6 +335,39 @@ enum AlertStatus {
   OPEN
   ACKNOWLEDGED
   RESOLVED
+  /// Phase 4: a person closed the resolved alert.
+  CLOSED
+}
+
+/// What a condition alert is about (Phase 4, Milestone 3), from the anomaly's category and method.
+enum AlertKind {
+  EQUIPMENT
+  TREND
+  SENSOR
+  COMMUNICATION
+  MAINTENANCE_DUE
+}
+
+/// Why an alert was resolved. Only RESOLVED_BY_MAINTENANCE refers to verified maintenance.
+enum AlertResolution {
+  CONDITION_CLEARED
+  INSTRUMENTATION_RESTORED
+  DISMISSED_FALSE_POSITIVE
+  RESOLVED_BY_MAINTENANCE
+}
+
+enum AlertNotificationKind {
+  INITIAL
+  REMINDER
+  ESCALATION
+  SEVERITY_RAISED
+  ASSIGNMENT
+  RECOVERY
+}
+
+enum AlertNotificationStatus {
+  SENT
+  SUPPRESSED
 }
 
 enum TriggerKind {
@@ -1748,23 +1781,152 @@ model AssetConditionState {
   @@map("asset_condition_states")
 }
 
+/// A condition alert: the request for attention an anomaly causes (Phase 4, Milestone 3). One per
+/// anomaly; repeated notifications are alert_notifications, never new alerts.
 model Alert {
-  id         String      @id @default(uuid())
-  companyId  String      @map("company_id")
-  anomalyId  String?     @map("anomaly_id")
-  assetId    String      @map("asset_id")
-  severity   Severity
-  status     AlertStatus @default(OPEN)
-  title      String
-  message    String
-  createdAt  DateTime    @default(now()) @map("created_at")
-  resolvedAt DateTime?   @map("resolved_at")
+  id               String           @id @default(uuid())
+  companyId        String           @map("company_id")
+  anomalyId        String?          @unique @map("anomaly_id")
+  assetId          String           @map("asset_id")
+  componentId      String?          @map("component_id")
+  severity         Severity
+  status           AlertStatus      @default(OPEN)
+  kind             AlertKind        @default(EQUIPMENT)
+  title            String
+  message          String
+  /// asset:component, for grouping in the alert centre.
+  groupKey         String?          @map("group_key")
+  /// The previous occurrence's alert when this one repeats it within the policy's repeat window.
+  repeatOfAlertId  String?          @map("repeat_of_alert_id")
+  acknowledgedAt   DateTime?        @map("acknowledged_at")
+  acknowledgedBy   String?          @map("acknowledged_by")
+  /// Current assignee: a user, or a role queue (exactly one, or neither).
+  assignedTo       String?          @map("assigned_to")
+  assignedRole     AssuranceRole?   @map("assigned_role")
+  assignedAt       DateTime?        @map("assigned_at")
+  /// Steps reached, manual or automatic. Not the severity.
+  escalationLevel  Int              @default(0) @map("escalation_level")
+  escalatedAt      DateTime?        @map("escalated_at")
+  resolution       AlertResolution?
+  closedAt         DateTime?        @map("closed_at")
+  closedBy         String?          @map("closed_by")
+  closureNote      String?          @map("closure_note")
+  /// Policy version the schedule below was planned with.
+  policyId         String?          @map("policy_id")
+  lastNotifiedAt   DateTime?        @map("last_notified_at")
+  nextReminderAt   DateTime?        @map("next_reminder_at")
+  nextEscalationAt DateTime?        @map("next_escalation_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  resolvedAt       DateTime?        @map("resolved_at")
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at")
 
   anomaly          Anomaly?               @relation(fields: [anomalyId], references: [id])
+  repeatOf         Alert?                 @relation("AlertRepeat", fields: [repeatOfAlertId], references: [id])
+  repeats          Alert[]                @relation("AlertRepeat")
+  policy           AlertPolicy?           @relation(fields: [policyId], references: [id])
   acknowledgements AlertAcknowledgement[]
+  events           AlertEvent[]
+  notifications    AlertNotification[]
+  assignments      AlertAssignment[]
 
   @@index([companyId, status, createdAt])
+  @@index([companyId, assetId, status])
+  @@index([companyId, assignedTo, status])
+  @@index([nextReminderAt])
+  @@index([nextEscalationAt])
   @@map("alerts")
+}
+
+/// Append-only, hash-chained alert history (Phase 4, Milestone 3).
+model AlertEvent {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  alertId    String   @map("alert_id")
+  seq        Int
+  eventType  String   @map("event_type")
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  actorId    String   @map("actor_id")
+  payload    Json?
+  occurredAt DateTime @map("occurred_at")
+  prevHash   String?  @map("prev_hash")
+  entryHash  String   @map("entry_hash")
+
+  alert Alert @relation(fields: [alertId], references: [id])
+
+  @@unique([alertId, seq])
+  @@index([companyId, occurredAt])
+  @@map("alert_events")
+}
+
+/// Every notification an alert caused, including the ones suppressed and why (append-only).
+/// Delivered in the application; the outbox events let an external channel subscribe later.
+model AlertNotification {
+  id               String                  @id @default(uuid())
+  companyId        String                  @map("company_id")
+  alertId          String                  @map("alert_id")
+  kind             AlertNotificationKind
+  status           AlertNotificationStatus
+  channel          String                  @default("IN_APP")
+  recipientRoles   AssuranceRole[]         @map("recipient_roles")
+  recipientUserIds String[]                @map("recipient_user_ids")
+  message          String
+  reason           String?
+  createdAt        DateTime                @default(now()) @map("created_at")
+
+  alert Alert @relation(fields: [alertId], references: [id])
+
+  @@index([alertId, createdAt])
+  @@index([companyId, createdAt])
+  @@map("alert_notifications")
+}
+
+/// Assignment history (append-only); the alert row holds the current assignee.
+model AlertAssignment {
+  id           String         @id @default(uuid())
+  companyId    String         @map("company_id")
+  alertId      String         @map("alert_id")
+  assignedTo   String?        @map("assigned_to")
+  assignedRole AssuranceRole? @map("assigned_role")
+  assignedBy   String         @map("assigned_by")
+  note         String?
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  alert Alert @relation(fields: [alertId], references: [id])
+
+  @@index([alertId, createdAt])
+  @@map("alert_assignments")
+}
+
+/// A tenant's notification policy (who is told, reminders, repeat window, escalation steps), one
+/// version per change, append-only. The newest version applies. Operational, not engineering, values.
+model AlertPolicy {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  version    Int
+  document   Json
+  changeNote String   @map("change_note")
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  alerts Alert[]
+
+  @@unique([companyId, version])
+  @@map("alert_policies")
+}
+
+/// People who can be assigned alerts: identity facts copied from verified tokens when a user
+/// works in the alert centre. Supabase Auth stays the source of truth for roles.
+model AlertResponder {
+  id         String          @id @default(uuid())
+  companyId  String          @map("company_id")
+  userId     String          @map("user_id")
+  email      String?
+  roles      AssuranceRole[]
+  lastSeenAt DateTime        @map("last_seen_at")
+
+  @@unique([companyId, userId])
+  @@map("alert_responders")
 }
 
 model AlertAcknowledgement {

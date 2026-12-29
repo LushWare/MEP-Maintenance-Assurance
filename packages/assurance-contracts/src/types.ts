@@ -193,6 +193,51 @@ export type ConfidenceLevel = (typeof CONFIDENCE_LEVELS)[number];
 export const ANOMALY_REVIEW_OUTCOMES = ['CONFIRMED', 'FALSE_POSITIVE', 'INCONCLUSIVE'] as const;
 export type AnomalyReviewOutcome = (typeof ANOMALY_REVIEW_OUTCOMES)[number];
 
+// ------------------------------------------------------------------ condition alerts (Phase 4, Milestone 3)
+
+/**
+ * Alert status. Assignment and escalation are attributes of an alert, not statuses: an alert can be
+ * assigned and escalated at once. The lifecycle stage shown to users is derived (alertStage).
+ */
+export const ALERT_STATUSES = ['OPEN', 'ACKNOWLEDGED', 'RESOLVED', 'CLOSED'] as const;
+export type AlertStatus = (typeof ALERT_STATUSES)[number];
+/** Lifecycle stage for display, derived from status, assignment and escalation. */
+export const ALERT_STAGES = ['NEW', 'ACKNOWLEDGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'CLOSED'] as const;
+export type AlertStage = (typeof ALERT_STAGES)[number];
+/** What the alert is about, from the anomaly's category and detection method. */
+export const ALERT_KINDS = ['EQUIPMENT', 'TREND', 'SENSOR', 'COMMUNICATION', 'MAINTENANCE_DUE'] as const;
+export type AlertKind = (typeof ALERT_KINDS)[number];
+/** Why an alert was resolved. None of these is a maintenance success unless it says so. */
+export const ALERT_RESOLUTIONS = ['CONDITION_CLEARED', 'INSTRUMENTATION_RESTORED', 'DISMISSED_FALSE_POSITIVE', 'RESOLVED_BY_MAINTENANCE'] as const;
+export type AlertResolution = (typeof ALERT_RESOLUTIONS)[number];
+export const ALERT_NOTIFICATION_KINDS = ['INITIAL', 'REMINDER', 'ESCALATION', 'SEVERITY_RAISED', 'ASSIGNMENT', 'RECOVERY'] as const;
+export type AlertNotificationKind = (typeof ALERT_NOTIFICATION_KINDS)[number];
+/** Roles that can receive and act on condition alerts. */
+export const ALERT_HANDLER_ROLES = ['MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER'] as const;
+/** Roles an alert can be assigned to (as a person holding the role, or as a role queue). */
+export const ALERT_ASSIGNABLE_ROLES = ['TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER'] as const;
+export type AlertRole = 'TECHNICIAN' | 'MAINTENANCE_SUPERVISOR' | 'HVAC_ENGINEER' | 'FACILITY_MANAGER';
+
+/**
+ * A tenant's notification policy for one severity. These are operational choices of the tenant
+ * (who is told, how often), not engineering values; nothing is assumed when a value is absent:
+ * no reminder interval means no reminders, no escalation steps means no automatic escalation,
+ * no suppression window means every new occurrence notifies.
+ */
+export interface AlertSeverityPolicy {
+  /** Who receives the initial notification (and reminders while unassigned). */
+  notifyRoles: AlertRole[];
+  /** Repeat a reminder at this interval while the alert is unresolved. */
+  reminderIntervalSeconds?: number | null;
+  /** Do not notify a new occurrence of the same rule on the same asset when the previous alert resolved this recently (flapping). */
+  suppressRepeatWithinSeconds?: number | null;
+  /** Automatic escalation while the alert is not acknowledged: step n applies afterSeconds after the alert was created. */
+  escalation?: { afterSeconds: number; notifyRoles: AlertRole[] }[];
+}
+export interface AlertPolicyDocument {
+  severities: Partial<Record<Severity, AlertSeverityPolicy>>;
+}
+
 /** Operating state, coarser than the template's operating modes; UNKNOWN is never treated as stopped. */
 export type OperatingState = 'RUNNING' | 'STARTING' | 'STOPPING' | 'STOPPED' | 'STANDBY' | 'MAINTENANCE' | 'UNKNOWN';
 

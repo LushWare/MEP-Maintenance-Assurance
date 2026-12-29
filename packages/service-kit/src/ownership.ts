@@ -29,7 +29,7 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
   ],
   'monitoring-service': [
     'engineeringRule', 'engineeringRuleVersion', 'ruleEvaluation', 'ruleState', 'anomaly', 'anomalyEvent', 'assetConditionState', 'equipmentBaseline', 'alert',
-    'alertAcknowledgement',
+    'alertAcknowledgement', 'alertEvent', 'alertNotification', 'alertAssignment', 'alertPolicy', 'alertResponder',
   ],
   'assurance-service': [
     'maintenanceRequirement', 'maintenanceRequirementVersion', 'maintenanceProcedure',

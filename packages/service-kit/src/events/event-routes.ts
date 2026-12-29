@@ -13,6 +13,13 @@ export const EVENT_TYPES = {
   AssuranceOutcomeGenerated: 'hvactor.assurance.AssuranceOutcomeGenerated.v1',
   EngineeringKnowledgeApproved: 'hvactor.assurance.EngineeringKnowledgeApproved.v1',
   AssetEventRecorded: 'hvactor.assurance.AssetEventRecorded.v1',
+  // Phase 4, Milestone 3: condition alerts. No subscriber yet; an external notification channel can subscribe.
+  ConditionAlertCreated: 'hvactor.assurance.ConditionAlertCreated.v1',
+  ConditionAlertAcknowledged: 'hvactor.assurance.ConditionAlertAcknowledged.v1',
+  ConditionAlertAssigned: 'hvactor.assurance.ConditionAlertAssigned.v1',
+  ConditionAlertEscalated: 'hvactor.assurance.ConditionAlertEscalated.v1',
+  ConditionAlertResolved: 'hvactor.assurance.ConditionAlertResolved.v1',
+  ConditionAlertClosed: 'hvactor.assurance.ConditionAlertClosed.v1',
 } as const;
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 
