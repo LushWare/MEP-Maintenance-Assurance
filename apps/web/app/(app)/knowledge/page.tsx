@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { adoptItem, createItem } from './actions';
 
-export const metadata = { title: 'Engineering Knowledge' };
+export const metadata = { title: 'Knowledge' };
 
 export interface KnowledgeRow {
   id: string; knowledgeKey: string; version: number; category: string; title: string; summary: string | null; status: string; scope: 'TENANT' | 'PLATFORM';
@@ -35,7 +35,7 @@ export default async function KnowledgePage(props: PageProps<'/knowledge'>) {
     <>
       <PageHeader
         hideTitle
-        title="Engineering Knowledge"
+        title="Knowledge"
         subtitle="Structured knowledge about equipment, components, parameters, failure mechanisms, maintenance and operation. Only approved knowledge, backed by approved source documents, is authoritative."
       />
       <KnowledgeTabs active="/knowledge" />

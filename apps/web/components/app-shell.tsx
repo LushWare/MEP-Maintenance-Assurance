@@ -1,5 +1,5 @@
 'use client';
-import { Activity, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, Cpu, Factory, Wrench, LayoutDashboard, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
+import { Activity, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, Cpu, Factory, Wrench, LayoutDashboard, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
@@ -13,10 +13,8 @@ const NAV = [
   { href: '/work-orders', label: 'Work Orders', icon: Wrench },
   { href: '/assurance', label: 'Assurance', icon: ShieldCheck, also: ['/records', '/acceptance-criteria'] },
   { href: '/context-policy', label: 'Context Priority', icon: Factory },
-  { href: '/approvals', label: 'Engineering Approvals', icon: ShieldCheck },
-  { href: '/rules', label: 'Rules', icon: ScrollText },
-  { href: '/procedures', label: 'Procedures', icon: ClipboardList },
-  { href: '/knowledge', label: 'Engineering Knowledge', icon: BookOpen },
+  { href: '/approvals', label: 'Engineering', icon: ScrollText, also: ['/rules', '/procedures'] },
+  { href: '/knowledge', label: 'Knowledge', icon: BookOpen },
   { href: '/devices', label: 'IoT Devices', icon: Cpu },
   { href: '/commissioning', label: 'Sensor Commissioning', icon: Cpu },
   { href: '/pilots', label: 'Pilots', icon: CalendarDays },
