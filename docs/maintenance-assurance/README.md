@@ -47,5 +47,6 @@ Phase 4 documents use the names given in the Phase 4 brief, without numbers:
 | [Anomaly classification, confidence, review and recurrence](anomaly-classification.md) | 2 |
 | [Condition alert management](condition-alert-management.md) | 3 |
 | [Maintenance recommendation engine](maintenance-recommendation-engine.md) | 4 |
+| [FSM integration](fsm-integration.md) | 5 |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

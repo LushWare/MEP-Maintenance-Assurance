@@ -1,5 +1,5 @@
 'use client';
-import { Activity, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, Cpu, Factory, Gauge, LayoutDashboard, ListChecks, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
+import { Activity, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, Cpu, Factory, Wrench, Gauge, LayoutDashboard, ListChecks, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
@@ -13,6 +13,7 @@ const NAV = [
   { href: '/condition', label: 'Condition monitoring', icon: Activity },
   { href: '/alerts', label: 'Alert centre', icon: Bell },
   { href: '/recommendations', label: 'Recommendation centre', icon: ListChecks },
+  { href: '/work-orders', label: 'Work orders', icon: Wrench },
   { href: '/records', label: 'Assurance records', icon: ClipboardCheck },
   { href: '/approvals', label: 'Engineering approvals', icon: ShieldCheck },
   { href: '/rules', label: 'Rules', icon: ScrollText },

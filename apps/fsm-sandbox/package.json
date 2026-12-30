@@ -1,0 +1,12 @@
+{
+  "name": "@tscrm/fsm-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local test double of the HVACtor FSM job-service and crm-service endpoints the assurance FSM adapter uses (same DTO fields, status machine and service token). Development, scenarios and pilot rehearsal only; never deployed.",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.mjs",
+    "start": "node src/server.mjs",
+    "test": "node --test test/sandbox.test.mjs"
+  }
+}

@@ -452,6 +452,34 @@ enum FsmKind {
   EXTERNAL
 }
 
+/// How an approved recommendation becomes an FSM work order (brief §12.2).
+enum WorkOrderWorkflow {
+  AUTOMATIC
+  APPROVAL
+  MANUAL
+}
+
+enum WorkOrderRequestStatus {
+  PENDING_APPROVAL
+  QUEUED
+  CREATED
+  LINKED
+  FAILED
+  REJECTED
+  CANCELLED
+}
+
+/// CREATED: assurance created the job. LINKED_EXISTING: a person linked a job made in the FSM.
+enum FsmLinkKind {
+  CREATED
+  LINKED_EXISTING
+}
+
+enum WorkOrderFollowUp {
+  NEW_WORK_ORDER
+  NO_FURTHER_WORK
+}
+
 enum ExecutionStatus {
   NOT_STARTED
   IN_PROGRESS
@@ -2113,6 +2141,8 @@ model MaintenanceRecommendation {
   policy             RecommendationPolicy?          @relation(fields: [policyId], references: [id])
   records            AssuranceRecord[]
   events             RecommendationEvent[]
+  workOrderRequests  WorkOrderRequest[]
+  workOrderLinks     FsmWorkOrderLink[]
 
   @@index([companyId, status])
   @@index([assetId, status])
@@ -2197,6 +2227,7 @@ model AssuranceRecord {
   requirementVersion MaintenanceRequirementVersion @relation(fields: [requirementVersionId], references: [id])
   procedureVersion   MaintenanceProcedureVersion   @relation(fields: [procedureVersionId], references: [id])
   workOrderLinks     FsmWorkOrderLink[]
+  workOrderRequests  WorkOrderRequest[]
   inspections        InspectionInstance[]
   evidence           EvidenceItem[]
   evaluations        VerificationEvaluation[]
@@ -2210,26 +2241,152 @@ model AssuranceRecord {
 }
 
 /// Link to the work order in the FSM (HVACtor jobs.jobs, or an external FSM). Soft reference.
+/// Phase 4 M5: a synchronised copy of what the FSM says about the job (status, assignment, schedule,
+/// priority). The FSM owns all of it; assurance never sets an FSM status of its own.
 model FsmWorkOrderLink {
-  id                String    @id @default(uuid())
-  companyId         String    @map("company_id")
-  assuranceRecordId String    @map("assurance_record_id")
+  id                String             @id @default(uuid())
+  companyId         String             @map("company_id")
+  assuranceRecordId String             @map("assurance_record_id")
   fsm               FsmKind
   /// jobs.jobs.id (HVACTOR) or external id
-  fsmJobId          String    @map("fsm_job_id")
-  fsmJobNumber      String?   @map("fsm_job_number")
+  fsmJobId          String             @map("fsm_job_id")
+  fsmJobNumber      String?            @map("fsm_job_number")
   /// jobs.work_orders.id when the job has a work order
-  fsmWorkOrderId    String?   @map("fsm_work_order_id")
-  fsmStatus         String?   @map("fsm_status")
-  lastSyncedAt      DateTime? @map("last_synced_at")
+  fsmWorkOrderId    String?            @map("fsm_work_order_id")
+  /// The FSM job status as last synchronised, unchanged (FSM_JOB_STATUSES).
+  fsmStatus         String?            @map("fsm_status")
+  lastSyncedAt      DateTime?          @map("last_synced_at")
   /// Idempotency-Key used to create the job, so a retry never creates a second job.
-  idempotencyKey    String    @unique @map("idempotency_key")
-  createdAt         DateTime  @default(now()) @map("created_at")
+  idempotencyKey    String             @unique @map("idempotency_key")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  // Phase 4 M5
+  /// The recommendation the work answers, and its anomaly (soft: monitoring owns anomalies).
+  recommendationId  String?            @map("recommendation_id")
+  anomalyId         String?            @map("anomaly_id")
+  /// The creation request that produced (or linked) this job.
+  requestId         String?            @unique @map("request_id")
+  kind              FsmLinkKind        @default(CREATED)
+  fsmPriority       String?            @map("fsm_priority")
+  assignedToId      String?            @map("assigned_to_id")
+  assignedToName    String?            @map("assigned_to_name")
+  crewUserIds       String[]           @default([]) @map("crew_user_ids")
+  scheduledStart    DateTime?          @map("scheduled_start")
+  scheduledEnd      DateTime?          @map("scheduled_end")
+  fsmCompletedAt    DateTime?          @map("fsm_completed_at")
+  /// Synchronisation stops once closed (the job is PAID, or a person decided the follow-up).
+  closedAt          DateTime?          @map("closed_at")
+  syncFailures      Int                @default(0) @map("sync_failures")
+  lastSyncError     String?            @map("last_sync_error")
+  nextSyncAt        DateTime?          @map("next_sync_at")
+  /// The FSM cancelled the job (or no longer has it): a person decides what follows.
+  followUpRequired  Boolean            @default(false) @map("follow_up_required")
+  followUpDecision  WorkOrderFollowUp? @map("follow_up_decision")
+  followUpBy        String?            @map("follow_up_by")
+  followUpAt        DateTime?          @map("follow_up_at")
+  followUpComment   String?            @map("follow_up_comment")
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at")
 
-  record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
+  record          AssuranceRecord            @relation(fields: [assuranceRecordId], references: [id])
+  recommendation  MaintenanceRecommendation? @relation(fields: [recommendationId], references: [id])
+  request         WorkOrderRequest?          @relation("RequestLink", fields: [requestId], references: [id])
+  coveredRequests WorkOrderRequest[]         @relation("CoveredBy")
 
   @@unique([companyId, fsm, fsmJobId])
+  @@index([companyId, closedAt])
+  @@index([anomalyId])
+  @@index([recommendationId])
   @@map("fsm_work_order_links")
+}
+
+/// Phase 4 M5: one attempt to get an FSM work order for an approved recommendation (brief §12).
+/// Holds the workflow, the approval of the creation, retries and the frozen job content. The FSM
+/// job's own status is on the link, never here.
+model WorkOrderRequest {
+  id                String                 @id @default(uuid())
+  companyId         String                 @map("company_id")
+  recommendationId  String                 @map("recommendation_id")
+  assetId           String                 @map("asset_id")
+  anomalyId         String?                @map("anomaly_id")
+  workflow          WorkOrderWorkflow
+  status            WorkOrderRequestStatus
+  /// The FSM integration settings version the workflow was chosen under.
+  settingsId        String?                @map("settings_id")
+  requestedBy       String                 @map("requested_by")
+  requestedAt       DateTime               @map("requested_at")
+  decidedBy         String?                @map("decided_by")
+  decidedAt         DateTime?              @map("decided_at")
+  decisionComment   String?                @map("decision_comment")
+  /// Sent as the job's mar:<key> tag; the adapter finds an earlier job with it before creating one.
+  idempotencyKey    String                 @unique @map("idempotency_key")
+  attempts          Int                    @default(0)
+  nextAttemptAt     DateTime?              @map("next_attempt_at")
+  lastError         String?                @map("last_error")
+  /// Issued at the first attempt; reused by every retry.
+  assuranceRecordId String?                @map("assurance_record_id")
+  /// LINKED: the open work order that already covers the condition, and why.
+  coveredByLinkId   String?                @map("covered_by_link_id")
+  coverReason       String?                @map("cover_reason")
+  /// Job content frozen at the first attempt (title, description, tags, priority) and its hash.
+  content           Json?
+  contentSha256     String?                @map("content_sha256")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+
+  recommendation MaintenanceRecommendation @relation(fields: [recommendationId], references: [id])
+  record         AssuranceRecord?          @relation(fields: [assuranceRecordId], references: [id])
+  settings       FsmIntegrationSettings?   @relation(fields: [settingsId], references: [id])
+  link           FsmWorkOrderLink?         @relation("RequestLink")
+  coveredBy      FsmWorkOrderLink?         @relation("CoveredBy", fields: [coveredByLinkId], references: [id])
+  events         WorkOrderEvent[]
+
+  @@index([companyId, status])
+  @@index([recommendationId])
+  @@index([status, nextAttemptAt])
+  @@map("work_order_requests")
+}
+
+/// Phase 4 M5: hash-chained history of a work-order request and its job: requested, approved,
+/// attempts, creation or linking, and every change synchronised from the FSM (append-only).
+model WorkOrderEvent {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  requestId  String   @map("request_id")
+  linkId     String?  @map("link_id")
+  seq        Int
+  eventType  String   @map("event_type")
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  actorId    String   @map("actor_id")
+  /// CREATE, POLL, PUSH, USER or SYSTEM: where the change came from.
+  source     String
+  payload    Json?
+  occurredAt DateTime @map("occurred_at")
+  prevHash   String?  @map("prev_hash")
+  entryHash  String   @map("entry_hash")
+
+  request WorkOrderRequest @relation(fields: [requestId], references: [id])
+
+  @@unique([requestId, seq])
+  @@index([companyId, occurredAt])
+  @@index([linkId])
+  @@map("work_order_events")
+}
+
+/// Phase 4 M5: a tenant's FSM integration settings, versioned and append-only. Organisational
+/// choices (workflow per outcome, FSM company, job type); the FSM's address and secret are deployment config.
+model FsmIntegrationSettings {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  version    Int
+  document   Json
+  changeNote String   @map("change_note")
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  requests WorkOrderRequest[]
+
+  @@unique([companyId, version])
+  @@map("fsm_integration_settings")
 }
 
 model InspectionInstance {

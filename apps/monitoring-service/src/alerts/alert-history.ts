@@ -13,7 +13,10 @@ export type AlertEventType =
   | 'ESCALATED'
   | 'SEVERITY_RAISED'
   | 'RESOLVED'
-  | 'CLOSED';
+  | 'CLOSED'
+  // Phase 4, Milestone 5: the FSM work order for the alert's anomaly (history only)
+  | 'WORK_ORDER_LINKED'
+  | 'WORK_ORDER_UPDATED';
 
 /** Actor of automatic policy steps (escalation, reminders). */
 export const POLICY_ACTOR = 'system:alert-policy';

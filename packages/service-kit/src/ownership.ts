@@ -39,6 +39,8 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     'measurementInstrument',
     // Phase 4 M4: recommendation engine
     'recommendationEvent', 'recommendationPolicy',
+    // Phase 4 M5: FSM integration
+    'workOrderRequest', 'workOrderEvent', 'fsmIntegrationSettings',
   ],
 };
 

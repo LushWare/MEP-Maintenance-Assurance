@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { ApiError, Badge, Card, Chip, Empty, fmtDate, ghostButtonCls, inputCls, PageHeader, Table, Td } from '@/components/ui';
 import { niceLabel, OutcomeChip, PathChip, PriorityChip, SourceChip, workStatus } from '@/components/recommendation-ui';
+import { RecommendationWorkOrders } from '@/components/work-order-ui';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import type { Recommendation, RecommendationEventRow } from '@/lib/types';
@@ -134,7 +135,10 @@ export default async function RecommendationPage(props: PageProps<'/recommendati
             </div>
           )}
           {rec.work.ok && rec.records.length === 0 && supervisor && (
-            <div className="mt-3"><ActionForm action={issue.bind(null, rec.id)} submitLabel="Open assurance record (work order)" submitClassName={ghostButtonCls} /></div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <ActionForm action={issue.bind(null, rec.id)} submitLabel="Open assurance record only" submitClassName={ghostButtonCls} />
+              <span className="text-xs text-muted">without an FSM job; to have the FSM do the work, create the work order below</span>
+            </div>
           )}
           {(rec.parent || rec.inspections.length > 0 || rec.supersedes.length > 0) && (
             <ul className="mt-3 space-y-1 text-sm">
@@ -144,6 +148,8 @@ export default async function RecommendationPage(props: PageProps<'/recommendati
             </ul>
           )}
         </Card>
+
+        <RecommendationWorkOrders recommendation={rec} session={session} />
 
         {!b ? (
           <Card className="xl:col-span-2"><Empty>This recommendation was proposed before bases were recorded.</Empty><p className="mt-2 whitespace-pre-line text-sm text-soft">{rec.explanation}</p></Card>

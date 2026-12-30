@@ -1,6 +1,6 @@
 # Phase 4 architecture: anomaly detection and FSM integration
 
-**Status:** Milestone 1 (detection infrastructure) implemented on branch `phase4-anomaly-fsm`. Milestones 2 to 7 are planned, not built. The reasoning behind this layout is in the [assessment](phase-4-assessment.md) and in ADR-046 to ADR-050 ([17](17-technical-decisions.md)).
+**Status:** Milestones 1 to 5 implemented on branch `phase4-anomaly-fsm`. Milestones 6 and 7 are planned, not built. The reasoning behind this layout is in the [assessment](phase-4-assessment.md) and in ADR-046 to ADR-050 ([17](17-technical-decisions.md)).
 
 ## Where each capability lives
 
@@ -17,8 +17,8 @@ Phase 4 adds no service. Each capability goes into the service that already owns
 | Confidence, review and dismissal, recurrence | `confidence.ts` | monitoring-service `anomalies/`, `evaluation/` | 2 (built) |
 | Rule test against history | `replay.ts` | monitoring-service `rules/rule-test.service.ts` | 2 (built) |
 | Alert centre (lifecycle, assignment, escalation, notifications, policy) | `alerts.ts` | monitoring-service `alerts/` | 3 (built) |
-| Recommendation engine | `recommendation-engine` (outcome, path, priority, redundancy, matching, interpretation, approval), `recommendation` basis | assurance-service `recommendations/` (engine, decisions, policy, history); see [maintenance-recommendation-engine.md](maintenance-recommendation-engine.md) | 4 |
-| FSM adapter, work-order link, status sync | none | assurance-service `fsm/` plus a local `fsm-sandbox` test double | 5 |
+| Recommendation engine | `recommendation-engine` (outcome, path, priority, redundancy, matching, interpretation, approval), `recommendation` basis | assurance-service `recommendations/` (engine, decisions, policy, history); see [maintenance-recommendation-engine.md](maintenance-recommendation-engine.md) | 4 (built) |
+| FSM adapter, work-order requests, duplicate cover, status sync, follow-up | `fsm-integration.ts` (workflow, priority mapping, cover, status meaning, content) | assurance-service `fsm/` plus a local `fsm-sandbox` test double; monitoring-service `work-orders/` (history only); see [fsm-integration.md](fsm-integration.md) | 5 (built) |
 | Post-maintenance monitoring, recurrence windows, timeline | planned | monitoring-service and assurance-service | 6 |
 
 ## Data flow (Milestone 1)
@@ -56,7 +56,8 @@ The brief requires anomaly, alert, recommendation, work-order, inspection and ou
 | Anomaly | `anomalies.status` | monitoring | ACTIVE, ACKNOWLEDGED, CLEARED, RESOLVED_BY_MAINTENANCE, DISMISSED |
 | Alert | `alerts.status` | monitoring | OPEN, ACKNOWLEDGED, RESOLVED, CLOSED (stage derived; resolves only when its anomaly closes) |
 | Recommendation | `maintenance_recommendations.status` | assurance | PROPOSED, INSPECTION_REQUESTED, APPROVED, REJECTED, WORK_ORDER_CREATED, SUPERSEDED, EXPIRED (outcome and path are separate attributes) |
-| Work order | `fsm_work_order_links.fsm_status` (exists, unused until Milestone 5) | assurance | the FSM job status as last synced; the FSM is the owner |
+| Work-order request | `work_order_requests.status` | assurance | PENDING_APPROVAL, QUEUED, CREATED, LINKED, FAILED, REJECTED, CANCELLED |
+| Work order | `fsm_work_order_links.fsm_status` | assurance (copy) | the FSM's JobStatus as last synced (PENDING … PAID, CANCELLED, ON_HOLD); the FSM is the owner. Not used to derive execution (ADR-071) |
 | Execution, verification | `assurance_records.execution_status`, `verification_status` | assurance | Phase 3 |
 | Outcome | `assurance_records.outcome_status` | assurance | Phase 3 |
 
@@ -77,4 +78,4 @@ The rules are unchanged from Phase 3 ([14](14-security-and-governance.md)):
 
 - Every new table carries `company_id`, with a tenant trigger where rows reference another table.
 - Internal endpoints require a service token.
-- Table ownership is checked by `pnpm check:ownership`. monitoring-service now also owns `anomaly_events`, `asset_condition_states`, (Milestone 2) `equipment_baselines`, and (Milestone 3) `alert_events`, `alert_notifications`, `alert_assignments`, `alert_policies` and `alert_responders`.
+- Table ownership is checked by `pnpm check:ownership`. monitoring-service now also owns `anomaly_events`, `asset_condition_states`, (Milestone 2) `equipment_baselines`, and (Milestone 3) `alert_events`, `alert_notifications`, `alert_assignments`, `alert_policies` and `alert_responders`. assurance-service (Milestone 5) owns `work_order_requests`, `work_order_events` and `fsm_integration_settings`; the FSM service-token secret is deployment configuration, and the push endpoint `POST /v1/fsm/events` accepts only an FSM service token for the same company.

@@ -4,7 +4,8 @@ import { ApiError, Badge, Card, Chip, Empty, Field, fmtDate, ghostButtonCls, Pag
 import { inputCls } from '@/components/styles';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
-import { anomalyTitle, isInstrumentation, type Anomaly, type Recommendation } from '@/lib/types';
+import { anomalyTitle, isInstrumentation, type Anomaly, type Recommendation, type WorkOrderList } from '@/lib/types';
+import { FsmStatus, jobLabel } from '@/components/work-order-ui';
 import { OutcomeChip, PathChip, PriorityChip } from '@/components/recommendation-ui';
 import { acknowledge, review } from '../../actions';
 
@@ -43,14 +44,18 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
   const r = await api<Detail>(`/api/monitoring/v1/anomalies/${id}`);
   if (!r.ok) return <><PageHeader title="Anomaly" /><ApiError result={r} what="anomaly" /></>;
   const a = r.data;
-  const recs = await api<Recommendation[]>(`/api/assurance/v1/recommendations?anomalyId=${encodeURIComponent(a.id)}&status=ALL`);
+  const [recs, wos] = await Promise.all([
+    api<Recommendation[]>(`/api/assurance/v1/recommendations?anomalyId=${encodeURIComponent(a.id)}&status=ALL`),
+    api<WorkOrderList>(`/api/assurance/v1/work-orders?anomalyId=${encodeURIComponent(a.id)}`),
+  ]);
+  const liveWork = wos.ok ? wos.data.workOrders.filter((l) => !l.closedAt) : [];
   const instrumentation = isInstrumentation(a);
   const limits = Object.entries(a.limitsUsed ?? {});
   return (
     <>
       <PageHeader
         title={anomalyTitle(a)}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge status={a.severity} /><Badge status={a.status} /><Chip tone={instrumentation ? 'info' : 'accent'}>{nice(a.category)}</Chip><Chip>{nice(a.detectionMethod)}</Chip>{a.confidence && <Chip tone={a.confidence === 'HIGH' ? 'ok' : a.confidence === 'MEDIUM' ? 'warn' : 'bad'}>{a.confidence.toLowerCase()} confidence</Chip>}{a.occurrence > 1 && <Chip tone="warn">occurrence {a.occurrence}</Chip>}{a.reviewOutcome && <Badge status={a.reviewOutcome} label={`reviewed: ${nice(a.reviewOutcome)}`} />}<Link className="text-brand hover:underline" href={`/assets/${a.assetId}`}>asset</Link></span>}
+        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge status={a.severity} /><Badge status={a.status} /><Chip tone={instrumentation ? 'info' : 'accent'}>{nice(a.category)}</Chip><Chip>{nice(a.detectionMethod)}</Chip>{a.confidence && <Chip tone={a.confidence === 'HIGH' ? 'ok' : a.confidence === 'MEDIUM' ? 'warn' : 'bad'}>{a.confidence.toLowerCase()} confidence</Chip>}{a.occurrence > 1 && <Chip tone="warn">occurrence {a.occurrence}</Chip>}{a.reviewOutcome && <Badge status={a.reviewOutcome} label={`reviewed: ${nice(a.reviewOutcome)}`} />}{liveWork.some((l) => l.phase === 'UNDER_MAINTENANCE') && <Chip tone="brand">under maintenance</Chip>}<Link className="text-brand hover:underline" href={`/assets/${a.assetId}`}>asset</Link></span>}
         action={a.status === 'ACTIVE' && hasRole(session, 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER') ? (
           <ActionForm action={acknowledge.bind(null, a.id)} submitLabel="Acknowledge" submitClassName={ghostButtonCls} className="flex gap-2">
             <input name="comment" placeholder="Comment (optional)" className="min-w-0 rounded-lg border border-line bg-inset px-2.5 py-1.5 text-sm text-ink placeholder:text-subtle focus:border-brand focus:outline-none" />
@@ -139,6 +144,20 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
               ))}
             </ul>
           )}
+        </Card>
+        <Card title="FSM work orders">
+          {!wos.ok ? <ApiError result={wos} what="work orders" /> : wos.data.workOrders.length === 0 ? <Empty>No FSM work order for this anomaly.</Empty> : (
+            <ul className="divide-y divide-line text-sm">
+              {wos.data.workOrders.map((l) => (
+                <li key={l.id} className="py-2">
+                  <div className="flex flex-wrap items-center gap-2"><Link href={`/work-orders/${l.id}`} className="text-brand hover:underline">FSM job {jobLabel(l)}</Link><FsmStatus link={l} /></div>
+                  {l.record && <p className="mt-1 text-xs text-soft">Record {l.record.recordNumber}: execution {nice(l.record.executionStatus)} · verification {nice(l.record.verificationStatus)}</p>}
+                  {l.followUpRequired && !l.followUpDecision && <p className="mt-1 text-xs text-bad">Cancelled in the FSM: a follow-up decision is needed.</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-xs text-muted">The anomaly&apos;s status does not change with the work order: completed work is checked by inspection and verification, and a cancelled job leaves the anomaly as it was.</p>
         </Card>
         <Card title="Alerts">
           {a.alerts.length === 0 ? <Empty>No alerts.</Empty> : (

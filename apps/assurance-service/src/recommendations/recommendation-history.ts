@@ -11,7 +11,9 @@ export type RecommendationEventType =
   | 'INSPECTION_REQUESTED'
   | 'DECIDED'
   | 'SUPERSEDED'
-  | 'EXPIRED';
+  | 'EXPIRED'
+  // Phase 4 M5: an FSM work order now addresses it (created, linked or covering).
+  | 'WORK_ORDER_CREATED';
 
 /** The engine proposing from an anomaly. */
 export const ENGINE_ACTOR = 'system:condition-monitoring';

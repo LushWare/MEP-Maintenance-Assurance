@@ -15,6 +15,7 @@
     "stack:down": "docker compose down && supabase stop",
     "env:local": "node scripts/env-local.mjs",
     "mqtt:setup": "node scripts/mqtt-setup.mjs",
+    "fsm:setup": "node scripts/fsm-setup.mjs",
     "gateway:sim": "pnpm --filter @tscrm/gateway-simulator run sim",
     "mqtt:e2e": "pnpm --filter @tscrm/gateway-simulator run e2e",
     "db:migrate": "pnpm --filter @tscrm/assurance-db migrate:deploy",

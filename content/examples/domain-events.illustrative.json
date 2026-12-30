@@ -31,7 +31,7 @@
     "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0005", "type": "hvactor.assurance.WorkOrderCreated.v1",
     "source": "assurance-service/fsm-integration", "time": "2026-12-01T11:02:10.000Z", "companyid": "company-demo", "subject": "mar-0001",
     "correlationid": "mar-0001", "causationid": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0004",
-    "data": { "recommendationId": "rec-0001", "assuranceRecordId": "mar-0001", "fsm": "HVACTOR", "fsmJobId": "job-demo-0001", "fsmJobNumber": "J-DEMO-0001", "fsmWorkOrderId": null }
+    "data": { "recommendationId": "rec-0001", "assuranceRecordId": "mar-0001", "fsm": "HVACTOR", "fsmJobId": "job-demo-0001", "fsmJobNumber": "J-DEMO-0001", "fsmWorkOrderId": null, "requestId": "wor-0001", "linkId": "wol-0001", "assetId": "asset-ahu-001", "anomalyId": "anom-0001", "kind": "CREATED", "coverReason": null, "workflow": "APPROVAL", "fsmStatus": "PENDING", "fsmPriority": "NORMAL" }
   },
   {
     "specversion": "1.0", "id": "0b8f6d0e-1d2c-4f7a-8e11-6a4b1e9c0006", "type": "hvactor.assurance.InspectionCompleted.v1",

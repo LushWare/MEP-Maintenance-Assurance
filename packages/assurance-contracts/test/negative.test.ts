@@ -153,6 +153,20 @@ describe('domain event schema rejects', () => {
     expect(validate('domainEvent', alertEvent('MaintenanceRecommendationWithdrawn', { ...w, status: 'SUPERSEDED' })).valid).toBe(false);
     expect(validate('domainEvent', alertEvent('MaintenanceRecommendationWithdrawn', { ...w, status: 'SUPERSEDED', supersededById: 'rec-0002' })).valid).toBe(true);
   });
+  it('a work order states how it came to cover the recommendation; a synchronised change uses the FSM statuses', () => {
+    const c = { recommendationId: 'rec-0001', assuranceRecordId: 'mar-0001', fsm: 'HVACTOR', fsmJobId: 'job-1', requestId: 'wor-1', linkId: 'wol-1', assetId: 'asset-ahu-001', anomalyId: null, fsmStatus: 'PENDING' };
+    expect(validate('domainEvent', alertEvent('WorkOrderCreated', { ...c, kind: 'COVERED', coverReason: 'SAME_CONDITION' })).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('WorkOrderCreated', { ...c, kind: 'DUPLICATED' })).valid).toBe(false);
+    expect(validate('domainEvent', alertEvent('WorkOrderCreated', { ...c, fsmStatus: 'DONE' })).valid).toBe(false);
+    const s = {
+      linkId: 'wol-1', assetId: 'asset-ahu-001', assuranceRecordId: 'mar-0001', fsm: 'HVACTOR', fsmJobId: 'job-1', fsmStatus: 'ON_SITE', phase: 'UNDER_MAINTENANCE',
+      changes: [{ kind: 'STATUS', from: 'SCHEDULED', to: 'ON_SITE' }], source: 'POLL', observedAt: '2027-01-07T08:00:00.000Z', followUpRequired: false,
+    };
+    expect(validate('domainEvent', alertEvent('WorkOrderStatusChanged', s)).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('WorkOrderStatusChanged', { ...s, changes: [] })).valid).toBe(false);
+    expect(validate('domainEvent', alertEvent('WorkOrderStatusChanged', { ...s, fsmStatus: 'IN_PROGRESS' })).valid).toBe(false);
+    expect(validate('domainEvent', alertEvent('WorkOrderStatusChanged', { ...s, phase: 'RECOVERED' })).valid).toBe(false);
+  });
 });
 
 describe('canonical JSON', () => {

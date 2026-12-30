@@ -92,3 +92,37 @@ export interface AlertDetail extends Omit<AlertRow, 'anomaly'> {
 export interface AlertResponder { userId: string; email: string | null; roles: string[]; lastSeenAt: string }
 export interface AlertPolicyVersion { id: string; version: number; document: { severities: Record<string, unknown> }; changeNote: string; createdBy: string; createdAt: string }
 export interface HealthResponse { gateway: 'ok'; services: Record<string, { status: 'ok' | 'down'; detail?: unknown }> }
+
+// ---- Phase 4 M5: FSM work orders. The FSM status is the FSM's own value; record statuses are separate.
+export interface WorkOrderLinkRow {
+  id: string; fsm: string; fsmJobId: string; fsmJobNumber: string | null; fsmStatus: string | null; fsmPriority: string | null; phase: string;
+  assignedToId: string | null; assignedToName: string | null; crewUserIds: string[]; scheduledStart: string | null; scheduledEnd: string | null; fsmCompletedAt: string | null;
+  lastSyncedAt: string | null; closedAt: string | null; followUpRequired: boolean; followUpDecision: string | null; followUpBy: string | null; followUpAt: string | null; followUpComment: string | null;
+  syncFailures: number; lastSyncError: string | null; kind: string; recommendationId: string | null; anomalyId: string | null; requestId: string | null; assuranceRecordId: string; createdAt: string;
+  recommendation?: { id: string; title: string; outcome: string; priority: string; status: string } | null;
+  record?: { id: string; recordNumber: string; assetId?: string; executionStatus: string; verificationStatus: string; outcomeStatus?: string; assuranceStatus: string } | null;
+  coveredRequests?: { id: string; recommendationId: string; coverReason: string | null; createdAt?: string }[];
+}
+export interface WorkOrderRequestRow {
+  id: string; status: string; workflow: string; requestedBy: string; requestedAt: string; decidedBy: string | null; decidedAt: string | null; attempts: number; nextAttemptAt: string | null; lastError: string | null;
+  coverReason: string | null; coveredByLinkId: string | null; assetId: string; anomalyId: string | null; createdAt: string;
+  recommendation: { id: string; title: string; outcome: string; priority: string; status: string } | null;
+  record: { id: string; recordNumber: string } | null;
+  link: { id: string; fsmJobNumber: string | null; fsmStatus: string | null } | null;
+  coveredBy: { id: string; fsmJobNumber: string | null; fsmStatus: string | null } | null;
+}
+export interface WorkOrderEventRow { seq: number; eventType: string; fromStatus: string | null; toStatus: string | null; actorId: string; source: string; payload: unknown; occurredAt: string; linkId: string | null }
+export interface WorkOrderList {
+  requests: WorkOrderRequestRow[]; workOrders: WorkOrderLinkRow[]; connection: { ok: boolean; missing: string[] };
+  statuses: { requests: string[]; fsm: string[] };
+}
+export interface WorkOrderRequestDetail extends Omit<WorkOrderRequestRow, 'link' | 'coveredBy'> {
+  decisionComment: string | null; content: { title: string; description: string; priority: string; tags: string[] } | null; contentSha256: string | null;
+  link: WorkOrderLinkRow | null; coveredBy: WorkOrderLinkRow | null; settings: { version: number } | null;
+  events: WorkOrderEventRow[]; integrity: { valid: boolean; brokenAt: number | null }; canDecide: boolean;
+}
+export interface WorkOrderDetail extends WorkOrderLinkRow {
+  request: { id: string; workflow: string; status: string; content: { title: string; description: string; priority: string; tags: string[] } | null; contentSha256: string | null } | null;
+  events: WorkOrderEventRow[]; integrity: { valid: boolean; brokenAt: number | null };
+}
+export interface FsmSettingsVersion { id: string; version: number; document: { enabled: boolean; fsmCompanyId: string; creation: { default: string; byOutcome?: Record<string, string> }; jobTypeId?: string }; changeNote: string; createdBy: string; createdAt: string }

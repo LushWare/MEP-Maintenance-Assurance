@@ -187,6 +187,31 @@ export class InternalController {
     return a;
   }
 
+  /**
+   * What an FSM work order needs to say where the work is (Phase 4 M5): the asset with its FSM
+   * equipment id, its facility with the FSM customer and address ids, and the component.
+   */
+  @Get('assets/:id/work-order-context')
+  async workOrderContext(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Query('componentId') componentId?: string) {
+    const asset = await this.prisma.asset.findFirst({
+      where: { id, companyId: p.companyId },
+      select: {
+        id: true, assetTag: true, name: true, fsmEquipmentId: true, status: true,
+        equipmentType: { select: { key: true, name: true } },
+        facility: { select: { id: true, code: true, name: true, customerId: true, addressId: true } },
+      },
+    });
+    if (!asset) throw new NotFoundException('Asset not found');
+    const component = componentId
+      ? await this.prisma.assetComponent.findFirst({ where: { id: componentId, assetId: id }, select: { id: true, label: true, componentType: true } })
+      : null;
+    return {
+      asset: { id: asset.id, tag: asset.assetTag, name: asset.name, fsmEquipmentId: asset.fsmEquipmentId, status: asset.status, equipmentType: asset.equipmentType.key, equipmentTypeName: asset.equipmentType.name },
+      facility: asset.facility,
+      component: component ? { id: component.id, name: component.label, type: component.componentType } : null,
+    };
+  }
+
   /** Monitored assets of a tenant (monitoring-service schedules its periodic evaluation from this). */
   @Get('monitored-assets')
   async monitored(@CurrentPrincipal() p: Principal) {

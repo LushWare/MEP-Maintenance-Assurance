@@ -14,7 +14,10 @@ export type AnomalyEventType =
   // Phase 4, Milestone 2
   | 'CONFIDENCE_CHANGED'
   | 'REVIEWED'
-  | 'DISMISSED';
+  | 'DISMISSED'
+  // Phase 4, Milestone 5: the FSM work order for the condition (history only; status unchanged)
+  | 'WORK_ORDER_LINKED'
+  | 'WORK_ORDER_UPDATED';
 
 export const SYSTEM_ACTOR = 'system:condition-monitoring';
 

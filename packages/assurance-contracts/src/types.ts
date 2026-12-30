@@ -304,6 +304,50 @@ export interface RecommendationPolicyDocument {
   autoApprove?: RecommendationOutcome[];
 }
 
+// ------------------------------------------------------------------ FSM integration (Phase 4 M5)
+
+/**
+ * How an approved recommendation becomes an FSM work order (brief §12.2).
+ * AUTOMATIC: created as soon as the recommendation is approved.
+ * APPROVAL: a creation request waits for a maintenance supervisor or facility manager.
+ * MANUAL: a person starts the creation from the recommendation.
+ */
+export const WORK_ORDER_WORKFLOWS = ['AUTOMATIC', 'APPROVAL', 'MANUAL'] as const;
+export type WorkOrderWorkflow = (typeof WORK_ORDER_WORKFLOWS)[number];
+
+/** A work-order creation request. The FSM job's own status lives on the link, never here. */
+export const WORK_ORDER_REQUEST_STATUSES = ['PENDING_APPROVAL', 'QUEUED', 'CREATED', 'LINKED', 'FAILED', 'REJECTED', 'CANCELLED'] as const;
+export type WorkOrderRequestStatus = (typeof WORK_ORDER_REQUEST_STATUSES)[number];
+
+/** The HVACtor FSM job statuses, unchanged (job-service JobStatus on origin/main). */
+export const FSM_JOB_STATUSES = ['PENDING', 'SCHEDULED', 'EN_ROUTE', 'ON_SITE', 'COMPLETED', 'INVOICED', 'PAID', 'CANCELLED', 'ON_HOLD'] as const;
+export type FsmJobStatus = (typeof FSM_JOB_STATUSES)[number];
+/** The HVACtor FSM job priorities (job-service JobPriority). */
+export const FSM_JOB_PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'EMERGENCY'] as const;
+export type FsmJobPriority = (typeof FSM_JOB_PRIORITIES)[number];
+
+/** What a person decided after the FSM cancelled (or lost) a work order. */
+export const WORK_ORDER_FOLLOW_UPS = ['NEW_WORK_ORDER', 'NO_FURTHER_WORK'] as const;
+export type WorkOrderFollowUp = (typeof WORK_ORDER_FOLLOW_UPS)[number];
+
+/**
+ * A tenant's FSM integration settings (versioned, fsm_integration_settings). Organisational
+ * choices only. Where the FSM is and its service secret are deployment configuration, never here.
+ */
+export interface FsmIntegrationSettingsDocument {
+  /** false: no work order is created or synchronised; recommendations stay as they are. */
+  enabled: boolean;
+  /** The tenant's company id in the FSM (the company_id claim of the FSM service token). */
+  fsmCompanyId: string;
+  creation: {
+    /** Workflow for outcomes not listed in byOutcome. */
+    default: WorkOrderWorkflow;
+    byOutcome?: Partial<Record<RecommendationOutcome, WorkOrderWorkflow>>;
+  };
+  /** FSM job type for the jobs created (job-service jobTypeId). Optional. */
+  jobTypeId?: string;
+}
+
 /** Operating state, coarser than the template's operating modes; UNKNOWN is never treated as stopped. */
 export type OperatingState = 'RUNNING' | 'STARTING' | 'STOPPING' | 'STOPPED' | 'STANDBY' | 'MAINTENANCE' | 'UNKNOWN';
 

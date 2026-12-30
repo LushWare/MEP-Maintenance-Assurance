@@ -38,6 +38,9 @@ const STATUS_TONE: Record<string, Tone> = {
   APPROVED: 'ok', ASSURED: 'ok', GOOD: 'ok', NORMAL: 'ok', NOT_TRIGGERED: 'ok', PASS: 'ok', ONLINE: 'ok', SUCCESSFUL: 'ok', ACCEPTED: 'ok', VERIFIED: 'ok', COMPLETED: 'ok',
   WARNING: 'warn', PARTIALLY_ASSURED: 'warn', UNCERTAIN: 'warn', PENDING: 'warn', IN_REVIEW: 'warn', PROPOSED: 'warn', WATCH: 'warn', ACKNOWLEDGED: 'warn', STALE: 'warn', PARTIALLY_ACCEPTED: 'warn', PARTIALLY_SUCCESSFUL: 'warn', INCOMPLETE: 'warn', INCONCLUSIVE: 'warn',
   CRITICAL: 'bad', NOT_ASSURED: 'bad', BAD: 'bad', FAIL: 'bad', TRIGGERED: 'bad', ACTIVE: 'bad', REJECTED: 'bad', OFFLINE: 'bad', UNSUCCESSFUL: 'bad', REQUIRES_ENGINEERING_REVIEW: 'bad',
+  // Phase 4 M5 work orders. FSM statuses are the FSM's own; WORK_COMPLETED is info, not green: completed work is not a resolved condition.
+  PENDING_APPROVAL: 'warn', FAILED: 'bad', ON_HOLD: 'warn', QUEUED: 'brand', SCHEDULED: 'brand', EN_ROUTE: 'brand', ON_SITE: 'brand', UNDER_MAINTENANCE: 'brand', AWAITING_DISPATCH: 'brand',
+  CREATED: 'info', LINKED: 'info', WORK_COMPLETED: 'info',
   OPEN: 'brand', AWAITING_EXECUTION: 'brand', AWAITING_VERIFICATION: 'brand', AWAITING_OUTCOME: 'brand', PROVISIONED: 'brand', SIMULATION: 'brand', PENDING_REVIEW: 'brand', PENDING_MEASUREMENT: 'brand', IN_PROGRESS: 'brand',
 };
 

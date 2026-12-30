@@ -30,7 +30,8 @@
         "hvactor.assurance.ConditionAlertResolved.v1",
         "hvactor.assurance.ConditionAlertClosed.v1",
         "hvactor.assurance.MaintenanceRecommendationDecided.v1",
-        "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1"
+        "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1",
+        "hvactor.assurance.WorkOrderStatusChanged.v1"
       ]
     },
     "source": { "description": "Emitting module, e.g. assurance-service/condition-monitoring", "type": "string" },
@@ -50,6 +51,7 @@
     { "if": { "properties": { "type": { "const": "hvactor.assurance.AnomalyCleared.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AnomalyCleared" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommended.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommended" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.WorkOrderCreated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/WorkOrderCreated" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.WorkOrderStatusChanged.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/WorkOrderStatusChanged" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.InspectionCompleted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/InspectionCompleted" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceVerified.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceVerified" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.AssuranceOutcomeGenerated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssuranceOutcomeGenerated" } } } },
@@ -244,12 +246,49 @@
       "then": { "required": ["supersededById"], "properties": { "supersededById": { "type": "string" } } }
     },
     "WorkOrderCreated": {
+      "description": "An FSM work order now addresses the recommendation: created by assurance (CREATED), made in the FSM and linked by a person (LINKED_EXISTING), or an open one already covering the same condition (COVERED, Phase 4 M5).",
       "type": "object", "required": ["recommendationId", "assuranceRecordId", "fsm", "fsmJobId"], "additionalProperties": false,
       "properties": {
         "recommendationId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
         "fsm": { "enum": ["HVACTOR", "EXTERNAL"] },
         "fsmJobId": { "type": "string" }, "fsmJobNumber": { "type": ["string", "null"] },
-        "fsmWorkOrderId": { "type": ["string", "null"] }
+        "fsmWorkOrderId": { "type": ["string", "null"] },
+        "requestId": { "type": "string" }, "linkId": { "type": "string" },
+        "assetId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] },
+        "kind": { "enum": ["CREATED", "LINKED_EXISTING", "COVERED"] },
+        "coverReason": { "enum": ["SAME_RECOMMENDATION", "SAME_ANOMALY", "SAME_CONDITION", null] },
+        "workflow": { "enum": ["AUTOMATIC", "APPROVAL", "MANUAL"] },
+        "fsmStatus": { "$ref": "#/$defs/FsmJobStatus" },
+        "fsmPriority": { "enum": ["LOW", "NORMAL", "HIGH", "EMERGENCY", null] }
+      }
+    },
+    "FsmJobStatus": { "description": "The HVACtor FSM job status, unchanged.", "enum": ["PENDING", "SCHEDULED", "EN_ROUTE", "ON_SITE", "COMPLETED", "INVOICED", "PAID", "CANCELLED", "ON_HOLD"] },
+    "WorkOrderStatusChanged": {
+      "description": "What the FSM says about a linked job changed (status, assignment, schedule, priority, completion), as synchronised by polling or a push from the FSM. WORK_COMPLETED is the FSM's word: it never means the equipment recovered.",
+      "type": "object", "required": ["linkId", "assetId", "fsm", "fsmJobId", "fsmStatus", "phase", "changes", "source", "observedAt", "followUpRequired"], "additionalProperties": false,
+      "properties": {
+        "linkId": { "type": "string" }, "requestId": { "type": ["string", "null"] },
+        "recommendationId": { "type": ["string", "null"] }, "anomalyId": { "type": ["string", "null"] }, "assetId": { "type": "string" },
+        "coveredAnomalyIds": { "description": "Anomalies of other recommendations this job covers (same condition).", "type": "array", "items": { "type": "string" } },
+        "assuranceRecordId": { "type": "string" },
+        "fsm": { "enum": ["HVACTOR", "EXTERNAL"] }, "fsmJobId": { "type": "string" }, "fsmJobNumber": { "type": ["string", "null"] },
+        "fsmStatus": { "$ref": "#/$defs/FsmJobStatus" },
+        "phase": { "enum": ["AWAITING_DISPATCH", "SCHEDULED", "UNDER_MAINTENANCE", "ON_HOLD", "WORK_COMPLETED", "CANCELLED"] },
+        "changes": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "required": ["kind"], "additionalProperties": false,
+            "properties": { "kind": { "enum": ["STATUS", "ASSIGNMENT", "SCHEDULE", "PRIORITY", "COMPLETED_AT", "JOB_MISSING"] }, "from": {}, "to": {} }
+          }
+        },
+        "source": { "enum": ["POLL", "PUSH"] },
+        "observedAt": { "type": "string", "format": "date-time" },
+        "followUpRequired": { "type": "boolean" },
+        "record": {
+          "description": "The assurance record's own statuses when the FSM reports the work completed: inspection and verification are judged there, not by the FSM.",
+          "type": ["object", "null"], "additionalProperties": false,
+          "properties": { "executionStatus": { "type": "string" }, "verificationStatus": { "type": "string" }, "assuranceStatus": { "type": "string" } }
+        }
       }
     },
     "InspectionCompleted": {

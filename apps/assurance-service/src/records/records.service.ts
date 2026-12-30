@@ -86,32 +86,54 @@ export class RecordsService {
     if (!allowed.ok || !requirementVersion) throw new ConflictException(allowed.reason);
     if (rec.records.length) throw new ConflictException(`Record ${rec.records[0]!.recordNumber} already exists for this recommendation`);
 
-    const procedureKey = (requirementVersion.document as { procedureKey?: string }).procedureKey;
+    const ready = await this.readiness(p.companyId, { assetId: rec.assetId, requirementVersion });
+    return this.prisma.$transaction(async (tx) => {
+      const record = await this.openRecord(tx, p, { id: rec.id, assetId: rec.assetId, triggerKind: rec.triggerKind, requirementVersionId: requirementVersion.id }, ready);
+      return { record, simulation: ready.simulation, gaps: ready.gaps };
+    });
+  }
+
+  /**
+   * Checks that the requirement's procedure can be issued for the asset now, and returns the
+   * procedure version to freeze. Throws 409 with the blocking gaps otherwise. Outside a transaction
+   * (it reads content and calls asset-service).
+   */
+  async readiness(companyId: string, rec: { assetId: string; requirementVersion: { document: unknown } }) {
+    const procedureKey = (rec.requirementVersion.document as { procedureKey?: string }).procedureKey;
     if (!procedureKey) throw new ConflictException('Requirement names no procedure');
-    const proc = await this.content.procedure(p.companyId, procedureKey);
-    const ctx = await this.client.call<EngineeringContext>('asset-service', `/v1/internal/assets/${encodeURIComponent(rec.assetId)}/engineering-context`, { companyId: p.companyId });
+    const proc = await this.content.procedure(companyId, procedureKey);
+    const ctx = await this.client.call<EngineeringContext>('asset-service', `/v1/internal/assets/${encodeURIComponent(rec.assetId)}/engineering-context`, { companyId });
     const simulation = proc.status !== 'APPROVED';
     const readiness = checkProcedureReadiness(proc.document, ctx, new Date().toISOString(), { allowUnapprovedProcedure: simulation && this.cfg.allowDraftSimulation });
     if (!readiness.issuable) throw new ConflictException({ message: `Procedure ${procedureKey} v${proc.version} cannot be issued for this asset`, gaps: readiness.gaps.filter((g) => g.blocking) });
+    return { procedureKey, proc, simulation, gaps: readiness.gaps };
+  }
 
-    return this.prisma.$transaction(async (tx) => {
-      const record = await tx.assuranceRecord.create({
-        data: {
-          companyId: p.companyId,
-          recordNumber: await this.nextRecordNumber(tx, p.companyId),
-          assetId: rec.assetId,
-          recommendationId: rec.id,
-          requirementVersionId: requirementVersion.id,
-          procedureVersionId: proc.id,
-          triggerKind: rec.triggerKind,
-        },
-      });
-      await this.appendEvent(tx, p, record.id, {
-        eventType: 'RECORD_OPENED',
-        payload: { recommendationId: rec.id, procedureKey, procedureVersion: proc.version, procedureStatus: proc.status, procedureSha256: proc.documentSha256, simulation },
-      });
-      return { record, simulation, gaps: readiness.gaps };
+  /** Opens an assurance record with the procedure version frozen (inside the caller's transaction). */
+  async openRecord(
+    tx: Tx,
+    p: Principal,
+    rec: { id: string; assetId: string; triggerKind: Prisma.AssuranceRecordCreateInput['triggerKind']; requirementVersionId: string },
+    ready: Awaited<ReturnType<RecordsService['readiness']>>,
+    extra: Record<string, unknown> = {},
+  ) {
+    const { proc, procedureKey, simulation } = ready;
+    const record = await tx.assuranceRecord.create({
+      data: {
+        companyId: p.companyId,
+        recordNumber: await this.nextRecordNumber(tx, p.companyId),
+        assetId: rec.assetId,
+        recommendationId: rec.id,
+        requirementVersionId: rec.requirementVersionId,
+        procedureVersionId: proc.id,
+        triggerKind: rec.triggerKind,
+      },
     });
+    await this.appendEvent(tx, p, record.id, {
+      eventType: 'RECORD_OPENED',
+      payload: { recommendationId: rec.id, procedureKey, procedureVersion: proc.version, procedureStatus: proc.status, procedureSha256: proc.documentSha256, simulation, ...extra },
+    });
+    return record;
   }
 
   list(p: Principal, assetId?: string) {

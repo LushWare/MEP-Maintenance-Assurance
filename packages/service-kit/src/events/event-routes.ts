@@ -20,9 +20,11 @@ export const EVENT_TYPES = {
   ConditionAlertEscalated: 'hvactor.assurance.ConditionAlertEscalated.v1',
   ConditionAlertResolved: 'hvactor.assurance.ConditionAlertResolved.v1',
   ConditionAlertClosed: 'hvactor.assurance.ConditionAlertClosed.v1',
-  // Phase 4, Milestone 4: recommendation decisions. FSM work-order creation subscribes in Milestone 5.
+  // Phase 4, Milestone 4: recommendation decisions. FSM work-order creation subscribes (Milestone 5).
   MaintenanceRecommendationDecided: 'hvactor.assurance.MaintenanceRecommendationDecided.v1',
   MaintenanceRecommendationWithdrawn: 'hvactor.assurance.MaintenanceRecommendationWithdrawn.v1',
+  // Phase 4, Milestone 5: a change to the FSM job, as synchronised from the FSM.
+  WorkOrderStatusChanged: 'hvactor.assurance.WorkOrderStatusChanged.v1',
 } as const;
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 
@@ -38,6 +40,11 @@ export const EVENT_ROUTES: Partial<Record<EventType, readonly DomainServiceName[
   // Phase 4 M4: a dismissed (false positive) or restored-instrument anomaly expires its open recommendations.
   [EVENT_TYPES.AnomalyCleared]: ['assurance-service'],
   [EVENT_TYPES.AssetEventRecorded]: ['monitoring-service'],
+  // Phase 4 M5: an approved recommendation starts the tenant's work-order workflow.
+  [EVENT_TYPES.MaintenanceRecommendationDecided]: ['assurance-service'],
+  // Phase 4 M5: the anomaly and its alert record the work order and what the FSM says about it.
+  [EVENT_TYPES.WorkOrderCreated]: ['monitoring-service'],
+  [EVENT_TYPES.WorkOrderStatusChanged]: ['monitoring-service'],
 };
 
 export const queueNameFor = (service: DomainServiceName): string => `assurance-events.${service}`;

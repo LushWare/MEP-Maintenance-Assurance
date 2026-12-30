@@ -19,3 +19,4 @@ export * from './confidence';
 export * from './replay';
 export * from './alerts';
 export * from './recommendation-engine';
+export * from './fsm-integration';

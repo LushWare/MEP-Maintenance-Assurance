@@ -581,6 +581,70 @@ await expectReject('a policy document is an object', () => q(`INSERT INTO recomm
 await expectOk('a policy version is recorded', () => q(`INSERT INTO recommendation_policies (id, company_id, version, document, change_note, created_by) VALUES ('rp3', '${C}', 1, '{}', 'TEST: first policy version', 'mgr')`));
 await expectReject('policy versions are append-only', () => q(`UPDATE recommendation_policies SET document = '{"instrumentation":"NONE"}' WHERE id = 'rp3'`), /append-only|not allowed/i);
 
+console.log('16. FSM integration: work-order requests, links, follow-up, history, settings (Phase 4)');
+const row = (table, base) => {
+  const keys = Object.keys(base);
+  const vals = keys.map((k) => (base[k] === null ? 'NULL' : `'${String(base[k]).replace(/'/g, "''")}'`));
+  return q(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${vals.join(', ')})`);
+};
+const fset = (id, version, cols = {}) => row('fsm_integration_settings', { id, company_id: C, version, document: '{"enabled":true,"fsmCompanyId":"fsm-1","creation":{"default":"APPROVAL"}}', change_note: 'TEST: connect the FSM', created_by: 'mgr', ...cols });
+await expectReject('a settings change needs a note', () => fset('fs0', 1, { change_note: 'short' }), /fsm_integration_settings_change_note/);
+await expectReject('settings are an object', () => fset('fs0', 1, { document: '[]' }), /fsm_integration_settings_document/);
+await expectOk('a settings version is recorded', () => fset('fs1', 1));
+await expectReject('settings versions are append-only', () => q(`UPDATE fsm_integration_settings SET document = '{}' WHERE id = 'fs1'`), /append-only|not allowed/i);
+await q(`INSERT INTO assurance_records (id, company_id, record_number, asset_id, recommendation_id, requirement_version_id, procedure_version_id, trigger_kind, performed_by, updated_at)
+  VALUES ('mar40', '${C}', 'MAR-2027-00040', 'a1', 'mr40', 'mrv1', 'mpv1', 'RULE', ARRAY[]::text[], now())`);
+const wreq = (id, cols = {}) => row('work_order_requests', {
+  id, company_id: C, recommendation_id: 'mr40', asset_id: 'a1', anomaly_id: 'an40', workflow: 'APPROVAL', status: 'PENDING_APPROVAL', settings_id: 'fs1',
+  requested_by: 'system:fsm-workflow', requested_at: '2027-01-07T00:00:00Z', idempotency_key: `key-${id}`, updated_at: '2027-01-07T00:00:00Z', ...cols,
+});
+await expectOk('an approval-based creation request', () => wreq('wr1'));
+await expectReject('a request matches its recommendation\'s anomaly', () => wreq('wr2', { anomaly_id: 'an41', status: 'CANCELLED' }), /does not match its recommendation/);
+await expectReject('a request is in its recommendation\'s tenant', () => wreq('wr3', { company_id: 'other-co', status: 'CANCELLED' }), /does not match its recommendation/);
+await expectReject('one creation on its way per recommendation', () => wreq('wr4', { workflow: 'MANUAL', status: 'QUEUED', requested_by: 'sup-1' }), /work_order_requests_one_in_flight|unique|duplicate/i);
+await expectReject('only an approval-based creation is decided', () => wreq('wr5', { workflow: 'MANUAL', status: 'CANCELLED', decided_by: 'sup-1', decided_at: '2027-01-07T00:00:00Z' }), /work_order_requests_approval/);
+await expectReject('a rejection says why', () => q(`UPDATE work_order_requests SET status = 'REJECTED', decided_by = 'sup-1', decided_at = now() WHERE id = 'wr1'`), /work_order_requests_rejected/);
+await expectReject('the requester cannot approve (four eyes)', () => q(`UPDATE work_order_requests SET status = 'QUEUED', decided_by = 'system:fsm-workflow', decided_at = now() WHERE id = 'wr1'`), /work_order_requests_four_eyes/);
+await expectReject('an undecided request is not created', () => q(`UPDATE work_order_requests SET status = 'CREATED' WHERE id = 'wr1'`), /cannot go from/);
+await expectOk('a supervisor approves the creation', () => q(`UPDATE work_order_requests SET status = 'QUEUED', decided_by = 'sup-1', decided_at = now(), decision_comment = 'TEST: go ahead' WHERE id = 'wr1'`));
+await expectReject('the creation decision is final', () => q(`UPDATE work_order_requests SET decided_by = 'sup-2' WHERE id = 'wr1'`), /decision is final/);
+await expectReject('what a request is for is fixed', () => q(`UPDATE work_order_requests SET workflow = 'AUTOMATIC' WHERE id = 'wr1'`), /identity is fixed/);
+await expectReject('the record is one of the recommendation\'s', () => q(`UPDATE work_order_requests SET assurance_record_id = 'mar1' WHERE id = 'wr1'`), /not one of its recommendation/);
+await expectReject('content and its hash go together', () => q(`UPDATE work_order_requests SET content = '{"title":"t"}' WHERE id = 'wr1'`), /work_order_requests_content/);
+await expectOk('the first attempt issues the record and freezes the content', () => q(`UPDATE work_order_requests SET assurance_record_id = 'mar40', content = '{"title":"t"}', content_sha256 = repeat('a', 64), attempts = 1 WHERE id = 'wr1'`));
+await expectReject('frozen content cannot change', () => q(`UPDATE work_order_requests SET content = '{"title":"u"}' WHERE id = 'wr1'`), /frozen/);
+await expectReject('attempts only count up', () => q(`UPDATE work_order_requests SET attempts = 0 WHERE id = 'wr1'`), /cannot decrease/);
+await expectOk('a failed attempt waits for a retry', () => q(`UPDATE work_order_requests SET status = 'FAILED', last_error = 'TEST: FSM unavailable', attempts = 2 WHERE id = 'wr1'`));
+await expectReject('a failed request is retried, not created', () => q(`UPDATE work_order_requests SET status = 'CREATED' WHERE id = 'wr1'`), /cannot go from/);
+await expectOk('a retry queues it again', () => q(`UPDATE work_order_requests SET status = 'QUEUED' WHERE id = 'wr1'`));
+const wlink = (id, cols = {}) => row('fsm_work_order_links', { id, company_id: C, assurance_record_id: 'mar40', fsm: 'HVACTOR', fsm_job_id: `job-${id}`, idempotency_key: `key-${id}`, recommendation_id: 'mr40', anomaly_id: 'an40', request_id: 'wr1', fsm_status: 'PENDING', ...cols });
+await expectReject('a link matches its recommendation\'s anomaly', () => wlink('wl0', { anomaly_id: 'an41' }), /of another anomaly/);
+await expectReject('a link holds an FSM status as the FSM names it', () => wlink('wl0', { fsm_status: 'DONE' }), /fsm_work_order_links_status/);
+await expectOk('the created job is linked', () => wlink('wl1', { idempotency_key: 'key-wr1' }));
+await expectOk('the request is created', () => q(`UPDATE work_order_requests SET status = 'CREATED' WHERE id = 'wr1'`));
+await expectReject('a created request is final', () => q(`UPDATE work_order_requests SET status = 'CANCELLED' WHERE id = 'wr1'`), /cannot go from/);
+await expectOk('FSM status, assignment and schedule are synchronised', () => q(`UPDATE fsm_work_order_links SET fsm_status = 'SCHEDULED', assigned_to_id = 'tech-1', crew_user_ids = ARRAY['tech-1'], scheduled_start = now(), last_synced_at = now() WHERE id = 'wl1'`));
+await expectReject('which job a link is for is fixed', () => q(`UPDATE fsm_work_order_links SET fsm_job_id = 'job-x' WHERE id = 'wl1'`), /identity is fixed/);
+await expectReject('a follow-up waits for a cancellation', () => q(`UPDATE fsm_work_order_links SET follow_up_decision = 'NO_FURTHER_WORK', follow_up_by = 'sup-1', follow_up_at = now(), follow_up_comment = 'TEST: nothing more', closed_at = now() WHERE id = 'wl1'`), /decided once, after the FSM cancelled/);
+await expectOk('the FSM cancels the job: a follow-up is required', () => q(`UPDATE fsm_work_order_links SET fsm_status = 'CANCELLED', follow_up_required = true WHERE id = 'wl1'`));
+await expectReject('a follow-up says why', () => q(`UPDATE fsm_work_order_links SET follow_up_decision = 'NO_FURTHER_WORK', follow_up_by = 'sup-1', follow_up_at = now(), closed_at = now() WHERE id = 'wl1'`), /fsm_work_order_links_follow_up/);
+await expectReject('a follow-up closes the link', () => q(`UPDATE fsm_work_order_links SET follow_up_decision = 'NO_FURTHER_WORK', follow_up_by = 'sup-1', follow_up_at = now(), follow_up_comment = 'TEST: nothing more needed' WHERE id = 'wl1'`), /fsm_work_order_links_follow_up_closes/);
+await expectOk('a supervisor decides the follow-up', () => q(`UPDATE fsm_work_order_links SET follow_up_decision = 'NEW_WORK_ORDER', follow_up_by = 'sup-1', follow_up_at = now(), follow_up_comment = 'TEST: raise a new job', closed_at = now() WHERE id = 'wl1'`));
+await expectReject('the follow-up is decided once', () => q(`UPDATE fsm_work_order_links SET follow_up_decision = 'NO_FURTHER_WORK' WHERE id = 'wl1'`), /decided once/);
+await expectReject('a closed link stays closed', () => q(`UPDATE fsm_work_order_links SET closed_at = NULL WHERE id = 'wl1'`), /is closed/);
+await expectReject('a link is never deleted', () => q(`DELETE FROM fsm_work_order_links WHERE id = 'wl1'`), /cannot be deleted/);
+await expectOk('a new request after the follow-up', () => wreq('wr6', { workflow: 'MANUAL', status: 'QUEUED', requested_by: 'sup-1' }));
+await expectReject('linked names the covering work order', () => q(`UPDATE work_order_requests SET status = 'LINKED' WHERE id = 'wr6'`), /work_order_requests_linked/);
+await expectOk('linked to the work order that covers the condition', () => q(`UPDATE work_order_requests SET status = 'LINKED', covered_by_link_id = 'wl1', cover_reason = 'SAME_ANOMALY' WHERE id = 'wr6'`));
+await expectReject('the covering work order is set once', () => q(`UPDATE work_order_requests SET covered_by_link_id = NULL WHERE id = 'wr6'`), /set once, when linked|work_order_requests_linked/);
+await expectReject('a request is never deleted', () => q(`DELETE FROM work_order_requests WHERE id = 'wr6'`), /cannot be deleted/);
+const wev = (id, seq, prev, cols = {}) => row('work_order_events', { id, company_id: C, request_id: 'wr1', link_id: 'wl1', seq, event_type: 'REQUESTED', actor_id: 'system', source: 'SYSTEM', occurred_at: '2027-01-07T00:00:00Z', prev_hash: prev, entry_hash: 'd'.repeat(64), ...cols });
+await expectOk('a work-order history entry is recorded', () => wev('we1', 1, null));
+await expectReject('only the first entry has no previous hash', () => wev('we2', 2, null), /work_order_events_genesis/);
+await expectReject('a change names where it came from', () => wev('we3', 2, 'd'.repeat(64), { source: 'GUESS' }), /work_order_events_source/);
+await expectReject('history is in the request\'s tenant', () => wev('we4', 2, 'd'.repeat(64), { company_id: 'other-co' }), /wrong tenant/);
+await expectReject('work-order history is append-only', () => q(`UPDATE work_order_events SET actor_id = 'x' WHERE id = 'we1'`), /append-only|not allowed/i);
+
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

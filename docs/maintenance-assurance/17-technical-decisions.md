@@ -309,6 +309,34 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** The brief forbids safety-critical decisions on unapproved AI assumptions. **Decision.** A recommendation written from a stored knowledge answer is AI_ASSISTED. The database requires the HVAC_ENGINEER approver, the basis records the answer and reports it as a gap, and its author cannot decide it (the same holds for every manual recommendation). **Consequences.** AI output is evidence for an engineer, never an approval.
 
+### ADR-069: The FSM job is the work order; assurance keeps a synced copy and its own request
+
+**Context.** The brief forbids duplicating work orders or the work-order lifecycle (§12, §14), and the HVACtor FSM already assigns, schedules and executes jobs. **Decision.** Assurance-service creates or links an FSM job and stores only a link (`fsm_work_order_links`) with the FSM's own status values as last read, plus a request (`work_order_requests`) that tracks the asking, approval and creation, which the FSM has no notion of. The FSM status is a CHECK-constrained copy of the nine `JobStatus` values. **Consequences.** No assignment, scheduling or execution state lives here. The UI labels the status as the FSM's.
+
+### ADR-070: Idempotency through a job tag, found by listing the equipment's jobs
+
+**Context.** `POST /jobs` has no idempotency key, and the FSM's `search` does not cover tags. A lost response could otherwise create a second job on retry. **Decision.** Each request has a key `mar-wo-<uuid>`, stored before the first call and sent as the tag `mar:<key>`. Before every create, the adapter lists `GET /jobs?equipmentId=` and matches the tag on the client. The content is frozen on the first attempt and resent unchanged. **Consequences.** Retries after a timeout link the job instead of duplicating it. A narrow race remains between the list and the create; an idempotency key in job-service would remove it (an additive FSM change, outside this repository).
+
+### ADR-071: The record's execution status is not derived from the FSM status
+
+**Context.** The Phase 4 assessment planned to derive execution status from the FSM job. But an FSM job can be COMPLETED, INVOICED or PAID for commercial reasons while the assurance inspection is not submitted, and the brief requires work-order and inspection statuses to stay separate. **Decision.** The FSM status and the record's execution, verification and outcome statuses are kept and shown apart. A completed job only adds the record's statuses to the `WorkOrderStatusChanged` event. A cancelled job asks a person for a follow-up decision, and only then is a record with no completed work cancelled. **Consequences.** "Work completed in the FSM" never reads as "resolved". Resolution follows from verification, outcome and (Milestone 6) post-maintenance monitoring.
+
+### ADR-072: Duplicate prevention by cover: one open job per condition
+
+**Context.** Several anomalies or recommendations can describe the same condition, and the brief requires that a work order is not duplicated (§12.3). **Decision.** Before creating, `coveringWorkOrder` looks for an open, non-cancelled, not-completed job for the same recommendation, then for the same anomaly and requirement, then for the same asset and requirement. A covered request becomes LINKED with its reason, and the covering job's priority is raised (never lowered) if the new request is more urgent. A per-asset advisory lock and a wait-for-earlier-request rule stop two requests racing. **Consequences.** A second request for the same work joins the first job. Different requirements on the same asset still get their own jobs.
+
+### ADR-073: Status is polled; an FSM push is only a hint
+
+**Context.** The FSM has no webhook or status event. **Decision.** A scheduler reads each open link every 120 seconds, with backoff when the FSM is unreachable. `POST /v1/fsm/events` accepts a push authenticated with an FSM service token for the same company, and only triggers a read-back of the job. **Consequences.** Status lags by at most one poll interval, and a forged or stale push cannot set a status. When the FSM is down, the last known status stays visible with the error. Telemetry and detection never depend on the FSM.
+
+### ADR-074: Workflows are tenant settings; automatic creation follows an approved recommendation only
+
+**Context.** The brief asks for automatic, approval-based and manual creation (§12.2) without unapproved decisions. **Decision.** A versioned settings document chooses AUTOMATIC, APPROVAL or MANUAL by default and per outcome. Every workflow starts only from an APPROVED recommendation (a person, or ADR-066). APPROVAL is four-eyes, enforced in the database. ENGINEERING_REVIEW is always MANUAL, and CONTINUE_MONITORING never creates work. The FSM's address and secret stay in deployment configuration. **Consequences.** With the integration off (the default), nothing reaches the FSM.
+
+### ADR-075: A local FSM sandbox as a contract test double
+
+**Context.** The real FSM needs Auth0 and its own database and cannot run in this stack. Live checks need status changes, cancellations and faults. **Decision.** `apps/fsm-sandbox` implements only the endpoints the adapter uses, with the same DTO whitelist, status transitions and service token, plus `/__sandbox` controls for scenarios. It refuses production. **Consequences.** Creation, retry, idempotency, sync and follow-up can be exercised locally. The sandbox mirrors `origin/main` and must be updated if the FSM contract changes. Pointing the URL at job-service needs no code change.
+
 ---
 
 ## Alternatives considered
@@ -411,3 +439,10 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 066 | Auto-create work for every CRITICAL anomaly | Unreviewed work on unapproved content; the brief asks not to create work for every anomaly. |
 | 067 | Lower priority whenever a standby exists | A standby that is down or unmonitored would hide risk. |
 | 068 | Let a supervisor approve AI-assisted content | Engineering content needs an engineer's review. |
+| 069 | A work-order table and lifecycle in assurance | Duplicates the FSM's job lifecycle, which the brief forbids. |
+| 070 | Search jobs by title or notes for the key | `search` does not cover tags; titles can be edited in the FSM. |
+| 071 | Derive record execution from the FSM status | A commercially completed job is not a submitted inspection. |
+| 072 | One job per recommendation regardless of condition | Two technicians sent for the same fault. |
+| 073 | Trust the pushed status | An unsigned or stale push could set a status; the read-back costs one call. |
+| 074 | Automatic creation from an anomaly | Work without an approved recommendation. |
+| 075 | Run the real FSM in the local stack | Needs Auth0 and the FSM database; not available here. |

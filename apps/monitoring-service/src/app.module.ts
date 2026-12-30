@@ -12,6 +12,7 @@ import { EvaluationController } from './evaluation/evaluation.controller';
 import { EvaluationScheduler } from './evaluation/evaluation.scheduler';
 import { EvaluationService } from './evaluation/evaluation.service';
 import { InternalController } from './internal/internal.controller';
+import { WorkOrderEventsService } from './work-orders/work-order-events.service';
 import { RuleCatalogueSync } from './rules/rule-catalogue.sync';
 import { RulesController } from './rules/rules.controller';
 import { RuleTestService } from './rules/rule-test.service';
@@ -21,6 +22,7 @@ import { RulesService } from './rules/rules.service';
   imports: [ServiceKitModule.forRoot({ serviceName: 'monitoring-service' })],
   controllers: [RulesController, EvaluationController, AnomaliesController, BaselinesController, AlertsController, AlertCentreController, InternalController],
   providers: [
+    WorkOrderEventsService,
     RuleCatalogueSync,
     RulesService,
     RuleTestService,
@@ -34,8 +36,8 @@ import { RulesService } from './rules/rules.service';
     EventConsumer,
     {
       provide: EVENT_HANDLERS,
-      inject: [EvaluationService],
-      useFactory: (evaluation: EvaluationService): EventHandlerMap => ({
+      inject: [EvaluationService, WorkOrderEventsService],
+      useFactory: (evaluation: EvaluationService, workOrders: WorkOrderEventsService): EventHandlerMap => ({
         [EVENT_TYPES.TelemetryReceived]: async (e: DomainEvent) => {
           const data = e.data as { assetIds: string[] };
           for (const assetId of data.assetIds) await evaluation.evaluateAsset(e.companyid, assetId, new Date(), { trigger: 'TELEMETRY', causationId: e.id });
@@ -46,6 +48,9 @@ import { RulesService } from './rules/rules.service';
           const data = e.data as { assetId: string };
           await evaluation.evaluateAsset(e.companyid, data.assetId, new Date(), { trigger: 'EVENT', causationId: e.id });
         },
+        // Phase 4 M5: the anomaly and its alert record the FSM work order and what the FSM says about it.
+        [EVENT_TYPES.WorkOrderCreated]: (e: DomainEvent) => workOrders.onCreated(e),
+        [EVENT_TYPES.WorkOrderStatusChanged]: (e: DomainEvent) => workOrders.onStatusChanged(e),
       }),
     },
   ],
