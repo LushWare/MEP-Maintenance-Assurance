@@ -1,5 +1,5 @@
 'use client';
-import { useActionState, type ReactNode } from 'react';
+import { useActionState, useEffect, type ReactNode } from 'react';
 import { buttonCls } from './styles';
 
 export type ActionState = { ok: boolean; message: string } | null;
@@ -14,14 +14,22 @@ export function ActionForm({
   submitLabel,
   className = '',
   submitClassName = buttonCls,
+  onSuccess,
 }: {
   action: (prev: ActionState, data: FormData) => Promise<ActionState>;
   children?: ReactNode;
   submitLabel: string;
   className?: string;
   submitClassName?: string;
+  /** Called once each time the action reports success (e.g. to close a dialog). */
+  onSuccess?: (state: { ok: true; message: string }) => void;
 }) {
   const [state, run, pending] = useActionState(action, null);
+  useEffect(() => {
+    if (state?.ok) onSuccess?.(state as { ok: true; message: string });
+    // Only a new result should fire it, not a new callback identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
   return (
     <form action={run} className={className}>
       {children}

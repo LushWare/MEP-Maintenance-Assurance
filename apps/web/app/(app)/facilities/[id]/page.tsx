@@ -1,9 +1,13 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
-import { ApiError, Badge, Card, Chip, Empty, Field, inputCls, PageHeader, smallGhostCls, Table, Td } from '@/components/ui';
+import { AssetFormFields } from '@/components/asset-form';
+import { ModalForm } from '@/components/modal';
+import { ApiError, Badge, Card, Chip, Empty, Field, inputCls, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { ScheduleForm, ScheduleList, type ScheduleRow } from '@/components/context-ui';
+import type { AssetRow, TemplateRow } from '@/lib/types';
+import { createAsset } from '../../assets/actions';
 import { createArea, saveFacilityProfile } from '../context-actions';
 
 export const metadata = { title: 'Facility' };
@@ -21,11 +25,17 @@ const nice = (s: string) => s.replaceAll('_', ' ').toLowerCase();
 export default async function FacilityPage(props: PageProps<'/facilities/[id]'>) {
   const { id } = await props.params;
   const session = await requireSession();
-  const [r, t] = await Promise.all([api<FacilityContext>(`/api/asset/v1/facilities/${encodeURIComponent(id)}/context`), api<Template[]>('/api/asset/v1/area-profile-templates')]);
+  const [r, t, assets, templates] = await Promise.all([
+    api<FacilityContext>(`/api/asset/v1/facilities/${encodeURIComponent(id)}/context`),
+    api<Template[]>('/api/asset/v1/area-profile-templates'),
+    api<AssetRow[]>(`/api/asset/v1/assets?facilityId=${encodeURIComponent(id)}`),
+    api<TemplateRow[]>('/api/asset/v1/templates'),
+  ]);
   if (!r.ok) return <ApiError result={r} what="facility" />;
   const { facility: f, buildings, schedules } = r.data;
   const editor = hasRole(session, 'SYSTEM_ADMIN', 'FACILITY_MANAGER', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
   const scheduler = hasRole(session, 'SYSTEM_ADMIN', 'FACILITY_MANAGER', 'MAINTENANCE_SUPERVISOR');
+  const assetCreator = hasRole(session, 'SYSTEM_ADMIN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
   const areas = buildings.flatMap((b) => b.areas.map((a) => ({ ...a, building: b.code })));
   return (
     <>
@@ -36,6 +46,35 @@ export default async function FacilityPage(props: PageProps<'/facilities/[id]'>)
       />
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
+          <Card
+            title={<>Equipment{assets.ok && <Chip>{assets.data.length}</Chip>}</>}
+            action={assetCreator && (templates.ok && templates.data.length > 0 ? (
+              <ModalForm
+                triggerLabel="Add New Asset"
+                title={`Add new asset to ${f.code}`}
+                description="Assets are created from equipment templates. Every limit, setting and OEM value starts unconfigured."
+                action={createAsset}
+                submitLabel="Create asset"
+              >
+                <AssetFormFields facilityId={f.id} templates={templates.data} />
+              </ModalForm>
+            ) : <span className="text-xs text-muted">{templates.ok ? 'No equipment templates yet' : 'Templates unavailable'}</span>)}
+          >
+            {!assets.ok ? <ApiError result={assets} what="equipment" /> : assets.data.length === 0 ? <Empty>No equipment at this facility yet.</Empty> : (
+              <Table head={['Tag', 'Name', 'Type', 'Template', 'Criticality', 'Monitoring']}>
+                {assets.data.map((a) => (
+                  <tr key={a.id}>
+                    <Td className="whitespace-nowrap font-medium"><Link className="text-brand hover:underline" href={`/assets/${a.id}`}>{a.assetTag}</Link></Td>
+                    <Td>{a.name}</Td>
+                    <Td>{a.equipmentType}</Td>
+                    <Td className="whitespace-nowrap"><span className="mr-1">{a.template.key}@{a.template.version}</span><Badge status={a.template.status} /></Td>
+                    <Td>{a.criticality ? <Chip tone={a.criticality === 'CRITICAL' || a.criticality === 'HIGH' ? 'warn' : 'neutral'}>{a.criticality}</Chip> : <span className="text-xs text-muted">not assessed</span>}</Td>
+                    <Td>{a.monitoringEnabled ? <Badge status="ONLINE" label="on" /> : <Badge status="UNKNOWN" label="off" />}</Td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </Card>
           {buildings.length === 0 ? <Card><Empty>No buildings yet.</Empty></Card> : buildings.map((b) => (
             <Card key={b.id} title={`${b.code} · ${b.name}`}>
               {b.areas.length === 0 ? <Empty>No areas recorded.</Empty> : (

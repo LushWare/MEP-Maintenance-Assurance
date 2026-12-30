@@ -42,7 +42,7 @@ export default async function Dashboard() {
       <PageHeader hideTitle title="Maintenance assurance" subtitle="Detect maintenance need from equipment data, verify the work, and show whether the condition actually improved." />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
         <StatCard label="Facilities" value={n(facilities)} href="/facilities" icon={Factory} tone="brand" />
-        <StatCard label="Assets" value={n(assets)} href="/assets" icon={Gauge} tone="info" note={assets.ok ? `${monitored} monitored` : undefined} />
+        <StatCard label="Assets" value={n(assets)} href="/facilities" icon={Gauge} tone="info" note={assets.ok ? `${monitored} monitored` : undefined} />
         <StatCard label="Open anomalies" value={n(anomalies)} href="/condition" icon={AlertTriangle} tone={anomalies.ok && anomalies.data.length > 0 ? 'warn' : 'ok'} note={anomalies.ok && instrumentation ? `${instrumentation} sensor or communication` : undefined} />
         <StatCard label="Unresolved alerts" value={n(alerts)} href="/alerts" icon={Bell} tone={alerts.ok && alerts.data.some((a) => a.severity === 'CRITICAL') ? 'bad' : alerts.ok && alerts.data.length > 0 ? 'warn' : 'ok'} note={alerts.ok ? `${alerts.data.filter((a) => a.status === 'OPEN').length} not acknowledged` : undefined} />
         <StatCard label="Proposed maintenance" value={n(recs)} href="/recommendations" icon={ListChecks} tone="accent" />

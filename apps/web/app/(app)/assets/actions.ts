@@ -27,7 +27,8 @@ export async function createAsset(_: ActionState, form: FormData): Promise<Actio
     const problems = (r.details as { problems?: string[] } | undefined)?.problems;
     return { ok: false, message: problems ? `${r.message}: ${problems.join('; ')}` : r.message };
   }
-  revalidatePath('/assets');
+  revalidatePath('/facilities');
+  revalidatePath(`/facilities/${s(form, 'facilityId')}`);
   return { ok: true, message: `Asset ${r.data.asset.assetTag} created from template` };
 }
 

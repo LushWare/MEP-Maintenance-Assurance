@@ -1,5 +1,5 @@
 'use client';
-import { Activity, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, Cpu, Factory, Wrench, Gauge, LayoutDashboard, ListChecks, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
+import { Activity, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, Cpu, Factory, Wrench, LayoutDashboard, ListChecks, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
@@ -8,8 +8,7 @@ import { iconButtonCls } from './styles';
 
 const NAV = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/facilities', label: 'Facilities', icon: Factory },
-  { href: '/assets', label: 'Equipment', icon: Gauge },
+  { href: '/facilities', label: 'Facilities', icon: Factory, also: ['/assets', '/areas'] },
   { href: '/condition', label: 'Condition monitoring', icon: Activity },
   { href: '/alerts', label: 'Alert centre', icon: Bell },
   { href: '/recommendations', label: 'Recommendation centre', icon: ListChecks },
@@ -28,7 +27,10 @@ const NAV = [
   { href: '/validation', label: 'Validation and defects', icon: ClipboardCheck },
 ] as const;
 
-const isActive = (pathname: string, href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));
+const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+/** Equipment (/assets/…) and area pages sit under Facilities. */
+const isActive = (pathname: string, item: (typeof NAV)[number]) =>
+  item.href === '/' ? pathname === '/' : under(pathname, item.href) || ('also' in item && item.also.some((h) => under(pathname, h)));
 
 function initials(email: string | null): string {
   const local = (email ?? '?').split('@')[0] ?? '?';
@@ -56,8 +58,9 @@ function Nav({ pathname, onNavigate }: { pathname: string; onNavigate?: () => vo
   return (
     <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Main">
       <p className="px-3 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-subtle">Assurance</p>
-      {NAV.map(({ href, label, icon: Icon }) => {
-        const active = isActive(pathname, href);
+      {NAV.map((item) => {
+        const { href, label, icon: Icon } = item;
+        const active = isActive(pathname, item);
         return (
           <Link
             key={href}
@@ -130,7 +133,7 @@ function UserMenu({ email, roles }: { email: string | null; roles: string[] }) {
 export function AppShell({ email, roles, children }: { email: string | null; roles: string[]; children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const section = [...NAV].reverse().find((n) => isActive(pathname, n.href))?.label ?? 'MEP Assurance';
+  const section = [...NAV].reverse().find((n) => isActive(pathname, n))?.label ?? 'MEP Assurance';
 
   useEffect(() => {
     if (!open) return;
