@@ -86,7 +86,7 @@ export function ProcedureDocumentView({ doc }: { doc: ProcDoc }) {
         </section>
       ))}
       <section>
-        <h3 className="mb-2 text-sm font-semibold">Acceptance criteria</h3>
+        <h3 className="mb-2 text-sm font-semibold">Acceptance Criteria</h3>
         <ul className="space-y-1 text-sm">
           {doc.acceptanceCriteria.map((c) => <li key={c.criterionKey}><span className="font-mono text-xs text-muted">{c.criterionKey}</span> {c.label} <span className="text-xs text-muted">{c.kind} · {c.significance}</span></li>)}
         </ul>

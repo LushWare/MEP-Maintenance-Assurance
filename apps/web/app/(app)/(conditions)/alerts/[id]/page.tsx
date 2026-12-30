@@ -51,7 +51,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
       />
       {a.resolutionMeaning && <p className="mb-4 rounded-lg border border-line bg-inset p-3 text-sm"><Badge status={a.resolution === 'RESOLVED_BY_MAINTENANCE' ? 'VERIFIED' : 'COMPLETED'} label={nice(a.resolution ?? '')} /> {a.resolutionMeaning}</p>}
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card title="Operating context" className="xl:col-span-2" action={unresolved && <ActionForm action={assessAlertContext.bind(null, a.id)} submitLabel="Assess now" submitClassName={smallGhostCls} />}>
+        <Card title="Operating Context" className="xl:col-span-2" action={unresolved && <ActionForm action={assessAlertContext.bind(null, a.id)} submitLabel="Assess now" submitClassName={smallGhostCls} />}>
           {!a.contextPriority ? <p className="text-sm text-muted">Not assessed yet: the alert keeps its technical severity. Assessment uses the areas the equipment affects, whether they are in use, and the approved context priority policy.</p> : (
             <div className="text-sm">
               <p>Contextual priority <b>{a.contextPriority}</b> · operational impact {nice(a.operationalImpact ?? 'UNKNOWN')} · technical severity {a.severity} (unchanged){a.context?.policyApplied ? ` · policy v${a.context.policyVersion}` : ' · no approved policy'} <span className="text-xs text-muted">assessed {fmtDate(a.contextEvaluatedAt ?? null)}</span></p>
@@ -61,7 +61,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
             </div>
           )}
         </Card>
-        <Card title="What needs attention">
+        <Card title="What Needs Attention">
           <p className="text-sm">{a.message}</p>
           {an ? (
             <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
@@ -80,7 +80,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
           <p className="mt-3 text-xs text-muted">Equipment: <Link className="text-brand hover:underline" href={`/assets/${a.assetId}`}>open the asset</Link></p>
         </Card>
 
-        <Card title="Supporting telemetry">
+        <Card title="Supporting Telemetry">
           {!an ? <Empty>No evidence recorded.</Empty> : (
             <>
               <Table head={['Value', 'At detection', 'Latest seen', 'Newest reading']}>
@@ -93,7 +93,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
                   {Object.entries(an.limitsUsed).map(([k, l]) => <tr key={k}><Td>{k}</Td><Td>{fmtValue(l.value)} {l.unit ?? ''}</Td><Td className="text-xs">{l.kind === 'BASELINE' ? `approved baseline v${l.version ?? '?'}` : `approved limit set v${l.version ?? '?'}`}</Td></tr>)}
                 </Table></div>
               )}
-              <h3 className="mt-4 text-xs font-semibold uppercase text-muted">Live data now</h3>
+              <h3 className="mt-4 text-xs font-semibold uppercase text-muted">Live Data Now</h3>
               {!latest.ok ? <ApiError result={latest} what="telemetry" /> : live.length === 0 ? <Empty>No live reading for these parameters.</Empty> : (
                 <ul className="text-sm">{live.map((p) => <li key={p.parameterKey}>{p.parameterKey}: {p.latest ? `${fmtValue(p.latest.value)} ${p.unit}` : 'no data'} {p.latest && <Badge status={p.latest.quality} />}{p.stale && <> <Badge status="STALE" label="stale" /></>} <span className="text-xs text-muted">{fmtDate(p.latest?.measuredAt)}</span></li>)}</ul>
               )}
@@ -101,7 +101,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
           )}
         </Card>
 
-        <Card title="Maintenance and work orders">
+        <Card title="Maintenance and Work Orders">
           {!recs.ok ? <ApiError result={recs} what="recommendations" /> : related.length === 0 ? <Empty>No maintenance recommendation for this anomaly.</Empty> : (
             <ul className="space-y-2 text-sm">
               {related.map((rec) => (
@@ -120,7 +120,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
           )}
         </Card>
 
-        <Card title="Related alerts">
+        <Card title="Related Alerts">
           {a.repeatOf && <p className="mb-2 text-sm">Repeats <Link className="text-brand hover:underline" href={`/alerts/${a.repeatOf.id}`}>an earlier alert</Link> resolved {fmtDate(a.repeatOf.resolvedAt)}; its notification was suppressed.</p>}
           {a.correlations.length === 0 ? <Empty>No other unresolved alert on this equipment.</Empty> : (
             <ul className="space-y-1 text-sm">
@@ -134,7 +134,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
           )}
         </Card>
 
-        <Card title="Act on it" className="xl:col-span-2">
+        <Card title="Act on It" className="xl:col-span-2">
           {!actor ? <Empty>Your role can view alerts but not act on them.</Empty> : !unresolved ? (
             a.status === 'RESOLVED' && handler ? (
               <ActionForm action={closeAlert.bind(null, a.id)} submitLabel="Close alert" className="flex flex-wrap items-end gap-2">
@@ -185,7 +185,7 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
           )}
         </Card>
 
-        <Card title={`Notification policy${a.effectivePolicy.version ? ` (version ${a.effectivePolicy.version})` : ''}`}>
+        <Card title={`Notification Policy${a.effectivePolicy.version ? ` (Version ${a.effectivePolicy.version})` : ''}`}>
           {!a.effectivePolicy.configured && <p className="mb-2 text-sm text-warn">No policy is set for {a.severity.toLowerCase()} alerts: supervisors, engineers and managers were told once; nothing repeats or escalates by itself.</p>}
           <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted">Told first</dt><dd>{a.effectivePolicy.notifyRoles.map(nice).join(', ')}</dd>

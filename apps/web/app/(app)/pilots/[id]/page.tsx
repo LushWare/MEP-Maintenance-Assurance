@@ -48,7 +48,7 @@ export default async function PilotPage(props: PageProps<'/pilots/[id]'>) {
       {d.dataClassification !== 'ACTUAL' && <p className="mb-4 rounded-md bg-raised p-3 text-sm text-muted">This deployment&apos;s data is {d.dataClassification}. Its KPIs and validation runs show how the platform behaves; they are not pilot performance and are never reported as such.</p>}
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <Card title="Engineering commissioning checklist" action={checklist.ok ? <span className="text-xs text-muted">computed {fmtDate(checklist.data.at)} · {checklist.data.blockingGaps} blocking · {checklist.data.warnings} warning(s)</span> : undefined}>
+          <Card title="Engineering Commissioning Checklist" action={checklist.ok ? <span className="text-xs text-muted">computed {fmtDate(checklist.data.at)} · {checklist.data.blockingGaps} blocking · {checklist.data.warnings} warning(s)</span> : undefined}>
             {!checklist.ok ? <ApiError result={checklist} what="checklist" /> : (
               <Table head={['Item', 'Scope', 'Status', 'Detail']}>
                 {checklist.data.items.map((i) => (
@@ -94,7 +94,7 @@ export default async function PilotPage(props: PageProps<'/pilots/[id]'>) {
             )}
           </Card>
 
-          <Card title="Validation runs on this deployment">
+          <Card title="Validation Runs on This Deployment">
             {!runs.ok ? <ApiError result={runs} what="validation runs" /> : runs.data.length === 0 ? <Empty>No run recorded against this deployment.</Empty> : (
               <Table head={['Scenario', 'Status', 'Checks', 'Data', 'Finished']}>
                 {runs.data.slice(0, 20).map((r) => (
@@ -106,7 +106,7 @@ export default async function PilotPage(props: PageProps<'/pilots/[id]'>) {
         </div>
 
         <div className="space-y-6">
-          <Card title="Commissioning sign-off">
+          <Card title="Commissioning Sign-Off">
             {d.reviews.length === 0 ? <Empty>No review prepared.</Empty> : (
               <ul className="divide-y divide-line text-sm">
                 {d.reviews.map((r, idx) => (

@@ -5,7 +5,7 @@ import { hasRole, requireSession } from '@/lib/session';
 import type { AlertPolicyVersion } from '@/lib/types';
 import { savePolicy } from '../actions';
 
-export const metadata = { title: 'Alert notification policy' };
+export const metadata = { title: 'Alert Notification Policy' };
 
 const nice = (v: string) => v.replaceAll('_', ' ').toLowerCase();
 const minutes = (s: unknown) => (typeof s === 'number' ? `${Math.round(s / 60)} min` : 'none');
@@ -22,12 +22,12 @@ export default async function AlertPolicyPage() {
     <>
       <PageHeader
         hideTitle
-        title="Alert notification policy"
+        title="Alert Notification Policy"
         subtitle="Who is told about a condition alert, how often they are reminded, when a repeat is not notified again, and when an unacknowledged alert escalates. These are your organisation's operating choices, not engineering values. Where nothing is set, supervisors, engineers and managers are told once and nothing repeats or escalates by itself."
       />
       {!r.ok ? <ApiError result={r} what="policy" /> : (
         <div className="grid gap-6 xl:grid-cols-2">
-          <Card title={current ? `In force: version ${current.version}` : 'No policy set'}>
+          <Card title={current ? `In Force: Version ${current.version}` : 'No Policy Set'}>
             <ul className="space-y-3 text-sm">
               {(['CRITICAL', 'WARNING', 'INFO'] as const).map((s) => {
                 const p = sev[s];
@@ -47,7 +47,7 @@ export default async function AlertPolicyPage() {
             {current && <p className="mt-3 text-xs text-muted">Set {fmtDate(current.createdAt)}: {current.changeNote}</p>}
           </Card>
           {canEdit ? (
-            <Card title="Save a new version">
+            <Card title="Save a New Version">
               <p className="mb-2 text-xs text-muted">
                 JSON: <code>{'{"severities": {"WARNING": {"notifyRoles": [...], "reminderIntervalSeconds": …, "suppressRepeatWithinSeconds": …, "escalation": [{"afterSeconds": …, "notifyRoles": [...]}]}}}'}</code>.
                 Roles: technician, maintenance supervisor, hvac engineer, facility manager (upper case with underscores). Times are whole seconds, at least 60. Leave a field out to switch it off.

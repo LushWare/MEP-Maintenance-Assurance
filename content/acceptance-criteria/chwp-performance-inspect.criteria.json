@@ -1,0 +1,125 @@
+{
+  "schema": "hvactor.assurance.acceptance-criteria/v1",
+  "setKey": "ILLUSTRATIVE_CHWP_PERFORMANCE_OUTCOME",
+  "title": "CHW pump performance check: outcome criteria (illustrative)",
+  "description": "Illustrative sample data for local development, restating the acceptance criteria of the DRAFT procedure CHWP.PROC.PERFORMANCE_INSPECT v0.1.0 as a tenant criteria set. Every criterion refers to the asset's approved limits and settings; no value is stored here.",
+  "applicability": {
+    "equipmentTypes": [
+      "CHW_PUMP"
+    ],
+    "procedureKeys": [
+      "CHWP.PROC.PERFORMANCE_INSPECT"
+    ]
+  },
+  "criteria": [
+    {
+      "criterionKey": "dp_not_below_window",
+      "label": "Differential pressure not below approved expected minimum",
+      "mandatory": true,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "chwp.differential_pressure",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "chwp.differential_pressure",
+        "level": "expected_min",
+        "op": "gte"
+      }
+    },
+    {
+      "criterionKey": "dp_not_above_window",
+      "label": "Differential pressure not above approved expected maximum",
+      "mandatory": true,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "chwp.differential_pressure",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "chwp.differential_pressure",
+        "level": "expected_max",
+        "op": "lte"
+      }
+    },
+    {
+      "criterionKey": "suction_not_low",
+      "label": "Suction pressure at or above approved warning-low limit",
+      "mandatory": true,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "chwp.suction.pressure",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "chwp.suction.pressure",
+        "level": "warning_low",
+        "op": "gte"
+      }
+    },
+    {
+      "criterionKey": "current_not_above_max",
+      "label": "Motor current not above approved expected maximum",
+      "mandatory": false,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "chwp.motor.current",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "chwp.motor.current",
+        "level": "expected_max",
+        "op": "lte"
+      }
+    },
+    {
+      "criterionKey": "dp_stable",
+      "label": "Differential pressure stays within the approved window through the observation window",
+      "mandatory": false,
+      "kind": "TELEMETRY_STABLE",
+      "telemetry": {
+        "parameterKey": "chwp.differential_pressure",
+        "limitLevelLow": "expected_min",
+        "limitLevelHigh": "expected_max"
+      }
+    },
+    {
+      "criterionKey": "required_steps",
+      "label": "Instrument verification and inspection steps completed",
+      "mandatory": true,
+      "kind": "STEPS_COMPLETED",
+      "stepKeys": [
+        "prep.notify",
+        "prep.control_state",
+        "prep.steady",
+        "insp.gauge_suction",
+        "insp.gauge_discharge",
+        "insp.noise",
+        "insp.valves",
+        "insp.speed_manual",
+        "close.signoff"
+      ]
+    },
+    {
+      "criterionKey": "required_evidence",
+      "label": "Technician signature present",
+      "mandatory": true,
+      "kind": "EVIDENCE_PRESENT",
+      "stepKeys": [
+        "close.signoff"
+      ]
+    },
+    {
+      "criterionKey": "no_open_major_defect",
+      "label": "No unresolved MAJOR or CRITICAL finding (including transmitter disagreement)",
+      "mandatory": true,
+      "kind": "NO_OPEN_DEFECT"
+    }
+  ],
+  "sourceReferenceKeys": [
+    "PENDING.OEM.PUMP_CURVE",
+    "PENDING.OEM.PUMP_DATASHEET",
+    "PENDING.COMMISSIONING.PUMP_BASELINE"
+  ],
+  "notes": "DRAFT and illustrative: not engineering advice. Criteria the procedure applies only under a condition (dp_vs_reference) are left out, because a set cannot carry that condition. Only an approved version is ever pinned to a record."
+}

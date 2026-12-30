@@ -117,7 +117,7 @@ export function PostMaintenanceCard({ anomalyId, anomalyStatus, sessions, recurr
   const open = anomalyStatus === 'ACTIVE' || anomalyStatus === 'ACKNOWLEDGED';
   const canResolve = hasRole(session, 'HVAC_ENGINEER', 'MAINTENANCE_SUPERVISOR');
   return (
-    <Card title="Monitoring after maintenance" action={<Link className="text-sm text-brand hover:underline" href="/condition/post-maintenance">Policy</Link>}>
+    <Card title="Monitoring After Maintenance" action={<Link className="text-sm text-brand hover:underline" href="/condition/post-maintenance">Policy</Link>}>
       {sessions.length === 0 ? <Empty>No maintenance completed for this anomaly yet. Monitoring starts when the FSM reports the work completed or the inspection is submitted.</Empty> : (
         <ul className="divide-y divide-line text-sm">
           {sessions.map((s) => {
@@ -146,7 +146,7 @@ export function PostMaintenanceCard({ anomalyId, anomalyStatus, sessions, recurr
       )}
       {recurrences.length > 0 && (
         <>
-          <h3 className="mt-3 text-sm font-medium">Recurrence after maintenance</h3>
+          <h3 className="mt-3 text-sm font-medium">Recurrence After Maintenance</h3>
           <ul className="text-xs">
             {recurrences.map((r) => (
               <li key={r.id}>

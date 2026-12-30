@@ -2,9 +2,10 @@ import { Boxes, List } from 'lucide-react';
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { KindChip, StageBadge } from '@/components/alert-ui';
-import { commentInputCls, ConditionRow, FilterBar, ListPanel, Meta, nice, RowList, SeveritySummary, TimeAgo } from '@/components/condition-ui';
+import { commentInputCls, ConditionRow, FilterBar, ListPanel, Meta, nice, RowList, titleCase, ScopeBanner, SeveritySummary, TimeAgo } from '@/components/condition-ui';
 import { ApiError, Badge, Chip, Empty, PageHeader, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
+import { resolveScope, scopedList } from '@/lib/condition-scope';
 import { hasRole, requireSession } from '@/lib/session';
 import type { AlertGroup, AlertNotification, AlertRow, AssetRow } from '@/lib/types';
 import { acknowledgeAlert } from './actions';
@@ -18,10 +19,10 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 const opts = (all: string, values: string[]) => [{ value: '', label: all }, ...values.map((v) => ({ value: v, label: nice(v) }))];
 const priorityTone = (p: string) => (p === 'EMERGENCY' || p === 'CRITICAL' ? 'bad' : p === 'HIGH' ? 'warn' : 'neutral') as 'bad' | 'warn' | 'neutral';
 
-function ViewToggle({ view }: { view: 'list' | 'groups' }) {
+function ViewToggle({ view, scope }: { view: 'list' | 'groups'; scope: Record<string, string> }) {
   const item = (v: 'list' | 'groups', label: string, Icon: typeof List) => (
     <Link
-      href={v === 'list' ? '/alerts' : '/alerts?view=groups'}
+      href={`/alerts?${new URLSearchParams({ ...scope, ...(v === 'groups' ? { view: 'groups' } : {}) })}`.replace(/\?$/, '')}
       aria-current={view === v ? 'page' : undefined}
       className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${view === v ? 'bg-surface text-brand shadow-sm' : 'text-muted hover:text-ink'}`}
     >
@@ -30,8 +31,8 @@ function ViewToggle({ view }: { view: 'list' | 'groups' }) {
   );
   return (
     <div role="group" aria-label="Layout" className="inline-flex gap-0.5 rounded-lg border border-line bg-inset p-0.5">
-      {item('list', 'All alerts', List)}
-      {item('groups', 'By equipment', Boxes)}
+      {item('list', 'All Alerts', List)}
+      {item('groups', 'By Equipment', Boxes)}
     </div>
   );
 }
@@ -40,18 +41,25 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
   const session = await requireSession();
   const sp = await props.searchParams;
   const view = one(sp.view) === 'groups' ? 'groups' : 'list';
-  const f = { status: one(sp.status), stage: one(sp.stage), severity: one(sp.severity), kind: one(sp.kind), assigned: one(sp.assigned), groupKey: one(sp.groupKey), assetId: one(sp.assetId) };
-  const qs = (over: Partial<typeof f> = {}) => new URLSearchParams(Object.entries({ ...f, ...over }).filter(([, v]) => v)).toString();
-  const current = qs();
-  const noSeverity = qs({ severity: '' });
-  const [alerts, totals, groups, mine, assets] = await Promise.all([
-    view === 'list' ? api<AlertRow[]>(`/api/monitoring/v1/alerts${current ? `?${current}` : ''}`) : Promise.resolve(null),
+  const f = { status: one(sp.status), stage: one(sp.stage), severity: one(sp.severity), kind: one(sp.kind), assigned: one(sp.assigned), groupKey: one(sp.groupKey) };
+  const assets = await api<AssetRow[]>('/api/asset/v1/assets');
+  const scope = await resolveScope(sp, assets);
+  const sc = scope?.params ?? {};
+  const link = (over: Partial<typeof f> = {}) => {
+    const q = new URLSearchParams(Object.entries({ ...sc, ...f, ...over }).filter(([, v]) => v)).toString();
+    return q ? `/alerts?${q}` : '/alerts';
+  };
+  const current = Object.values(f).some(Boolean);
+  const [alerts, totals, groupsAll, mine] = await Promise.all([
+    view === 'list' ? scopedList<AlertRow>('/api/monitoring/v1/alerts', f, scope) : Promise.resolve(null),
     // Severity tiles count everything else filtered (and all unresolved alerts in the grouped view).
-    view === 'groups' || f.severity ? api<AlertRow[]>(`/api/monitoring/v1/alerts${view === 'list' && noSeverity ? `?${noSeverity}` : ''}`) : Promise.resolve(null),
+    view === 'groups' || f.severity ? scopedList<AlertRow>('/api/monitoring/v1/alerts', view === 'list' ? { ...f, severity: '' } : {}, scope) : Promise.resolve(null),
     view === 'groups' ? api<AlertGroup[]>('/api/monitoring/v1/alerts/groups') : Promise.resolve(null),
     api<AlertNotification[]>('/api/monitoring/v1/alert-notifications/mine'),
-    api<AssetRow[]>('/api/asset/v1/assets'),
   ]);
+  // Groups are few (one per equipment or component); a scope narrows them here.
+  const inScope = scope ? new Set(scope.assetIds) : null;
+  const groups = groupsAll?.ok && inScope ? { ...groupsAll, data: groupsAll.data.filter((g) => inScope.has(g.assetId)) } : groupsAll;
   const base = totals ?? alerts;
   const counts = base?.ok ? base.data.reduce<Record<string, number>>((m, a) => ({ ...m, [a.severity]: (m[a.severity] ?? 0) + 1 }), {}) : {};
   const assetName = new Map(assets.ok ? assets.data.map((a) => [a.id, `${a.assetTag} · ${a.name}`]) : []);
@@ -63,15 +71,16 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
         hideTitle
         title="Alerts"
         subtitle="Alerts ask for attention; the anomaly behind each is the evidence. An alert resolves when its condition clears or is reviewed. A cleared condition is not a maintenance success unless the maintenance was verified."
-        action={<ViewToggle view={view} />}
+        action={<ViewToggle view={view} scope={sc} />}
       />
+      <ScopeBanner scope={scope} clearHref={view === 'groups' ? '/alerts?view=groups' : '/alerts'} />
       {base?.ok && (
         <SeveritySummary
           counts={counts}
           current={view === 'list' ? f.severity : ''}
-          hrefFor={(s) => { const q = new URLSearchParams(Object.entries({ ...f, severity: s }).filter(([, v]) => v)).toString(); return q ? `/alerts?${q}` : '/alerts'; }}
+          hrefFor={(s) => link({ severity: s })}
           extra={[
-            { label: 'Not acknowledged', value: base.data.filter((a) => a.status === 'OPEN').length, tone: 'warn' },
+            { label: 'Not Acknowledged', value: base.data.filter((a) => a.status === 'OPEN').length, tone: 'warn' },
             { label: 'Escalated', value: base.data.filter((a) => a.escalationLevel > 0).length, tone: 'bad' },
           ]}
         />
@@ -80,13 +89,13 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
         <div className="min-w-0 xl:col-span-2">
           {view === 'list' ? (
             <ListPanel
-              title={f.groupKey ? 'Alerts for one equipment group' : f.status ? `Alerts: ${nice(f.status)}` : 'Unresolved alerts'}
+              title={f.groupKey ? 'Alerts for One Equipment Group' : f.status ? `Alerts: ${titleCase(nice(f.status))}` : 'Unresolved Alerts'}
               count={alerts?.ok ? alerts.data.length : undefined}
               toolbar={
                 <FilterBar
-                  clearHref="/alerts"
-                  active={!!current}
-                  hidden={{ severity: f.severity, groupKey: f.groupKey, assetId: f.assetId }}
+                  clearHref={link({ status: '', stage: '', severity: '', kind: '', assigned: '', groupKey: '' })}
+                  active={current}
+                  hidden={{ ...sc, severity: f.severity, groupKey: f.groupKey }}
                   fields={[
                     { name: 'status', label: 'Status', value: f.status, options: opts('Unresolved', STATUSES) },
                     { name: 'stage', label: 'Stage', value: f.stage, options: opts('All', STAGES) },
@@ -132,14 +141,14 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
               )}
             </ListPanel>
           ) : (
-            <ListPanel title="Unresolved alerts by equipment" count={groups?.ok ? groups.data.length : undefined}>
+            <ListPanel title="Unresolved Alerts by Equipment" count={groups?.ok ? groups.data.length : undefined}>
               {!groups?.ok ? (groups && <div className="p-5"><ApiError result={groups} what="alert groups" /></div>) : groups.data.length === 0 ? <Empty>No unresolved alerts.</Empty> : (
                 <RowList>
                   {groups.data.map((g) => (
                     <ConditionRow
                       key={g.groupKey}
                       severity={g.highest}
-                      href={`/alerts?groupKey=${encodeURIComponent(g.groupKey)}`}
+                      href={link({ groupKey: g.groupKey })}
                       title={`${assetName.get(g.assetId) ?? 'Asset'}${g.componentId ? ' · component' : ''}`}
                       when={<TimeAgo at={g.oldestAt} prefix="oldest" />}
                       meta={<Meta parts={[
@@ -158,7 +167,7 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
             </ListPanel>
           )}
         </div>
-        <ListPanel title="Notifications for you" count={mine.ok ? mine.data.length : undefined}>
+        <ListPanel title="Notifications for You" count={mine.ok ? mine.data.length : undefined}>
           {!mine.ok ? <div className="p-5"><ApiError result={mine} what="notifications" /></div> : mine.data.length === 0 ? <Empty>Nothing addressed to you or your roles.</Empty> : (
             <ul className="divide-y divide-line">
               {mine.data.slice(0, 20).map((n) => (

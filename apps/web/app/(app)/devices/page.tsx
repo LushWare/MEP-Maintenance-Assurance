@@ -6,7 +6,7 @@ import { hasRole, requireSession } from '@/lib/session';
 import type { AssetRow, Facility } from '@/lib/types';
 import { addDataPoint, disableMqtt, enableMqtt, mapDataPoint, provisionGateway } from './actions';
 
-export const metadata = { title: 'IoT devices' };
+export const metadata = { title: 'IoT Devices' };
 
 type MqttAccountStatus = 'ACTIVE' | 'DISABLED' | 'FAILED';
 interface GatewayRow { id: string; serialNumber: string; name: string; status: string; lastSeenAt: string | null; facilityId: string; _count: { dataPoints: number }; mqttAccount: { status: MqttAccountStatus } | null }
@@ -47,7 +47,7 @@ export default async function DevicesPage() {
   return (
     <>
       <PageHeader hideTitle
-        title="IoT devices"
+        title="IoT Devices"
         subtitle="Gateways upload telemetry over HTTPS or MQTT (TLS, one credential per gateway). Field devices are read-only and must be installed by qualified personnel with appropriate isolation and protection."
       />
       <div className="grid gap-6 xl:grid-cols-3">
@@ -136,7 +136,7 @@ export default async function DevicesPage() {
         {(admin || mqttStatus) && (
           <div className="space-y-6">
             {mqttStatus && (
-              <Card title="MQTT ingestion (technical)">
+              <Card title="MQTT Ingestion (Technical)">
                 {!mqttStatus.ok ? <ApiError result={mqttStatus} what="MQTT ingestion status" /> : (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
                     <dt className="text-muted">Connection</dt>
@@ -155,7 +155,7 @@ export default async function DevicesPage() {
               </Card>
             )}
             {admin && <>
-            <Card title="Provision gateway">
+            <Card title="Provision Gateway">
               {!facilities.ok ? <ApiError result={facilities} what="facilities" /> : (
                 <ActionForm action={provisionGateway} submitLabel="Provision" className="space-y-3">
                   <Field label="Facility"><select name="facilityId" className={inputCls}>{facilities.data.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}</select></Field>
@@ -165,7 +165,7 @@ export default async function DevicesPage() {
                 </ActionForm>
               )}
             </Card>
-            <Card title="Map data point to asset parameter">
+            <Card title="Map Data Point to Asset Parameter">
               <ActionForm action={mapDataPoint} submitLabel="Map" className="space-y-3">
                 <Field label="Data point id"><input name="dataPointId" required className={inputCls} /></Field>
                 <Field label="Asset">{assets.ok ? <select name="assetId" className={inputCls}>{assets.data.map((a) => <option key={a.id} value={a.id}>{a.assetTag}</option>)}</select> : <input name="assetId" className={inputCls} />}</Field>

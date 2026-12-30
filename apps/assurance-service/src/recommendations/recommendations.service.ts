@@ -124,6 +124,12 @@ export interface RaiseInput {
   knowledgeAnswerId?: string;
 }
 
+/** `assetId` is one id or a comma-separated list (e.g. a facility's equipment, at most 500). */
+const assetIdFilter = (v?: string) => {
+  const ids = [...new Set((v ?? '').split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 500);
+  return ids.length === 0 ? {} : ids.length === 1 ? { assetId: ids[0]! } : { assetId: { in: ids } };
+};
+
 export interface ListFilter { status?: string; outcome?: string; path?: string; source?: string; assetId?: string; anomalyId?: string }
 
 interface EngineReasoning {
@@ -526,7 +532,7 @@ export class RecommendationsService {
       ...(f.outcome && (RECOMMENDATION_OUTCOMES as readonly string[]).includes(f.outcome) ? { outcome: f.outcome as RecommendationOutcome } : {}),
       ...(f.path && (RECOMMENDATION_PATHS as readonly string[]).includes(f.path) ? { path: f.path as RecommendationPath } : {}),
       ...(f.source && (RECOMMENDATION_SOURCES as readonly string[]).includes(f.source) ? { source: f.source as RecommendationSource } : {}),
-      ...(f.assetId ? { assetId: f.assetId } : {}),
+      ...assetIdFilter(f.assetId),
       ...(f.anomalyId ? { anomalyId: f.anomalyId } : {}),
     };
     return this.prisma.maintenanceRecommendation.findMany({

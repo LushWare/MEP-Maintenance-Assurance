@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { createDocument } from '../actions';
 
-export const metadata = { title: 'Engineering documents' };
+export const metadata = { title: 'Engineering Documents' };
 
 interface DocumentRow {
   id: string; referenceKey: string; kind: string; title: string; publisher: string | null; documentNumber: string | null; edition: string | null;
@@ -27,7 +27,7 @@ export default async function DocumentsPage(props: PageProps<'/knowledge/documen
 
   return (
     <>
-      <PageHeader hideTitle title="Engineering documents" subtitle="Manuals, datasheets, standards, SOPs and other sources. Every file is kept as an immutable, hashed version; an engineer other than the uploader approves it before knowledge can rest on it." />
+      <PageHeader hideTitle title="Engineering Documents" subtitle="Manuals, datasheets, standards, SOPs and other sources. Every file is kept as an immutable, hashed version; an engineer other than the uploader approves it before knowledge can rest on it." />
       <KnowledgeTabs active="/knowledge/documents" />
 
       <Card title="Documents" icon={FileText} className="mb-6">
@@ -72,7 +72,7 @@ export default async function DocumentsPage(props: PageProps<'/knowledge/documen
       </Card>
 
       {engineer && (
-        <Card title="Register a document" icon={Upload}>
+        <Card title="Register a Document" icon={Upload}>
           <ActionForm action={createDocument} submitLabel="Register draft" className="grid gap-3 lg:grid-cols-3">
             <Field label="Reference key" hint="Your identifier, e.g. OEM-AHU-01-IOM"><input name="referenceKey" required className={inputCls} /></Field>
             <Field label="Kind"><select name="kind" required className={inputCls}>{KINDS.map((k) => <option key={k} value={k}>{nice(k)}</option>)}</select></Field>

@@ -21,6 +21,8 @@
     "db:migrate": "pnpm --filter @tscrm/assurance-db migrate:deploy",
     "db:status": "pnpm --filter @tscrm/assurance-db migrate:status",
     "seed:dev": "node scripts/dev-seed.mjs",
+    "seed:criteria": "node scripts/seed-criteria.mjs",
+    "seed:approvals": "node scripts/seed-approvals.mjs",
     "test": "pnpm -r --workspace-concurrency=1 test",
     "type-check": "pnpm -r type-check",
     "check:ownership": "node scripts/check-ownership.mjs",

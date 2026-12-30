@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { ApiError, Badge, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, Table, Td } from '@/components/ui';
+import { RelatedConditionLinks } from '@/components/condition-ui';
 import { api } from '@/lib/api';
+import { relatedConditions } from '@/lib/condition-scope';
 import { hasRole, requireSession } from '@/lib/session';
 import { evaluateNow, proposeLimitSet, proposeSetting, recordAssetEvent, recordSpecification, setMonitoring, voidAssetEvent } from '../actions';
 
@@ -53,7 +55,8 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
   const { id } = await props.params;
   const session = await requireSession();
   const engineer = hasRole(session, 'HVAC_ENGINEER');
-  const [asset, condition, detection, latest, procedures, references, events] = await Promise.all([
+  const [related, asset, condition, detection, latest, procedures, references, events] = await Promise.all([
+    relatedConditions([id]),
     api<AssetDetail>(`/api/asset/v1/assets/${id}`),
     api<Condition>(`/api/monitoring/v1/assets/${id}/condition`),
     api<DetectionReadiness>(`/api/monitoring/v1/assets/${id}/detection-readiness`),
@@ -85,6 +88,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           </div>
         }
       />
+      <RelatedConditionLinks params={{ assetId: id }} {...related} className="mb-6" />
       {unconfigured > 0 && (
         <div role="note" className="mb-6 rounded-lg border border-line bg-inset p-3 text-sm">
           <strong>{unconfigured}</strong> limits and settings are unconfigured. Rules that depend on them report <Badge status="NOT_EVALUABLE" /> until an HVAC engineer enters values from OEM documentation and a second engineer approves them. Nothing is defaulted.
@@ -114,7 +118,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           )}
         </Card>
 
-        <Card title="Live data">
+        <Card title="Live Data">
           {!latest.ok ? <ApiError result={latest} what="telemetry" /> : latest.data.parameters.length === 0 ? <Empty>No sensors mapped to this asset (IoT devices page).</Empty> : (
             <Table head={['Parameter', 'Value', 'Quality', 'Measured']}>
               {latest.data.parameters.map((p) => (
@@ -129,7 +133,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           )}
         </Card>
 
-        <Card title="Sensor health">
+        <Card title="Sensor Health">
           {!condition.ok ? <ApiError result={condition} what="sensor health" /> : !condition.data.sensorHealth?.length ? <Empty>No sensor health yet (no mapped sensors, or not evaluated since Phase 4).</Empty> : (
             <Table head={['Parameter', 'Status', 'Detail']}>
               {condition.data.sensorHealth.map((f) => (
@@ -143,7 +147,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           )}
         </Card>
 
-        <Card title="Detection readiness" action={<span className="flex gap-3"><Link className="text-sm text-brand hover:underline" href={`/assets/${a.id}/context`}>Operating context</Link><Link className="text-sm text-brand hover:underline" href={`/assets/${a.id}/baselines`}>Baselines</Link></span>}>
+        <Card title="Detection Readiness" action={<span className="flex gap-3"><Link className="text-sm text-brand hover:underline" href={`/assets/${a.id}/context`}>Operating context</Link><Link className="text-sm text-brand hover:underline" href={`/assets/${a.id}/baselines`}>Baselines</Link></span>}>
           {!detection.ok ? <ApiError result={detection} what="detection readiness" /> : (
             <div className="space-y-3 text-sm">
               <p className="text-xs text-muted">{detection.data.summary.ready} of {detection.data.summary.rules} rules ready · {detection.data.summary.notApproved} not approved for this tenant · {detection.data.summary.requiresEngineeringConfiguration} need engineering configuration · {detection.data.summary.requiresInstrumentation} need sensors · {detection.data.summary.notApplicable} not applicable</p>
@@ -169,7 +173,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           )}
         </Card>
 
-        <Card title="Procedure readiness" className="xl:col-span-2">
+        <Card title="Procedure Readiness" className="xl:col-span-2">
           {procs.length === 0 ? <Empty>No procedures for {a.equipmentType}.</Empty> : (
             <div className="space-y-4">
               {readiness.map((r, i) => !r.ok ? <ApiError key={i} result={r} what="readiness" /> : (
@@ -189,7 +193,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           )}
         </Card>
 
-        <Card title="Parameters and limits">
+        <Card title="Parameters and Limits">
           <Table head={['Parameter', 'Unit', 'Limits']}>
             {a.parameters.map((p) => (
               <tr key={p.id}>
@@ -240,7 +244,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           )}
         </Card>
 
-        <Card title="Nameplate and OEM values" className="xl:col-span-2">
+        <Card title="Nameplate and OEM Values" className="xl:col-span-2">
           <Table head={['Field', 'Group', 'Value', 'Verified']}>
             {a.specifications.map((s) => (
               <tr key={s.key}>
@@ -268,7 +272,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           )}
         </Card>
 
-        <Card title="Asset events" className="xl:col-span-2">
+        <Card title="Asset Events" className="xl:col-span-2">
           <p className="mb-3 text-xs text-muted">Faults, shutdowns, replacements and commissioning. Event-based rules count the events recorded since the requirement was last assured. Events are never edited or deleted: a wrong entry is voided with a reason.</p>
           {!events.ok ? <ApiError result={events} what="asset events" /> : events.data.length === 0 ? <Empty>No events recorded.</Empty> : (
             <Table head={['Occurred', 'Event', 'Component', 'Details', '']}>
@@ -311,7 +315,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
         <Card title="Components">
           <ul className="grid grid-cols-2 gap-1 text-sm">{a.components.map((c) => <li key={c.id}>{c.label} <span className="text-xs text-muted">{c.type}</span></li>)}</ul>
         </Card>
-        <Card title="Mandatory sensor slots">
+        <Card title="Mandatory Sensor Slots">
           <ul className="space-y-1 text-sm">{a.sensorSlots.filter((s) => s.classification === 'MANDATORY').map((s) => <li key={s.key}><span className="font-mono text-xs">{s.parameterKey}</span></li>)}</ul>
         </Card>
       </div>

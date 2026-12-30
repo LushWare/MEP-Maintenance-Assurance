@@ -1,0 +1,120 @@
+import { Plus, Settings2 } from 'lucide-react';
+import Link from 'next/link';
+import { ConditionRow, FilterBar, ListPanel, Meta, RowList, titleCase, ScopeBanner, SeveritySummary, TimeAgo } from '@/components/condition-ui';
+import { niceLabel, OutcomeChip, PathChip, SourceChip, workStatus } from '@/components/recommendation-ui';
+import { ApiError, Badge, buttonCls, Empty, ghostButtonCls, PageHeader } from '@/components/ui';
+import { api } from '@/lib/api';
+import { resolveScope, scopedList } from '@/lib/condition-scope';
+import { requireSession } from '@/lib/session';
+import type { AssetRow, Recommendation } from '@/lib/types';
+
+export const metadata = { title: 'Recommendations' };
+
+const STATUSES = [
+  ['OPEN', 'awaiting decision'],
+  ['APPROVED', 'approved'],
+  ['REJECTED', 'rejected'],
+  ['SUPERSEDED', 'superseded'],
+  ['EXPIRED', 'expired'],
+  ['ALL', 'all'],
+] as const;
+const OUTCOMES = ['CONTINUE_MONITORING', 'MANUAL_INSPECTION', 'PLANNED_MAINTENANCE', 'URGENT_MAINTENANCE', 'ENGINEERING_REVIEW', 'CRITICAL_ESCALATION'];
+const PRIORITIES = ['EMERGENCY', 'HIGH', 'MEDIUM', 'LOW', 'ROUTINE'];
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
+
+export default async function RecommendationsPage(props: PageProps<'/recommendations'>) {
+  await requireSession();
+  const sp = await props.searchParams;
+  const status = STATUSES.some(([s]) => s === one(sp.status)) ? one(sp.status) : 'OPEN';
+  const outcome = OUTCOMES.includes(one(sp.outcome)) ? one(sp.outcome) : '';
+  const priority = PRIORITIES.includes(one(sp.priority)) ? one(sp.priority) : '';
+  const assets = await api<AssetRow[]>('/api/asset/v1/assets');
+  const scope = await resolveScope(sp, assets);
+  const sc = scope?.params ?? {};
+  const href = (o: { status?: string; outcome?: string; priority?: string }) => {
+    const q = new URLSearchParams(Object.entries({ ...sc, status, outcome, priority, ...o }).filter(([k, v]) => v && !(k === 'status' && v === 'OPEN'))).toString();
+    return q ? `/recommendations?${q}` : '/recommendations';
+  };
+  const r = await scopedList<Recommendation>('/api/assurance/v1/recommendations', { status, outcome }, scope);
+  // The API filters on status and outcome; priority is filtered here so the tiles keep their totals.
+  const rows = r.ok ? (priority ? r.data.filter((x) => x.priority === priority) : r.data) : [];
+  const counts = r.ok ? r.data.reduce<Record<string, number>>((m, x) => ({ ...m, [x.priority]: (m[x.priority] ?? 0) + 1 }), {}) : {};
+  const assetName = new Map(assets.ok ? assets.data.map((a) => [a.id, `${a.assetTag} · ${a.name}`]) : []);
+  const statusLabel = STATUSES.find(([s]) => s === status)?.[1] ?? status;
+
+  return (
+    <>
+      <PageHeader
+        hideTitle
+        title="Recommendations"
+        subtitle="The engine proposes what to do about a condition, with its reasons; people decide. Sensor and communication faults are instrument checks, never equipment maintenance. Nothing becomes work without an approval."
+        action={
+          <div className="flex items-center gap-2">
+            <Link href="/recommendations/policy" className={ghostButtonCls}><Settings2 aria-hidden className="h-4 w-4" />Policy</Link>
+            <Link href="/recommendations/new" className={buttonCls}><Plus aria-hidden className="h-4 w-4" />Raise a recommendation</Link>
+          </div>
+        }
+      />
+      <ScopeBanner scope={scope} clearHref="/recommendations" />
+      {r.ok && (
+        <SeveritySummary
+          levels={['EMERGENCY', 'HIGH', 'MEDIUM']}
+          counts={counts}
+          current={priority}
+          hrefFor={(p) => href({ priority: p })}
+          extra={[
+            { label: 'Instrument Checks', value: r.data.filter((x) => x.path === 'INSTRUMENTATION').length, tone: 'neutral' },
+            { label: 'No Work Opened', value: r.data.filter((x) => x.status === 'APPROVED' && x.records.length === 0).length, tone: 'warn' },
+          ]}
+        />
+      )}
+      <ListPanel
+        title={`Recommendations: ${titleCase(statusLabel)}`}
+        count={r.ok ? rows.length : undefined}
+        toolbar={
+          <FilterBar
+            clearHref={href({ status: 'OPEN', outcome: '', priority: '' })}
+            active={status !== 'OPEN' || !!outcome || !!priority}
+            hidden={{ ...sc, priority }}
+            fields={[
+              { name: 'status', label: 'Status', value: status, options: STATUSES.map(([value, label]) => ({ value, label })) },
+              { name: 'outcome', label: 'Outcome', value: outcome, options: [{ value: '', label: 'Any outcome' }, ...OUTCOMES.map((o) => ({ value: o, label: niceLabel(o) }))] },
+            ]}
+          />
+        }
+      >
+        {!r.ok ? <div className="p-5"><ApiError result={r} what="recommendations" /></div> : rows.length === 0 ? <Empty>No recommendations here.</Empty> : (
+          <RowList>
+            {rows.map((rec) => (
+              <ConditionRow
+                key={rec.id}
+                severity={rec.priority}
+                href={`/recommendations/${rec.id}`}
+                title={rec.title}
+                when={<TimeAgo at={rec.proposedAt} prefix="proposed" />}
+                meta={<Meta parts={[
+                  <Link key="asset" href={`/assets/${rec.assetId}`} className="text-brand hover:underline">{assetName.get(rec.assetId) ?? 'equipment'}</Link>,
+                  rec.anomalyId && <Link key="anomaly" href={`/condition/anomalies/${rec.anomalyId}`} className="text-brand hover:underline">anomaly</Link>,
+                  rec.parentRecommendationId && <Link key="parent" href={`/recommendations/${rec.parentRecommendationId}`} className="text-brand hover:underline">requested by</Link>,
+                  `decided by ${niceLabel(rec.approver)}`,
+                  rec.dueBy && <TimeAgo key="due" at={rec.dueBy} prefix="due" />,
+                ]} />}
+                description={<>
+                  {rec.requirementVersion ? `${rec.requirementVersion.requirement.title} (${rec.requirementVersion.requirement.requirementKey} v${rec.requirementVersion.version})` : 'No requirement linked'}
+                  <span className="text-muted"> · Work: {workStatus(rec.records)}</span>
+                </>}
+                status={<Badge status={rec.status} />}
+                tags={<>
+                  <OutcomeChip outcome={rec.outcome} />
+                  <PathChip path={rec.path} />
+                  <SourceChip source={rec.source} />
+                  {rec.confidence && <span className="text-xs text-muted">{niceLabel(rec.confidence)} confidence</span>}
+                </>}
+              />
+            ))}
+          </RowList>
+        )}
+      </ListPanel>
+    </>
+  );
+}

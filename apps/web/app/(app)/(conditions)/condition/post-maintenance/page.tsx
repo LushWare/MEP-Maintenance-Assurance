@@ -7,7 +7,7 @@ import { hasRole, requireSession } from '@/lib/session';
 import type { PostMaintenancePolicyVersion, PostMaintenanceSession } from '@/lib/types';
 import { decidePostMaintenancePolicy, proposePostMaintenancePolicy } from '../actions';
 
-export const metadata = { title: 'Monitoring after maintenance' };
+export const metadata = { title: 'Monitoring After Maintenance' };
 
 const mins = (s: number | undefined) => (s === undefined ? '' : String(s / 60));
 
@@ -23,12 +23,12 @@ export default async function PostMaintenancePage() {
     <>
       <PageHeader
         hideTitle
-        title="Monitoring after maintenance"
+        title="Monitoring After Maintenance"
         subtitle="After maintenance, the original condition is observed for a window the tenant's HVAC engineers set. The result is an observation of the condition, never a verdict on the maintenance."
       />
       {!pol.ok ? <ApiError result={pol} what="policy" /> : (
         <div className="grid gap-6 xl:grid-cols-2">
-          <Card title={active ? `Policy in force: version ${active.version}` : 'No approved policy'}>
+          <Card title={active ? `Policy in Force: Version ${active.version}` : 'No Approved Policy'}>
             {active ? (
               <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
                 <dt className="text-muted">Observation window</dt><dd>{active.document.observationWindowSeconds / 60} min after the maintenance is completed</dd>
@@ -38,11 +38,11 @@ export default async function PostMaintenancePage() {
                 <dt className="text-muted">Approved</dt><dd>{fmtDate(active.decidedAt)} by {active.decidedBy}; proposed by {active.proposedBy}: {active.changeNote}</dd>
               </dl>
             ) : <Empty>Without an approved policy, monitoring sessions wait: there is no default window, because the time a condition needs to show recovery is an engineering decision for each tenant and equipment type.</Empty>}
-            <h3 className="mt-4 text-sm font-medium">What a session can observe</h3>
+            <h3 className="mt-4 text-sm font-medium">What a Session Can Observe</h3>
             <ul className="mt-1 space-y-1 text-xs text-soft">{Object.entries(OUTCOME_TEXT).map(([k, v]) => <li key={k}><Badge status={k} />: {v}</li>)}</ul>
           </Card>
           {engineer ? (
-            <Card title="Propose a new version">
+            <Card title="Propose a New Version">
               <p className="mb-2 text-xs text-muted">Every value is required and has no default. Another HVAC engineer approves it; it applies to sessions waiting for a policy and to sessions started from then on.</p>
               <ActionForm action={proposePostMaintenancePolicy} submitLabel="Propose" className="space-y-2">
                 <Field label="Observation window (minutes)"><input name="observationWindowMinutes" type="number" min={1} step="any" defaultValue={mins(active?.document.observationWindowSeconds)} className={inputCls} /></Field>

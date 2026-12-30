@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { addDependency, endDependency, endLink, linkArea } from '../../../facilities/context-actions';
 
-export const metadata = { title: 'Equipment context' };
+export const metadata = { title: 'Equipment Context' };
 
 type Sev = 'INFO' | 'WARNING' | 'CRITICAL';
 interface AssetCtx {
@@ -43,13 +43,13 @@ export default async function AssetContextPage(props: PageProps<'/assets/[id]/co
   return (
     <>
       <PageHeader
-        title={`${c.asset.assetTag}: operating context`}
+        title={`${c.asset.assetTag}: Operating Context`}
         subtitle={`${c.asset.equipmentType.name} · ${c.asset.name}${c.asset.criticality ? ` · criticality ${c.asset.criticality}` : ''}. What this equipment serves and depends on, the areas a fault would affect, and what that means for priority now.`}
         action={<Link href={`/assets/${id}`} className="text-sm text-brand hover:underline">Equipment details</Link>}
       />
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <Card title="Areas affected now">
+          <Card title="Areas Affected Now">
             {c.affectedAreas.length === 0 ? <Empty>No area is recorded as served by this equipment or anything it supplies.</Empty> : (
               <Table head={['Area', 'How', 'Criticality', 'In use now', 'Impact', 'Alternative supply']}>
                 {c.affectedAreas.map((a) => {
@@ -70,7 +70,7 @@ export default async function AssetContextPage(props: PageProps<'/assets/[id]/co
             <ul className="mt-3 list-disc pl-5 text-xs text-muted">{c.impact.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
           </Card>
 
-          <Card title="What a condition here would mean">
+          <Card title="What a Condition Here Would Mean">
             <p className="mb-3 text-xs text-muted">Contextual priority beside technical severity (which never changes). {c.policy ? `Context priority policy v${c.policy.version} applies.` : 'No approved context priority policy: priority follows severity only.'}</p>
             <Table head={['Technical severity', 'Contextual priority', 'Why']}>
               {sevs.map((s, k) => {
@@ -86,7 +86,7 @@ export default async function AssetContextPage(props: PageProps<'/assets/[id]/co
             </Table>
           </Card>
 
-          <Card title="Assurance history">
+          <Card title="Assurance History">
             {!hist.ok ? <ApiError result={hist} what="assurance history" /> : hist.data.records.length === 0 ? <Empty>No assurance records yet.</Empty> : (
               <Table head={['Record', 'Procedure', 'Classification', 'Final', 'Opened']}>
                 {hist.data.records.map((h) => (
@@ -129,7 +129,7 @@ export default async function AssetContextPage(props: PageProps<'/assets/[id]/co
               </details>
             )}
           </Card>
-          <Card title="Depends on / supplies">
+          <Card title="Depends on / Supplies">
             <ul className="space-y-1 text-sm">
               {c.dependsOn.map((d) => <li key={d.id}>← <Link href={`/assets/${d.upstream.id}/context`} className="text-brand hover:underline">{d.upstream.assetTag}</Link> <span className="text-xs text-muted">{d.dependencyType}{d.live ? '' : ' (ended)'}</span></li>)}
               {c.supplies.map((d) => (

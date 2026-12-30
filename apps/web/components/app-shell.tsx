@@ -1,5 +1,5 @@
 'use client';
-import { Activity, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, Cpu, Factory, Wrench, LayoutDashboard, ListChecks, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
+import { Activity, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, Cpu, Factory, Wrench, LayoutDashboard, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
@@ -9,21 +9,16 @@ import { iconButtonCls } from './styles';
 const NAV = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/facilities', label: 'Facilities', icon: Factory, also: ['/assets', '/areas'] },
-  { href: '/alerts', label: 'Conditions', icon: Activity, also: ['/condition'] },
-  { href: '/recommendations', label: 'Recommendation centre', icon: ListChecks },
-  { href: '/work-orders', label: 'Work orders', icon: Wrench },
-  { href: '/assurance', label: 'Maintenance assurance', icon: ShieldCheck },
-  { href: '/records', label: 'Assurance records', icon: ClipboardCheck },
-  { href: '/acceptance-criteria', label: 'Acceptance criteria', icon: ListChecks },
-  { href: '/context-policy', label: 'Context priority', icon: Factory },
-  { href: '/approvals', label: 'Engineering approvals', icon: ShieldCheck },
-  { href: '/rules', label: 'Rules', icon: ScrollText },
-  { href: '/procedures', label: 'Procedures', icon: ClipboardList },
-  { href: '/knowledge', label: 'Engineering knowledge', icon: BookOpen },
-  { href: '/devices', label: 'IoT devices', icon: Cpu },
-  { href: '/commissioning', label: 'Sensor commissioning', icon: Cpu },
+  { href: '/alerts', label: 'Conditions', icon: Activity, also: ['/condition', '/recommendations'] },
+  { href: '/work-orders', label: 'Work Orders', icon: Wrench },
+  { href: '/assurance', label: 'Assurance', icon: ShieldCheck, also: ['/records', '/acceptance-criteria'] },
+  { href: '/context-policy', label: 'Context Priority', icon: Factory },
+  { href: '/approvals', label: 'Engineering', icon: ScrollText, also: ['/rules', '/procedures'] },
+  { href: '/knowledge', label: 'Knowledge', icon: BookOpen },
+  { href: '/devices', label: 'IoT Devices', icon: Cpu },
+  { href: '/commissioning', label: 'Sensor Commissioning', icon: Cpu },
   { href: '/pilots', label: 'Pilots', icon: CalendarDays },
-  { href: '/validation', label: 'Validation and defects', icon: ClipboardCheck },
+  { href: '/validation', label: 'Validation and Defects', icon: ClipboardCheck },
 ] as const;
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);

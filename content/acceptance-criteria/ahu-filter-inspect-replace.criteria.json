@@ -1,0 +1,115 @@
+{
+  "schema": "hvactor.assurance.acceptance-criteria/v1",
+  "setKey": "ILLUSTRATIVE_AHU_FILTER_OUTCOME",
+  "title": "AHU filter work: outcome criteria (illustrative)",
+  "description": "Illustrative sample data for local development, restating the acceptance criteria of the DRAFT procedure AHU.PROC.FILTER_INSPECT_REPLACE v0.2.0 as a tenant criteria set. Every criterion refers to the asset's approved limits and settings; no value is stored here.",
+  "applicability": {
+    "equipmentTypes": [
+      "AHU"
+    ],
+    "procedureKeys": [
+      "AHU.PROC.FILTER_INSPECT_REPLACE"
+    ]
+  },
+  "criteria": [
+    {
+      "criterionKey": "ff_dp_below_warning",
+      "label": "Final filter DP below approved warning limit after the visit",
+      "mandatory": true,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "ahu.final_filter.dp",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "ahu.final_filter.dp",
+        "level": "warning_high",
+        "op": "lt"
+      }
+    },
+    {
+      "criterionKey": "pf_dp_below_warning",
+      "label": "Pre-filter DP below approved warning limit after the visit",
+      "mandatory": true,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "ahu.prefilter.dp",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "ahu.prefilter.dp",
+        "level": "warning_high",
+        "op": "lt"
+      }
+    },
+    {
+      "criterionKey": "fan_current_not_above_max",
+      "label": "Fan motor current not above approved expected maximum",
+      "mandatory": false,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "ahu.supply_fan.motor_current",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "ahu.supply_fan.motor_current",
+        "level": "expected_max",
+        "op": "lte"
+      }
+    },
+    {
+      "criterionKey": "ff_dp_stable",
+      "label": "Final filter DP remains below warning limit through the post-maintenance observation window",
+      "mandatory": false,
+      "kind": "TELEMETRY_STABLE",
+      "telemetry": {
+        "parameterKey": "ahu.final_filter.dp",
+        "limitLevelHigh": "warning_high"
+      }
+    },
+    {
+      "criterionKey": "required_steps",
+      "label": "Safety gates, inspection and restoration steps completed",
+      "mandatory": true,
+      "kind": "STEPS_COMPLETED",
+      "stepKeys": [
+        "prep.notify",
+        "iso.loto",
+        "insp.prefilter",
+        "insp.final_filter",
+        "insp.seals",
+        "exec.decision",
+        "exec.no_replacement_reason",
+        "exec.filter_spec_check",
+        "exec.install",
+        "restore.doors",
+        "restore.unlock",
+        "close.signoff"
+      ]
+    },
+    {
+      "criterionKey": "required_evidence",
+      "label": "As-found and as-left photos present",
+      "mandatory": true,
+      "kind": "EVIDENCE_PRESENT",
+      "stepKeys": [
+        "insp.prefilter",
+        "insp.final_filter",
+        "exec.after_photo",
+        "close.signoff"
+      ]
+    },
+    {
+      "criterionKey": "no_open_major_defect",
+      "label": "No unresolved MAJOR or CRITICAL finding",
+      "mandatory": true,
+      "kind": "NO_OPEN_DEFECT"
+    }
+  ],
+  "sourceReferenceKeys": [
+    "PENDING.OEM.FINAL_FILTER_DATASHEET",
+    "PENDING.OEM.PREFILTER_DATASHEET",
+    "PENDING.FACILITY.LOTO_PROCEDURE"
+  ],
+  "notes": "DRAFT and illustrative: not engineering advice. Criteria the procedure applies only under a condition (ff_dp_reduced, pf_dp_reduced) are left out, because a set cannot carry that condition. Only an approved version is ever pinned to a record."
+}

@@ -82,7 +82,7 @@ export default async function BaselinesPage(props: PageProps<'/assets/[id]/basel
         </Card>
 
         {engineer && (
-          <Card title="Calculate a baseline">
+          <Card title="Calculate a Baseline">
             <ActionForm action={calculateBaseline.bind(null, a.id)} submitLabel="Calculate" className="space-y-3">
               <Field label="Parameter">
                 <select name="parameterKey" required className={inputCls}>{a.parameters.map((p) => <option key={p.key} value={p.key}>{p.key} ({p.unit})</option>)}</select>
@@ -105,7 +105,7 @@ export default async function BaselinesPage(props: PageProps<'/assets/[id]/basel
           </Card>
         )}
 
-        <Card title="Compare a period with a baseline">
+        <Card title="Compare a Period with a Baseline">
           {baselines.filter((b) => b.status === 'APPROVED' || b.status === 'IN_REVIEW').length === 0 ? <Empty>No baseline to compare with.</Empty> : (
             <form method="get" className="space-y-3">
               <Field label="Baseline">
