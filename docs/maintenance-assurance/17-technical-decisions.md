@@ -529,4 +529,32 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Decision.** `areaRestoration` reports AREA_RESTORED, AREA_NOT_RESTORED or AREA_NOT_EVALUATED beside the equipment classification. AREA_REQUIREMENT_NOT_MET exceptions are non-blocking and assigned to the facility manager. **Consequences.** A successful repair is not shown as failed because of another cause, and an area problem is not hidden by a successful repair.
 
+### ADR-094: Commissioning status is reported, not applied to reading quality
+
+**Context.** An uncommissioned sensor may still be reading correctly, and Phase 4 rules already judge reading quality. **Decision.** Commissioning status appears in sensor health, detection readiness and the pilot checklist. It never changes a reading's quality or stops a rule. Whether an uncommissioned point may drive decisions is decided through the pilot checklist, which blocks activation. **Consequences.** Existing rule results do not change silently. A pilot cannot start on unverified sensors.
+
+### ADR-095: The sensor reference check uses stated values only, and goes stale
+
+**Decision.** `assessCommissioning` compares the mean of the GOOD readings in the window with a reference reading. The allowed difference is the device's stated accuracy plus the reference instrument's stated uncertainty. If either is missing, the check is MISSING, never PASS. Each record stores the SHA-256 of the device, data point, mapping and calibration it checked. A change makes the point RECOMMISSIONING_REQUIRED. A second person verifies, and a FAILED record cannot be accepted (also CHECK constraints). **Consequences.** No tolerance is invented, and a commissioning cannot outlive the configuration it checked.
+
+### ADR-096: The pilot commissioning checklist is computed and its approval is bound to its hash
+
+**Decision.** The checklist is recomputed from the owning services (asset, detection readiness, sensor commissioning, procedures, context, tenant policies) whenever it is read. A source that does not answer is UNAVAILABLE and blocks. A review stores the checklist and its SHA-256. Approval needs an HVAC engineer other than the preparer, no blocking gap, and an unchanged hash. Activation recomputes the checklist and refuses on any change, listing it. **Consequences.** Sign-off cannot be ticked by hand, and it cannot apply to a configuration other than the one reviewed.
+
+### ADR-097: Pilot KPIs are counted from records and labelled with their data classification
+
+**Decision.** `computePilotKpis` derives each KPI from facts read from the owning services, and states its numerator, denominator, unit and the deployment's data classification. A KPI without data, or one the platform cannot know (missed conditions), is NOT_MEASURED with a reason. Targets exist only when people record them with who agreed them. Snapshots are append-only with a SHA-256. **Consequences.** A simulated KPI cannot be presented as pilot performance, and an absent figure is never shown as zero.
+
+### ADR-098: Validation runs and defects are records; VERIFIED needs a later passed run
+
+**Decision.** The scenario runner records each run (`RECORD_RUNS=1`) as SIMULATED, with its checks. A run on a simulated deployment cannot claim ACTUAL data. Runs are append-only, and PASSED means every check passed (CHECK). Defects have an append-only history. VERIFIED needs a PASSED run of the same tenant recorded after the defect was RESOLVED (service rule and trigger). **Consequences.** "Fixed" always points to the evidence that the fix was retested.
+
+### ADR-099: Hashed JSON is normalised to 15 significant digits before hashing and storing
+
+**Context.** DEF-002: a double such as `-2181.9514767748706` is stored through Prisma JSONB as `-2181.951476774871`, so a row no longer matched the hash computed before the write. 2139 of 5000 random doubles drifted in a probe; none with 15 significant digits did. **Decision.** Every value that is hashed and stored as JSON (event payloads, recommendation basis, decision details, finalization snapshot, audit before/after, KPI snapshots) goes through `storableJson` from `@tscrm/assurance-contracts` first. **Consequences.** Chains verify after the round trip. Precision beyond 15 significant digits is not kept in hashed records, which is far below any measurement uncertainty. Rows written before the fix keep their mismatching hash (roadmap R-06).
+
+### ADR-100: The reference reading's time may run up to 5 minutes past the window end
+
+**Context.** DEF-006: a reference stamped "now" by the field device arrived 2 ms after the server closed the telemetry window, and the check failed. **Decision.** `REFERENCE_CLOCK_TOLERANCE_MS` (5 min, the same device-clock tolerance as offline inspection capture) applies to the end of the window only. **Consequences.** Normal clock skew does not fail a correct commissioning. A reference taken before the window, or long after it, still fails.
+
 ---

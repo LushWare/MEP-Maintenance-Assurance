@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { CurrentPrincipal, PrismaService, ServiceOnly, type Principal } from '@tscrm/service-kit';
+import { CurrentPrincipal, PrismaService, ServiceClient, ServiceOnly, type Principal } from '@tscrm/service-kit';
 
 const OPEN = ['ACTIVE', 'ACKNOWLEDGED'] as const;
 
@@ -9,7 +9,59 @@ const OPEN = ['ACTIVE', 'ACKNOWLEDGED'] as const;
 @ServiceOnly()
 @Controller('v1/internal')
 export class InternalController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly client: ServiceClient) {}
+
+  /**
+   * Condition-evaluation facts for integration health (Phase 6): which monitored assets were
+   * evaluated and when. An asset lags when its last evaluation is older than
+   * INTEGRATION_HEALTH_EVALUATION_LAG_FACTOR scheduler intervals (platform setting, default 3).
+   */
+  /** ?assetIds=a,b&from=ISO&to=ISO  ->  detection, review, alert and recurrence counts for pilot KPIs (Phase 6). */
+  @Get('kpi-facts')
+  async kpiFacts(@CurrentPrincipal() p: Principal, @Query('assetIds') assetIds: string, @Query('from') from: string, @Query('to') to: string) {
+    const ids = (assetIds ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const f = new Date(from); const t = new Date(to);
+    if (Number.isNaN(f.getTime()) || Number.isNaN(t.getTime()) || t <= f) throw new BadRequestException('from and to must be ISO date-times, to after from');
+    const inWindow = { gte: f, lt: t };
+    const [anomalies, alerts, recurrences, sessions] = await Promise.all([
+      this.prisma.anomaly.findMany({ where: { companyId: p.companyId, assetId: { in: ids }, raisedAt: inWindow }, select: { category: true, detectionMethod: true, reviewOutcome: true, raisedAt: true, conditionSince: true } }),
+      this.prisma.alert.findMany({ where: { companyId: p.companyId, assetId: { in: ids }, createdAt: inWindow }, select: { id: true, createdAt: true, acknowledgements: { orderBy: { acknowledgedAt: 'asc' }, take: 1, select: { acknowledgedAt: true } } } }),
+      this.prisma.maintenanceRecurrence.count({ where: { companyId: p.companyId, assetId: { in: ids }, detectedAt: inWindow } }),
+      this.prisma.postMaintenanceSession.count({ where: { companyId: p.companyId, assetId: { in: ids }, maintenanceCompletedAt: inWindow } }),
+    ]);
+    const instrumentation = (a: { category: string; detectionMethod: string }) => a.detectionMethod === 'SENSOR_HEALTH' || ['SENSOR_FAULT', 'COMMUNICATION_FAULT', 'DATA_QUALITY'].includes(a.category);
+    const reviewed = anomalies.filter((a) => a.reviewOutcome);
+    const acked = alerts.filter((a) => a.acknowledgements.length);
+    return {
+      anomalies: {
+        equipment: anomalies.filter((a) => !instrumentation(a)).length, instrumentation: anomalies.filter(instrumentation).length,
+        reviewed: reviewed.length, confirmed: reviewed.filter((a) => a.reviewOutcome === 'CONFIRMED').length, falsePositives: reviewed.filter((a) => a.reviewOutcome === 'FALSE_POSITIVE').length,
+      },
+      detectionLatencySeconds: anomalies.map((a) => Math.max(0, (a.raisedAt.getTime() - a.conditionSince.getTime()) / 1000)),
+      alerts: { raised: alerts.length, acknowledged: acked.length, ackSeconds: acked.map((a) => Math.max(0, (a.acknowledgements[0]!.acknowledgedAt.getTime() - a.createdAt.getTime()) / 1000)) },
+      recurrences,
+      maintainedAnomalies: sessions,
+    };
+  }
+
+  @Get('integration-health')
+  async integrationHealth(@CurrentPrincipal() p: Principal) {
+    const intervalSeconds = Number(process.env.MONITORING_EVALUATION_INTERVAL_SECONDS ?? 300);
+    const factor = Number(process.env.INTEGRATION_HEALTH_EVALUATION_LAG_FACTOR ?? 3);
+    const monitored = await this.client.call<{ id: string }[]>('asset-service', '/v1/internal/monitored-assets', { companyId: p.companyId });
+    const ids = monitored.map((a) => a.id);
+    const [states, instrumentation] = await Promise.all([
+      this.prisma.assetConditionState.findMany({ where: { companyId: p.companyId, assetId: { in: ids } }, select: { assetId: true, evaluatedAt: true } }),
+      this.prisma.anomaly.count({ where: { companyId: p.companyId, status: { in: [...OPEN] }, OR: [{ detectionMethod: 'SENSOR_HEALTH' }, { category: { in: ['SENSOR_FAULT', 'COMMUNICATION_FAULT', 'DATA_QUALITY'] } }] } }),
+    ]);
+    const now = Date.now();
+    const byAsset = new Map(states.map((s) => [s.assetId, s.evaluatedAt]));
+    const lagging = intervalSeconds > 0
+      ? ids.filter((id) => { const at = byAsset.get(id); return !at || now - at.getTime() > factor * intervalSeconds * 1000; }).map((id) => ({ assetId: id, evaluatedAt: byAsset.get(id)?.toISOString() ?? null }))
+      : [];
+    const last = states.reduce<Date | null>((m, s) => (!m || s.evaluatedAt > m ? s.evaluatedAt : m), null);
+    return { intervalSeconds, monitoredAssets: ids.length, evaluatedAssets: states.length, lastEvaluatedAt: last?.toISOString() ?? null, lagging, openInstrumentationAnomalies: instrumentation };
+  }
 
   /**
    * Facts for judging whether standby equipment could take the duty: whether condition monitoring

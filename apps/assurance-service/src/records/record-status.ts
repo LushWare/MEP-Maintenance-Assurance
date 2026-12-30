@@ -104,7 +104,15 @@ export class RecordStatusService {
       state.outcome = to;
     }
 
-    const assuranceStatus = deriveAssuranceStatus(state);
+    // Phase 6 (DEF-004): an automated outcome is not the assured result. Before Phase 5 the
+    // engine's SUCCESSFUL made the record ASSURED at once; since Phase 5 the outcome is approved
+    // under the review policy and the assurance status is derived at finalization
+    // (OutcomeAssuranceService.finalize). Until then a verified record with a concluded automated
+    // outcome is AWAITING_OUTCOME. A NOT_ASSURED that comes from the work itself (verification
+    // rejected or incomplete) is unchanged.
+    const derived = deriveAssuranceStatus(state);
+    const awaitingDecision = state.verification === 'VERIFIED' && ['ASSURED', 'PARTIALLY_ASSURED', 'NOT_ASSURED'].includes(derived);
+    const assuranceStatus = awaitingDecision ? 'AWAITING_OUTCOME' : derived;
     if (assuranceStatus !== record.assuranceStatus) events.push({ statusKind: 'ASSURANCE', from: record.assuranceStatus, to: assuranceStatus });
 
     for (const e of events) {

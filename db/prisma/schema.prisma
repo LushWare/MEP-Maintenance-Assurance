@@ -656,27 +656,27 @@ enum ReportScope {
 
 /// A site of a client organisation (crm.customers). Tenant = the HVACtor company (contractor or owner-operator).
 model Facility {
-  id           String   @id @default(uuid())
-  companyId    String   @map("company_id")
+  id             String       @id @default(uuid())
+  companyId      String       @map("company_id")
   /// Soft ref crm.customers.id: the client organisation that owns/operates the facility.
-  customerId   String?  @map("customer_id")
+  customerId     String?      @map("customer_id")
   /// Soft ref crm.addresses.id
-  addressId    String?  @map("address_id")
-  code         String
-  name         String
-  facilityType String?  @map("facility_type")
-  timezone     String
+  addressId      String?      @map("address_id")
+  code           String
+  name           String
+  facilityType   String?      @map("facility_type")
+  timezone       String
   // Phase 5 facility profile (brief §15.1): stated by people, never inferred.
-  industry      String?      @map("industry")
-  description   String?
+  industry       String?      @map("industry")
+  description    String?
   /// e.g. "24/7 operation", "Office hours Mon-Fri", "Two shifts".
-  operatingModel String?     @map("operating_model")
-  criticality   Criticality?
+  operatingModel String?      @map("operating_model")
+  criticality    Criticality?
   /// Further typed details of the facility profile (template-driven, see 11-context-awareness-data-model.md).
-  profile       Json?
-  createdBy    String?  @map("created_by")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  profile        Json?
+  createdBy      String?      @map("created_by")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
 
   buildings Building[]
   systems   EquipmentSystem[]
@@ -710,38 +710,38 @@ model Building {
 
 /// Floor, zone, room or process area served by equipment. Nested via parent_area_id.
 model OperationalArea {
-  id                 String       @id @default(uuid())
-  companyId          String       @map("company_id")
-  buildingId         String       @map("building_id")
-  parentAreaId       String?      @map("parent_area_id")
-  code               String
-  name               String
-  areaType           String       @map("area_type")
+  id                    String       @id @default(uuid())
+  companyId             String       @map("company_id")
+  buildingId            String       @map("building_id")
+  parentAreaId          String?      @map("parent_area_id")
+  code                  String
+  name                  String
+  areaType              String       @map("area_type")
   /// What the area is used for, e.g. "Open-plan office", "Ambient pharmaceutical storage", "ISO 7 assembly".
-  operationalPurpose String?      @map("operational_purpose")
+  operationalPurpose    String?      @map("operational_purpose")
   /// Typed context details validated against the profile type's attribute schema (see 11-context-awareness-data-model.md).
-  contextAttributes  Json?        @map("context_attributes")
-  floor              String?
-  criticality        Criticality?
-  contextProfileId   String?      @map("context_profile_id")
+  contextAttributes     Json?        @map("context_attributes")
+  floor                 String?
+  criticality           Criticality?
+  contextProfileId      String?      @map("context_profile_id")
   // Phase 5 area profile (brief §15.2)
   description           String?
   /// Activities, products and materials handled in the area (what makes it sensitive).
-  activities            String[]  @default([])
-  products              String[]  @default([])
-  materials             String[]  @default([])
-  occupancyType         String?   @map("occupancy_type")
-  typicalOccupancy      Int?      @map("typical_occupancy")
-  maxOccupancy          Int?      @map("max_occupancy")
-  responsibleDepartment String?   @map("responsible_department")
+  activities            String[]     @default([])
+  products              String[]     @default([])
+  materials             String[]     @default([])
+  occupancyType         String?      @map("occupancy_type")
+  typicalOccupancy      Int?         @map("typical_occupancy")
+  maxOccupancy          Int?         @map("max_occupancy")
+  responsibleDepartment String?      @map("responsible_department")
   /// User ids or names of the people responsible for the area.
-  responsiblePersons    String[]  @default([]) @map("responsible_persons")
+  responsiblePersons    String[]     @default([]) @map("responsible_persons")
   /// Safety- or compliance-critical: its priority is never lowered for being unoccupied.
-  complianceCritical    Boolean   @default(false) @map("compliance_critical")
+  complianceCritical    Boolean      @default(false) @map("compliance_critical")
   /// ACTIVE, INACTIVE (area out of use), DECOMMISSIONED
-  status                String    @default("ACTIVE")
-  createdAt          DateTime     @default(now()) @map("created_at")
-  updatedAt          DateTime     @updatedAt @map("updated_at")
+  status                String       @default("ACTIVE")
+  createdAt             DateTime     @default(now()) @map("created_at")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
 
   building           Building                   @relation(fields: [buildingId], references: [id])
   parent             OperationalArea?           @relation("AreaTree", fields: [parentAreaId], references: [id])
@@ -893,24 +893,24 @@ model AssetSystemMembership {
 
 /// Which areas an asset serves (AHU -> zones). Drives context-aware criticality and impact.
 model AssetAreaService {
-  id          String @id @default(uuid())
-  companyId   String @map("company_id")
-  assetId     String @map("asset_id")
-  areaId      String @map("area_id")
-  serviceType String @map("service_type")
+  id                  String    @id @default(uuid())
+  companyId           String    @map("company_id")
+  assetId             String    @map("asset_id")
+  areaId              String    @map("area_id")
+  serviceType         String    @map("service_type")
   // Phase 5 (brief §15.4): the relationship as people declared it.
   /// PRIMARY, BACKUP, SHARED, SUPPLEMENTARY
-  role          String?   @map("role")
+  role                String?   @map("role")
   /// FULL or PARTIAL coverage of the area for this service
-  coverage      String?
+  coverage            String?
   /// ACTIVE or INACTIVE
-  status        String    @default("ACTIVE")
-  effectiveFrom DateTime? @map("effective_from")
-  effectiveTo   DateTime? @map("effective_to")
-  responsibleEngineer String? @map("responsible_engineer")
-  notes         String?
-  createdBy     String?   @map("created_by")
-  createdAt     DateTime  @default(now()) @map("created_at")
+  status              String    @default("ACTIVE")
+  effectiveFrom       DateTime? @map("effective_from")
+  effectiveTo         DateTime? @map("effective_to")
+  responsibleEngineer String?   @map("responsible_engineer")
+  notes               String?
+  createdBy           String?   @map("created_by")
+  createdAt           DateTime  @default(now()) @map("created_at")
 
   asset Asset           @relation(fields: [assetId], references: [id])
   area  OperationalArea @relation(fields: [areaId], references: [id])
@@ -921,11 +921,11 @@ model AssetAreaService {
 
 /// Directed dependency, e.g. CHW pump (upstream) -> AHU cooling coil (downstream).
 model AssetDependency {
-  id                String @id @default(uuid())
-  companyId         String @map("company_id")
-  upstreamAssetId   String @map("upstream_asset_id")
-  downstreamAssetId String @map("downstream_asset_id")
-  dependencyType    String @map("dependency_type")
+  id                String    @id @default(uuid())
+  companyId         String    @map("company_id")
+  upstreamAssetId   String    @map("upstream_asset_id")
+  downstreamAssetId String    @map("downstream_asset_id")
+  dependencyType    String    @map("dependency_type")
   // Phase 5 (brief §15.5)
   description       String?
   /// ACTIVE or INACTIVE
@@ -1279,6 +1279,10 @@ model Device {
   installationNotes       String?       @map("installation_notes")
   /// Evidence item id of the signed installation / commissioning record.
   commissioningEvidenceId String?       @map("commissioning_evidence_id")
+  /// Phase 6: stated accuracy from the datasheet {value, basis ABSOLUTE|PERCENT_OF_READING|PERCENT_OF_SPAN, unit?, source?}. Entered by people, never defaulted.
+  accuracy                Json?
+  /// Phase 6: engineering reference (datasheet) id in asset-service, or a document locator.
+  datasheetRef            String?       @map("datasheet_ref")
   createdAt               DateTime      @default(now()) @map("created_at")
   updatedAt               DateTime      @updatedAt @map("updated_at")
 
@@ -1307,14 +1311,19 @@ model DataPoint {
   staleAfterSeconds       Int             @map("stale_after_seconds")
   status                  DataPointStatus @default(ACTIVE)
   lastMeasuredAt          DateTime?       @map("last_measured_at")
+  /// Phase 6: where the sensor is installed, e.g. "across final filter bank, upstream tapping 300 mm".
+  installationLocation    String?         @map("installation_location")
+  /// Phase 6: what is measured, e.g. "differential pressure".
+  measurementType         String?         @map("measurement_type")
   createdAt               DateTime        @default(now()) @map("created_at")
   updatedAt               DateTime        @updatedAt @map("updated_at")
 
-  gateway        Gateway?              @relation(fields: [gatewayId], references: [id])
-  device         Device?               @relation(fields: [deviceId], references: [id])
+  gateway        Gateway?                    @relation(fields: [gatewayId], references: [id])
+  device         Device?                     @relation(fields: [deviceId], references: [id])
   configurations SensorConfiguration[]
   mappings       SensorMapping[]
   calibrations   SensorCalibration[]
+  commissioning  SensorCommissioningRecord[]
 
   @@unique([gatewayId, externalRef])
   @@index([companyId])
@@ -1465,33 +1474,33 @@ model ContextProfile {
 
 /// Approved environmental conditions an area must be kept within (temperature, RH, pressure cascade).
 model EnvironmentalRequirement {
-  id                 String          @id @default(uuid())
-  companyId          String          @map("company_id")
-  areaId             String          @map("area_id")
-  parameterKey       String          @map("parameter_key")
-  unit               String
-  minValue           Float?          @map("min_value")
-  maxValue           Float?          @map("max_value")
-  targetValue        Float?          @map("target_value")
-  occupancyState     OccupancyState? @map("occupancy_state")
-  version            Int
-  status             ApprovalStatus  @default(DRAFT)
-  sourceReferenceIds String[]        @map("source_reference_ids")
-  approvalId         String?         @map("approval_id")
+  id                    String          @id @default(uuid())
+  companyId             String          @map("company_id")
+  areaId                String          @map("area_id")
+  parameterKey          String          @map("parameter_key")
+  unit                  String
+  minValue              Float?          @map("min_value")
+  maxValue              Float?          @map("max_value")
+  targetValue           Float?          @map("target_value")
+  occupancyState        OccupancyState? @map("occupancy_state")
+  version               Int
+  status                ApprovalStatus  @default(DRAFT)
+  sourceReferenceIds    String[]        @map("source_reference_ids")
+  approvalId            String?         @map("approval_id")
   // Phase 5 (brief §15.3)
   /// Allowed deviation from target_value (same unit).
-  tolerance          Float?
-  rationale          String?
-  effectiveFrom      DateTime?       @map("effective_from")
-  effectiveTo        DateTime?       @map("effective_to")
+  tolerance             Float?
+  rationale             String?
+  effectiveFrom         DateTime?       @map("effective_from")
+  effectiveTo           DateTime?       @map("effective_to")
   /// Where the condition is measured from telemetry, when it is: asset and parameter key.
-  monitoredAssetId   String?         @map("monitored_asset_id")
-  monitoredParameterKey String?      @map("monitored_parameter_key")
-  createdBy          String?         @map("created_by")
-  submittedBy        String?         @map("submitted_by")
-  approvedBy         String?         @map("approved_by")
-  approvedAt         DateTime?       @map("approved_at")
-  createdAt          DateTime        @default(now()) @map("created_at")
+  monitoredAssetId      String?         @map("monitored_asset_id")
+  monitoredParameterKey String?         @map("monitored_parameter_key")
+  createdBy             String?         @map("created_by")
+  submittedBy           String?         @map("submitted_by")
+  approvedBy            String?         @map("approved_by")
+  approvedAt            DateTime?       @map("approved_at")
+  createdAt             DateTime        @default(now()) @map("created_at")
 
   area OperationalArea @relation(fields: [areaId], references: [id])
 
@@ -1500,24 +1509,24 @@ model EnvironmentalRequirement {
 }
 
 model OperatingSchedule {
-  id        String   @id @default(uuid())
-  companyId String   @map("company_id")
-  areaId    String?  @map("area_id")
+  id            String    @id @default(uuid())
+  companyId     String    @map("company_id")
+  areaId        String?   @map("area_id")
   // Phase 5 (brief §15.6): a schedule belongs to exactly one of facility, building, area or asset.
-  facilityId String?  @map("facility_id")
-  buildingId String?  @map("building_id")
-  assetId    String?  @map("asset_id")
+  facilityId    String?   @map("facility_id")
+  buildingId    String?   @map("building_id")
+  assetId       String?   @map("asset_id")
   /// OPERATING (default), SHIFT, SEASONAL, MAINTENANCE_WINDOW
-  scheduleKind String @default("OPERATING") @map("schedule_kind")
+  scheduleKind  String    @default("OPERATING") @map("schedule_kind")
   /// Seasonal or temporary schedules apply between these dates only.
   effectiveFrom DateTime? @map("effective_from") @db.Date
   effectiveTo   DateTime? @map("effective_to") @db.Date
   /// ACTIVE or INACTIVE
-  status     String   @default("ACTIVE")
-  name      String
-  timezone  String
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  status        String    @default("ACTIVE")
+  name          String
+  timezone      String
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
   area       OperationalArea?             @relation(fields: [areaId], references: [id])
   rules      OperatingScheduleRule[]
@@ -2033,47 +2042,47 @@ model AssetConditionState {
 /// A condition alert: the request for attention an anomaly causes (Phase 4, Milestone 3). One per
 /// anomaly; repeated notifications are alert_notifications, never new alerts.
 model Alert {
-  id               String           @id @default(uuid())
-  companyId        String           @map("company_id")
-  anomalyId        String?          @unique @map("anomaly_id")
-  assetId          String           @map("asset_id")
-  componentId      String?          @map("component_id")
-  severity         Severity
-  status           AlertStatus      @default(OPEN)
-  kind             AlertKind        @default(EQUIPMENT)
-  title            String
-  message          String
+  id                 String           @id @default(uuid())
+  companyId          String           @map("company_id")
+  anomalyId          String?          @unique @map("anomaly_id")
+  assetId            String           @map("asset_id")
+  componentId        String?          @map("component_id")
+  severity           Severity
+  status             AlertStatus      @default(OPEN)
+  kind               AlertKind        @default(EQUIPMENT)
+  title              String
+  message            String
   /// asset:component, for grouping in the alert centre.
-  groupKey         String?          @map("group_key")
+  groupKey           String?          @map("group_key")
   /// The previous occurrence's alert when this one repeats it within the policy's repeat window.
-  repeatOfAlertId  String?          @map("repeat_of_alert_id")
-  acknowledgedAt   DateTime?        @map("acknowledged_at")
-  acknowledgedBy   String?          @map("acknowledged_by")
+  repeatOfAlertId    String?          @map("repeat_of_alert_id")
+  acknowledgedAt     DateTime?        @map("acknowledged_at")
+  acknowledgedBy     String?          @map("acknowledged_by")
   /// Current assignee: a user, or a role queue (exactly one, or neither).
-  assignedTo       String?          @map("assigned_to")
-  assignedRole     AssuranceRole?   @map("assigned_role")
-  assignedAt       DateTime?        @map("assigned_at")
+  assignedTo         String?          @map("assigned_to")
+  assignedRole       AssuranceRole?   @map("assigned_role")
+  assignedAt         DateTime?        @map("assigned_at")
   /// Steps reached, manual or automatic. Not the severity.
-  escalationLevel  Int              @default(0) @map("escalation_level")
-  escalatedAt      DateTime?        @map("escalated_at")
-  resolution       AlertResolution?
-  closedAt         DateTime?        @map("closed_at")
-  closedBy         String?          @map("closed_by")
-  closureNote      String?          @map("closure_note")
+  escalationLevel    Int              @default(0) @map("escalation_level")
+  escalatedAt        DateTime?        @map("escalated_at")
+  resolution         AlertResolution?
+  closedAt           DateTime?        @map("closed_at")
+  closedBy           String?          @map("closed_by")
+  closureNote        String?          @map("closure_note")
   /// Policy version the schedule below was planned with.
-  policyId         String?          @map("policy_id")
-  lastNotifiedAt   DateTime?        @map("last_notified_at")
-  nextReminderAt   DateTime?        @map("next_reminder_at")
-  nextEscalationAt DateTime?        @map("next_escalation_at")
+  policyId           String?          @map("policy_id")
+  lastNotifiedAt     DateTime?        @map("last_notified_at")
+  nextReminderAt     DateTime?        @map("next_reminder_at")
+  nextEscalationAt   DateTime?        @map("next_escalation_at")
   // Phase 5: contextual priority, assessed from the affected areas after the alert is raised.
   contextPriority    ContextPriority? @map("context_priority")
   operationalImpact  String?          @map("operational_impact")
   /// Affected areas, occupancy, policy version and the reasons (the explanation shown).
   context            Json?
   contextEvaluatedAt DateTime?        @map("context_evaluated_at")
-  createdAt        DateTime         @default(now()) @map("created_at")
-  resolvedAt       DateTime?        @map("resolved_at")
-  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  resolvedAt         DateTime?        @map("resolved_at")
+  updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at")
 
   anomaly          Anomaly?               @relation(fields: [anomalyId], references: [id])
   repeatOf         Alert?                 @relation("AlertRepeat", fields: [repeatOfAlertId], references: [id])
@@ -2387,41 +2396,41 @@ model RecommendationPolicy {
 /// One maintenance assurance cycle: trigger -> work order -> execution -> verification -> outcome.
 /// Three independent statuses; assurance_status is derived (cached for queries, recomputed on every change).
 model AssuranceRecord {
-  id                        String             @id @default(uuid())
-  companyId                 String             @map("company_id")
-  recordNumber              String             @map("record_number")
-  assetId                   String             @map("asset_id")
-  recommendationId          String?            @map("recommendation_id")
-  requirementVersionId      String             @map("requirement_version_id")
-  procedureVersionId        String             @map("procedure_version_id")
-  triggerKind               TriggerKind        @map("trigger_kind")
-  triggerRuleKey            String?            @map("trigger_rule_key")
-  executionStatus           ExecutionStatus    @default(NOT_STARTED) @map("execution_status")
-  verificationStatus        VerificationStatus @default(NOT_SUBMITTED) @map("verification_status")
-  outcomeStatus             OutcomeStatus      @default(PENDING_MEASUREMENT) @map("outcome_status")
-  assuranceStatus           AssuranceStatus    @default(OPEN) @map("assurance_status")
-  engineeringReviewRequired Boolean            @default(false) @map("engineering_review_required")
-  engineeringReviewedBy     String?            @map("engineering_reviewed_by")
-  engineeringReviewedAt     DateTime?          @map("engineering_reviewed_at")
+  id                           String             @id @default(uuid())
+  companyId                    String             @map("company_id")
+  recordNumber                 String             @map("record_number")
+  assetId                      String             @map("asset_id")
+  recommendationId             String?            @map("recommendation_id")
+  requirementVersionId         String             @map("requirement_version_id")
+  procedureVersionId           String             @map("procedure_version_id")
+  triggerKind                  TriggerKind        @map("trigger_kind")
+  triggerRuleKey               String?            @map("trigger_rule_key")
+  executionStatus              ExecutionStatus    @default(NOT_STARTED) @map("execution_status")
+  verificationStatus           VerificationStatus @default(NOT_SUBMITTED) @map("verification_status")
+  outcomeStatus                OutcomeStatus      @default(PENDING_MEASUREMENT) @map("outcome_status")
+  assuranceStatus              AssuranceStatus    @default(OPEN) @map("assurance_status")
+  engineeringReviewRequired    Boolean            @default(false) @map("engineering_review_required")
+  engineeringReviewedBy        String?            @map("engineering_reviewed_by")
+  engineeringReviewedAt        DateTime?          @map("engineering_reviewed_at")
   /// User ids of lead + crew, for segregation-of-duties checks.
-  performedBy               String[]           @map("performed_by")
-  telemetryWindowEndsAt     DateTime?          @map("telemetry_window_ends_at")
-  sealedAt                  DateTime?          @map("sealed_at")
-  sealedBy                  String?            @map("sealed_by")
+  performedBy                  String[]           @map("performed_by")
+  telemetryWindowEndsAt        DateTime?          @map("telemetry_window_ends_at")
+  sealedAt                     DateTime?          @map("sealed_at")
+  sealedBy                     String?            @map("sealed_by")
   /// hvactor.assurance.record/v1 snapshot, written once at sealing.
-  finalSnapshot             Json?              @map("final_snapshot")
-  snapshotSha256            String?            @map("snapshot_sha256")
+  finalSnapshot                Json?              @map("final_snapshot")
+  snapshotSha256               String?            @map("snapshot_sha256")
   // Phase 5
   /// Approved acceptance criteria set versions pinned at issue (never changed afterwards).
-  acceptanceCriteriaVersionIds String[]        @default([]) @map("acceptance_criteria_version_ids")
+  acceptanceCriteriaVersionIds String[]           @default([]) @map("acceptance_criteria_version_ids")
   /// Final outcome written at finalization: the automated classification, or an approved override.
-  finalOutcome              OutcomeStatus?     @map("final_outcome")
+  finalOutcome                 OutcomeStatus?     @map("final_outcome")
   /// Review requirement that applied at finalization (AUTO, SUPERVISOR, ENGINEER, DUAL).
-  reviewRequirement         String?            @map("review_requirement")
+  reviewRequirement            String?            @map("review_requirement")
   /// Repeat work: the record this one follows up (a shortfall or a reopened record).
-  followUpOfRecordId        String?            @map("follow_up_of_record_id")
-  createdAt                 DateTime           @default(now()) @map("created_at")
-  updatedAt                 DateTime           @updatedAt @map("updated_at")
+  followUpOfRecordId           String?            @map("follow_up_of_record_id")
+  createdAt                    DateTime           @default(now()) @map("created_at")
+  updatedAt                    DateTime           @updatedAt @map("updated_at")
 
   asset              Asset                         @relation(fields: [assetId], references: [id])
   recommendation     MaintenanceRecommendation?    @relation(fields: [recommendationId], references: [id])
@@ -2679,22 +2688,22 @@ model InspectionResponse {
 }
 
 model InspectionMeasurement {
-  id                          String            @id @default(uuid())
-  companyId                   String            @map("company_id")
-  inspectionId                String            @map("inspection_id")
-  measurementKey              String            @map("measurement_key")
-  revision                    Int               @default(1)
+  id                          String              @id @default(uuid())
+  companyId                   String              @map("company_id")
+  inspectionId                String              @map("inspection_id")
+  measurementKey              String              @map("measurement_key")
+  revision                    Int                 @default(1)
   phase                       MeasurementPhase
   value                       Float
   unit                        String
   uncertainty                 Float?
   method                      MeasurementMethod
-  instrumentId                String?           @map("instrument_id")
-  measuredAt                  DateTime          @map("measured_at")
-  telemetryWindowStart        DateTime?         @map("telemetry_window_start")
-  telemetryWindowEnd          DateTime?         @map("telemetry_window_end")
-  sampleCount                 Int?              @map("sample_count")
-  operatingConditionConfirmed Boolean?          @map("operating_condition_confirmed")
+  instrumentId                String?             @map("instrument_id")
+  measuredAt                  DateTime            @map("measured_at")
+  telemetryWindowStart        DateTime?           @map("telemetry_window_start")
+  telemetryWindowEnd          DateTime?           @map("telemetry_window_end")
+  sampleCount                 Int?                @map("sample_count")
+  operatingConditionConfirmed Boolean?            @map("operating_condition_confirmed")
   // Phase 5 provenance (brief §10.1): what, where, under which conditions, from which source.
   /// Soft ref asset_components.id (asset-service).
   componentId                 String?             @map("component_id")
@@ -2711,11 +2720,11 @@ model InspectionMeasurement {
   evidenceItemId              String?             @map("evidence_item_id")
   /// The measurement request (assurance decision) this value answers.
   requestDecisionId           String?             @map("request_decision_id")
-  recordedBy                  String            @map("recorded_by")
-  clientMutationId            String            @unique @map("client_mutation_id")
+  recordedBy                  String              @map("recorded_by")
+  clientMutationId            String              @unique @map("client_mutation_id")
   /// Set when the measurement was captured offline.
-  syncBatchId                 String?           @map("sync_batch_id")
-  createdAt                   DateTime          @default(now()) @map("created_at")
+  syncBatchId                 String?             @map("sync_batch_id")
+  createdAt                   DateTime            @default(now()) @map("created_at")
 
   inspection InspectionInstance     @relation(fields: [inspectionId], references: [id])
   instrument MeasurementInstrument? @relation(fields: [instrumentId], references: [id])
@@ -2891,18 +2900,18 @@ model AcceptanceCriteriaSetVersion {
 /// Append-only: one deterministic outcome assessment (brief §10.5), from one verification run.
 /// Holds every criterion with the measurements it used, comparability and the comparison.
 model OutcomeAssessment {
-  id                 String                @id @default(uuid())
-  companyId          String                @map("company_id")
-  assuranceRecordId  String                @map("assurance_record_id")
-  evaluationId       String                @unique @map("evaluation_id")
-  classification     OutcomeClassification
-  explanation        String
-  assessment         Json
-  criteriaVersionIds String[]              @map("criteria_version_ids")
-  engineeringReviewRequired Boolean        @map("engineering_review_required")
-  inputsSha256       String                @map("inputs_sha256")
-  engineVersion      String                @map("engine_version")
-  createdAt          DateTime              @default(now()) @map("created_at")
+  id                        String                @id @default(uuid())
+  companyId                 String                @map("company_id")
+  assuranceRecordId         String                @map("assurance_record_id")
+  evaluationId              String                @unique @map("evaluation_id")
+  classification            OutcomeClassification
+  explanation               String
+  assessment                Json
+  criteriaVersionIds        String[]              @map("criteria_version_ids")
+  engineeringReviewRequired Boolean               @map("engineering_review_required")
+  inputsSha256              String                @map("inputs_sha256")
+  engineVersion             String                @map("engine_version")
+  createdAt                 DateTime              @default(now()) @map("created_at")
 
   record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
 
@@ -2914,22 +2923,22 @@ model OutcomeAssessment {
 /// Something that stands in the way of a confident outcome (brief §10.8). Raised by an assessment;
 /// cleared by a later one, or resolved / waived once by a person. Never deleted.
 model AssuranceException {
-  id                String                   @id @default(uuid())
-  companyId         String                   @map("company_id")
-  assuranceRecordId String                   @map("assurance_record_id")
-  category          String
-  subjectKey        String                   @map("subject_key")
-  detail            String
-  blocking          Boolean
-  followUp          String                   @map("follow_up")
-  assignedRole      String                   @map("assigned_role")
-  status            AssuranceExceptionStatus @default(OPEN)
-  raisedByAssessmentId String                @map("raised_by_assessment_id")
-  raisedAt          DateTime                 @default(now()) @map("raised_at")
-  closedByAssessmentId String?               @map("closed_by_assessment_id")
-  closedBy          String?                  @map("closed_by")
-  closedAt          DateTime?                @map("closed_at")
-  resolution        String?
+  id                   String                   @id @default(uuid())
+  companyId            String                   @map("company_id")
+  assuranceRecordId    String                   @map("assurance_record_id")
+  category             String
+  subjectKey           String                   @map("subject_key")
+  detail               String
+  blocking             Boolean
+  followUp             String                   @map("follow_up")
+  assignedRole         String                   @map("assigned_role")
+  status               AssuranceExceptionStatus @default(OPEN)
+  raisedByAssessmentId String                   @map("raised_by_assessment_id")
+  raisedAt             DateTime                 @default(now()) @map("raised_at")
+  closedByAssessmentId String?                  @map("closed_by_assessment_id")
+  closedBy             String?                  @map("closed_by")
+  closedAt             DateTime?                @map("closed_at")
+  resolution           String?
 
   record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
 
@@ -2942,24 +2951,24 @@ model AssuranceException {
 /// overrides (the automated result stays beside them), measurement requests, finalization, reopening
 /// and amendments. Sealed records are never edited: reopening and amending are decisions here.
 model AssuranceDecision {
-  id                String                @id @default(uuid())
-  companyId         String                @map("company_id")
-  assuranceRecordId String                @map("assurance_record_id")
+  id                String                 @id @default(uuid())
+  companyId         String                 @map("company_id")
+  assuranceRecordId String                 @map("assurance_record_id")
   seq               Int
   kind              AssuranceDecisionKind
   /// The assessment the decision was taken on.
-  assessmentId      String?               @map("assessment_id")
+  assessmentId      String?                @map("assessment_id")
   automatedOutcome  OutcomeClassification? @map("automated_outcome")
-  finalOutcome      OutcomeStatus?        @map("final_outcome")
+  finalOutcome      OutcomeStatus?         @map("final_outcome")
   reason            String?
   explanation       String?
   /// REQUEST_MEASUREMENTS: [{measurementKey, phase, note}]; AMEND: what is added.
   details           Json?
-  decidedBy         String                @map("decided_by")
-  decidedRoles      String[]              @map("decided_roles")
-  createdAt         DateTime              @default(now()) @map("created_at")
-  prevHash          String?               @map("prev_hash")
-  entryHash         String                @map("entry_hash")
+  decidedBy         String                 @map("decided_by")
+  decidedRoles      String[]               @map("decided_roles")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  prevHash          String?                @map("prev_hash")
+  entryHash         String                 @map("entry_hash")
 
   record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
 
@@ -3248,4 +3257,216 @@ model MaintenanceRecurrence {
   @@index([companyId, detectedAt])
   @@index([assetId])
   @@map("maintenance_recurrences")
+}
+
+// ------------------------------------------------------------------ Phase 6: commissioning, pilot, validation
+
+/// One commissioning check of a data point (telemetry-service). Append-only, apart from a single
+/// verification by a second person (trigger). The snapshot hash detects later configuration changes.
+model SensorCommissioningRecord {
+  id                   String    @id @default(uuid())
+  companyId            String    @map("company_id")
+  dataPointId          String    @map("data_point_id")
+  deviceId             String?   @map("device_id")
+  gatewayId            String?   @map("gateway_id")
+  mappingId            String?   @map("mapping_id")
+  assetId              String?   @map("asset_id")
+  parameterKey         String?   @map("parameter_key")
+  componentId          String?   @map("component_id")
+  /// PASSED | FAILED (assurance-core assessCommissioning)
+  result               String
+  checks               Json
+  /// The reference reading and its comparison with telemetry, or null.
+  referenceCheck       Json?     @map("reference_check")
+  window               Json      @map("reading_window")
+  snapshot             Json
+  snapshotSha256       String    @map("snapshot_sha256")
+  /// [{kind, ref}] references to installation photos, certificates, signed sheets.
+  evidence             Json
+  notes                String?
+  performedBy          String    @map("performed_by")
+  performedRoles       String[]  @map("performed_roles")
+  performedAt          DateTime  @default(now()) @map("performed_at")
+  /// ACCEPTED | REJECTED, by someone other than the performer (CHECK).
+  verificationDecision String?   @map("verification_decision")
+  verifiedBy           String?   @map("verified_by")
+  verifiedRole         String?   @map("verified_role")
+  verifiedAt           DateTime? @map("verified_at")
+  verificationComment  String?   @map("verification_comment")
+
+  dataPoint DataPoint @relation(fields: [dataPointId], references: [id])
+
+  @@index([dataPointId, performedAt])
+  @@index([companyId, assetId])
+  @@map("sensor_commissioning_records")
+}
+
+/// A pilot, demonstration or validation deployment: a facility and a scope of assets (assurance-service).
+model PilotDeployment {
+  id                 String    @id @default(uuid())
+  companyId          String    @map("company_id")
+  code               String
+  name               String
+  /// PILOT | DEMONSTRATION | VALIDATION
+  kind               String
+  /// ACTUAL | SIMULATED | MIXED: what the data under this deployment is. Shown on every KPI and report.
+  dataClassification String    @map("data_classification")
+  facilityId         String    @map("facility_id")
+  assetIds           String[]  @map("asset_ids")
+  /// PLANNING | COMMISSIONING | ACTIVE | SUSPENDED | CLOSED
+  status             String    @default("PLANNING")
+  objectives         String?
+  /// KPI targets agreed with the pilot, entered by people: {kpiKey: {target, comparator, agreedBy, note}}. None by default.
+  kpiTargets         Json?     @map("kpi_targets")
+  startsOn           DateTime? @map("starts_on")
+  endsOn             DateTime? @map("ends_on")
+  createdBy          String    @map("created_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  events         PilotEvent[]
+  reviews        PilotCommissioningReview[]
+  kpiSnapshots   PilotKpiSnapshot[]
+  validationRuns ValidationRun[]
+
+  @@unique([companyId, code])
+  @@map("pilot_deployments")
+}
+
+/// Append-only history of a deployment (status changes, scope changes, activation).
+model PilotEvent {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  pilotId    String   @map("pilot_id")
+  kind       String
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  actorId    String   @map("actor_id")
+  actorRoles String[] @map("actor_roles")
+  reason     String?
+  payload    Json?
+  occurredAt DateTime @default(now()) @map("occurred_at")
+
+  pilot PilotDeployment @relation(fields: [pilotId], references: [id])
+
+  @@index([pilotId, occurredAt])
+  @@map("pilot_events")
+}
+
+/// Engineering commissioning sign-off: the computed checklist, its hash, and one four-eyes decision.
+model PilotCommissioningReview {
+  id              String    @id @default(uuid())
+  companyId       String    @map("company_id")
+  pilotId         String    @map("pilot_id")
+  checklist       Json
+  checklistSha256 String    @map("checklist_sha256")
+  blockingGaps    Int       @map("blocking_gaps")
+  warnings        Int
+  preparedBy      String    @map("prepared_by")
+  preparedAt      DateTime  @default(now()) @map("prepared_at")
+  note            String?
+  /// APPROVED | REJECTED
+  decision        String?
+  decidedBy       String?   @map("decided_by")
+  decidedRole     String?   @map("decided_role")
+  decidedAt       DateTime? @map("decided_at")
+  decisionComment String?   @map("decision_comment")
+
+  pilot PilotDeployment @relation(fields: [pilotId], references: [id])
+
+  @@index([pilotId, preparedAt])
+  @@map("pilot_commissioning_reviews")
+}
+
+/// KPIs computed from records over a window, kept as measured. Append-only.
+model PilotKpiSnapshot {
+  id                 String   @id @default(uuid())
+  companyId          String   @map("company_id")
+  pilotId            String   @map("pilot_id")
+  windowFrom         DateTime @map("window_from")
+  windowTo           DateTime @map("window_to")
+  dataClassification String   @map("data_classification")
+  kpis               Json
+  sha256             String
+  computedBy         String   @map("computed_by")
+  computedAt         DateTime @default(now()) @map("computed_at")
+
+  pilot PilotDeployment @relation(fields: [pilotId], references: [id])
+
+  @@index([pilotId, computedAt])
+  @@map("pilot_kpi_snapshots")
+}
+
+/// One executed validation scenario with its checks. Append-only.
+model ValidationRun {
+  id                 String   @id @default(uuid())
+  companyId          String   @map("company_id")
+  pilotId            String?  @map("pilot_id")
+  suite              String
+  scenarioKey        String   @map("scenario_key")
+  title              String
+  /// SIMULATED | CONTROLLED | ACTUAL
+  dataClassification String   @map("data_classification")
+  /// PASSED | FAILED | ERROR
+  status             String
+  passed             Int
+  failed             Int
+  checks             Json
+  environment        Json?
+  gitCommit          String?  @map("git_commit")
+  startedAt          DateTime @map("started_at")
+  finishedAt         DateTime @map("finished_at")
+  recordedBy         String   @map("recorded_by")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  pilot PilotDeployment? @relation(fields: [pilotId], references: [id])
+
+  @@index([companyId, scenarioKey, createdAt])
+  @@map("validation_runs")
+}
+
+/// A defect found in validation or pilot use. Status changes go through defect_events.
+model Defect {
+  id           String   @id @default(uuid())
+  companyId    String   @map("company_id")
+  number       Int
+  title        String
+  description  String
+  /// CRITICAL | HIGH | MEDIUM | LOW
+  severity     String
+  category     String
+  /// OPEN | IN_PROGRESS | RESOLVED | VERIFIED | WONT_FIX | DUPLICATE
+  status       String   @default("OPEN")
+  affectedArea String?  @map("affected_area")
+  reproduction String?
+  foundInRunId String?  @map("found_in_run_id")
+  foundIn      String?  @map("found_in")
+  resolution   String?
+  retestRunId  String?  @map("retest_run_id")
+  reportedBy   String   @map("reported_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  events DefectEvent[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status, severity])
+  @@map("defects")
+}
+
+model DefectEvent {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  defectId    String   @map("defect_id")
+  fromStatus  String?  @map("from_status")
+  toStatus    String   @map("to_status")
+  actorId     String   @map("actor_id")
+  comment     String?
+  retestRunId String?  @map("retest_run_id")
+  occurredAt  DateTime @default(now()) @map("occurred_at")
+
+  defect Defect @relation(fields: [defectId], references: [id])
+
+  @@index([defectId, occurredAt])
+  @@map("defect_events")
 }

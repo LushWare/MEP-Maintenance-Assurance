@@ -29,3 +29,7 @@ export * from './outcome-classification';
 export * from './assurance-review';
 export * from './context-awareness';
 export * from './assurance-analytics';
+export * from './commissioning';
+export * from './integration-health';
+export * from './pilot-commissioning';
+export * from './pilot-kpis';

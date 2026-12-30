@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { SERVICE_CONFIG, ServiceKitModule, type ServiceConfig } from '@tscrm/service-kit';
 import { AssetDirectory } from './asset-directory';
+import { DevicesController } from './devices/devices.controller';
+import { DevicesService } from './devices/devices.service';
+import { TelemetryHealthService, TelemetryKpiService } from './devices/integration-health.service';
 import { GatewaysController } from './gateways/gateways.controller';
 import { GatewaysService } from './gateways/gateways.service';
 import { IngestController } from './ingest/ingest.controller';
@@ -19,9 +22,9 @@ import { UsageService } from './samples/usage.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'telemetry-service' })],
-  controllers: [GatewaysController, IngestController, SamplesController, InternalController, MqttController],
+  controllers: [GatewaysController, DevicesController, IngestController, SamplesController, InternalController, MqttController],
   providers: [
-    GatewaysService, IngestService, PartitionMaintenance, SamplesService, UsageService, SensorHealthService, AssetDirectory,
+    GatewaysService, DevicesService, TelemetryHealthService, TelemetryKpiService, IngestService, PartitionMaintenance, SamplesService, UsageService, SensorHealthService, AssetDirectory,
     // MQTT uplink (doc 20). null when MQTT_URL is unset: the service then runs HTTPS-only, as before.
     { provide: MQTT_CONFIG, useFactory: (c: ServiceConfig) => loadMqttConfig(process.env, c.isProduction, c.port), inject: [SERVICE_CONFIG] },
     TelemetryMessageHandler, MqttIngestionService, BrokerAdminService,

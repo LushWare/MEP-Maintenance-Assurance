@@ -43,6 +43,9 @@ const STATUS_TONE: Record<string, Tone> = {
   CREATED: 'info', LINKED: 'info', WORK_COMPLETED: 'info',
   // Phase 4 M6 monitoring after maintenance: observations, so "apparently recovered" is info, not green.
   APPARENTLY_RECOVERED: 'info', PERSISTS: 'bad', RECURRING: 'bad', INSUFFICIENT_DATA: 'warn', NOT_OBSERVABLE: 'neutral', OBSERVING: 'brand', AWAITING_POLICY: 'warn', CONCLUDED: 'neutral', RESOLVED_BY_MAINTENANCE: 'ok',
+  // Phase 6 commissioning, integration health, pilots, validation runs and defects. A pilot ACTIVE is shown with its own label (ACTIVE here means an anomaly).
+  PASSED: 'ok', COMMISSIONED: 'ok', OK: 'ok', MEASURED: 'info', RESOLVED: 'info', GAP: 'bad', DOWN: 'bad', ERROR: 'bad', DEGRADED: 'warn', MISSING: 'warn', RECOMMISSIONING_REQUIRED: 'warn', SUSPENDED: 'warn',
+  PLANNING: 'brand', COMMISSIONING: 'brand', NOT_COMMISSIONED: 'neutral', NOT_MEASURED: 'neutral', UNAVAILABLE: 'neutral', NOT_APPLICABLE: 'neutral', CLOSED: 'neutral', WONT_FIX: 'neutral', DUPLICATE: 'neutral',
   OPEN: 'brand', AWAITING_EXECUTION: 'brand', AWAITING_VERIFICATION: 'brand', AWAITING_OUTCOME: 'brand', PROVISIONED: 'brand', SIMULATION: 'brand', PENDING_REVIEW: 'brand', PENDING_MEASUREMENT: 'brand', IN_PROGRESS: 'brand',
 };
 

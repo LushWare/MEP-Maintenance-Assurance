@@ -1,3 +1,4 @@
+import { storableJson } from '@tscrm/assurance-contracts';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { chainAuditEntry, checkProcedureReadiness, selectCriteriaVersions, verifyAuditChain, workAllowed, type EngineeringContext } from '@tscrm/assurance-core';
 import { Prisma, PrismaService, SERVICE_CONFIG, ServiceClient, type Principal, type ServiceConfig } from '@tscrm/service-kit';
@@ -55,7 +56,7 @@ export class RecordsService {
       actorId: p.id,
       actorRoles: p.kind === 'service' ? ['SYSTEM'] : [...p.roles],
       justification: e.justification ?? null,
-      payload: e.payload ?? null,
+      payload: e.payload == null ? null : storableJson(e.payload),
       occurredAt: new Date(),
     };
     const prevHash = last?.entryHash ?? null;

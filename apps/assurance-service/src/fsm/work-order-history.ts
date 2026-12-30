@@ -1,3 +1,4 @@
+import { storableJson } from '@tscrm/assurance-contracts';
 import { chainAuditEntry, verifyAuditChain } from '@tscrm/assurance-core';
 import { Prisma } from '@tscrm/service-kit';
 
@@ -76,7 +77,7 @@ export async function appendWorkOrderEvent(tx: Tx, companyId: string, requestId:
     toStatus: e.toStatus ?? null,
     actorId: e.actorId,
     source: e.source,
-    payload: e.payload ?? null,
+    payload: e.payload == null ? null : storableJson(e.payload),
     occurredAt: new Date(Math.floor((e.occurredAt ?? new Date()).getTime())),
   };
   const prevHash = last?.entryHash ?? null;

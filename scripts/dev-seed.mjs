@@ -31,6 +31,8 @@ const USERS = [
   { email: 'supervisor@mep.local', roles: ['MAINTENANCE_SUPERVISOR'] },
   { email: 'technician@mep.local', roles: ['TECHNICIAN'] },
   { email: 'manager@mep.local', roles: ['FACILITY_MANAGER'] },
+  // A second local tenant, for the cross-tenant isolation scenario (Phase 6, scenario 21).
+  { email: 'other.admin@other.local', roles: ['SYSTEM_ADMIN', 'HVAC_ENGINEER', 'MAINTENANCE_SUPERVISOR', 'FACILITY_MANAGER'], company: process.env.DEV_OTHER_COMPANY_ID ?? 'dev-company-0002' },
 ];
 
 const headers = { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' };
@@ -38,7 +40,7 @@ const list = await fetch(`${url}/auth/v1/admin/users?per_page=1000`, { headers }
 const byEmail = new Map((list.users ?? []).map((u) => [u.email, u]));
 
 for (const u of USERS) {
-  const app_metadata = { company_id: COMPANY_ID, assurance_roles: u.roles };
+  const app_metadata = { company_id: u.company ?? COMPANY_ID, assurance_roles: u.roles };
   const existing = byEmail.get(u.email);
   const res = existing
     ? await fetch(`${url}/auth/v1/admin/users/${existing.id}`, { method: 'PUT', headers, body: JSON.stringify({ app_metadata, password }) })
@@ -47,6 +49,6 @@ for (const u of USERS) {
     console.error(`${u.email}: ${res.status} ${await res.text()}`);
     process.exit(1);
   }
-  console.log(`${existing ? 'updated' : 'created'} ${u.email.padEnd(24)} ${u.roles.join(', ')}`);
+  console.log(`${existing ? 'updated' : 'created'} ${u.email.padEnd(24)} ${u.roles.join(', ')}${u.company ? ` (company ${u.company})` : ''}`);
 }
 console.log(`\nCompany: ${COMPANY_ID}. Password for all local users: DEV_USER_PASSWORD in .env`);

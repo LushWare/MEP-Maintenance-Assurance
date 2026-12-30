@@ -1,6 +1,6 @@
 # Maintenance Assurance documentation (Phases 1 to 5)
 
-Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink). Phase 3 starts with the [assessment](21-phase-3-assessment.md) and ends with the [completion report](28-phase-3-completion-report.md). Phase 4 (anomaly detection and FSM integration) starts with the [assessment](phase-4-assessment.md) and the [architecture](phase-4-architecture.md). Phase 5 (assurance and context awareness) starts with the [assessment](phase-5-assessment.md) and the [architecture](phase-5-architecture.md).
+Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink). Phase 3 starts with the [assessment](21-phase-3-assessment.md) and ends with the [completion report](28-phase-3-completion-report.md). Phase 4 (anomaly detection and FSM integration) starts with the [assessment](phase-4-assessment.md) and the [architecture](phase-4-architecture.md). Phase 5 (assurance and context awareness) starts with the [assessment](phase-5-assessment.md) and the [architecture](phase-5-architecture.md). Phase 6 (integration, pilot and validation) starts with the [integration audit](phase-6/existing-system-integration-audit.md) and ends with the [completion report](phase-6/phase-6-completion-report.md).
 
 | # | Document |
 |---|---|
@@ -82,5 +82,27 @@ Phase 5 documents (the shared database, API, event, security, testing and pilot 
 | [Context awareness engine](context-awareness-engine.md) | B |
 | [Contextual priority management](contextual-priority-management.md) | B |
 | [Maintenance assurance dashboard](maintenance-assurance-dashboard.md) | both |
+
+Phase 6 documents (in [phase-6/](phase-6/); all validation is SIMULATED; nothing physical has been commissioned):
+
+| Document |
+|---|
+| [Implementation plan](phase-6/phase-6-implementation-plan.md) |
+| [Existing system integration audit](phase-6/existing-system-integration-audit.md) |
+| [End-to-end system architecture](phase-6/end-to-end-system-architecture.md) |
+| [IoT and physical commissioning guide](phase-6/iot-and-physical-commissioning-guide.md) |
+| [Engineering configuration and commissioning](phase-6/engineering-configuration-and-commissioning.md) |
+| [End-to-end workflow validation](phase-6/end-to-end-workflow-validation.md) |
+| [Test scenarios and test results](phase-6/test-scenarios-and-test-results.md) |
+| [Maintenance outcome verification validation](phase-6/maintenance-outcome-verification-validation.md) |
+| [Offline synchronization validation](phase-6/offline-synchronization-validation.md) |
+| [Data quality and reliability report](phase-6/data-quality-and-reliability-report.md) |
+| [Security and performance validation](phase-6/security-and-performance-validation.md) |
+| [Pilot deployment plan](phase-6/pilot-deployment-plan.md) |
+| [Pilot performance report (no pilot has run)](phase-6/pilot-performance-report.md) |
+| [Product demonstration guide](phase-6/product-demonstration-guide.md) |
+| [Defect register](phase-6/defect-register.md) |
+| [Phase 6 completion report](phase-6/phase-6-completion-report.md) |
+| [Post-MVP development roadmap](phase-6/post-mvp-development-roadmap.md) |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

@@ -29,10 +29,13 @@ import { RecordsService } from './records/records.service';
 import { CriteriaSetsService } from './outcome/criteria-sets.service';
 import { CriteriaSetsController, OutcomeController } from './outcome/outcome.controller';
 import { OutcomeAssuranceService } from './outcome/outcome-assurance.service';
+import { PilotController, ValidationController } from './pilot/pilot.controller';
+import { PilotsService } from './pilot/pilots.service';
+import { ValidationService } from './pilot/validation.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'assurance-service' })],
-  controllers: [CatalogueController, ProcedureBuilderController, ReadinessController, RecommendationsController, RecommendationPolicyController, RecordsController, ReportsController, InspectionsController, EvidenceController, InternalController, WorkOrdersController, FsmController, LifecycleController, CriteriaSetsController, OutcomeController],
+  controllers: [CatalogueController, ProcedureBuilderController, ReadinessController, RecommendationsController, RecommendationPolicyController, RecordsController, ReportsController, InspectionsController, EvidenceController, InternalController, WorkOrdersController, FsmController, LifecycleController, CriteriaSetsController, OutcomeController, PilotController, ValidationController],
   providers: [
     CatalogueSync,
     ContentResolver,
@@ -48,6 +51,8 @@ import { OutcomeAssuranceService } from './outcome/outcome-assurance.service';
     VerificationScheduler,
     CriteriaSetsService,
     OutcomeAssuranceService,
+    PilotsService,
+    ValidationService,
     InspectionsService,
     ReviewService,
     LifecycleEventsService,

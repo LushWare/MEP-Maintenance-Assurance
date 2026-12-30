@@ -23,6 +23,9 @@ const NAV = [
   { href: '/procedures', label: 'Procedures', icon: ClipboardList },
   { href: '/knowledge', label: 'Engineering knowledge', icon: BookOpen },
   { href: '/devices', label: 'IoT devices', icon: Cpu },
+  { href: '/commissioning', label: 'Sensor commissioning', icon: Cpu },
+  { href: '/pilots', label: 'Pilots', icon: CalendarDays },
+  { href: '/validation', label: 'Validation and defects', icon: ClipboardCheck },
 ] as const;
 
 const isActive = (pathname: string, href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`));

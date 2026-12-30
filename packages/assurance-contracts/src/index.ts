@@ -81,6 +81,34 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(sortKeys(value));
 }
 
+/** Significant digits kept by storableJson (see below). */
+export const STORABLE_NUMBER_DIGITS = 15;
+
+/**
+ * A copy of a JSON value that is stored exactly as it is: every finite non-integer number is
+ * rounded to 15 significant digits, Dates become ISO strings, undefined object members are
+ * dropped. Use it on anything that is hashed and then written to a JSON column: the Prisma
+ * query engine does not round-trip every 17-digit double exactly (measured in Phase 6: about
+ * 4 in 10 full-precision values came back one unit in the last place off), so a hash over the
+ * in-memory value would not match the stored one (defect DEF-002, ADR-099). 15 digits are
+ * always parsed exactly. Integers, strings, booleans and null are unchanged.
+ */
+export function storableJson<T>(value: T): T {
+  return storable(value) as T;
+}
+
+function storable(value: unknown): unknown {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && !Number.isInteger(value) ? Number(value.toPrecision(STORABLE_NUMBER_DIGITS)) : value;
+  }
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map((v) => (v === undefined ? null : storable(v)));
+  if (value === null || typeof value !== 'object') return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) if (v !== undefined) out[k] = storable(v);
+  return out;
+}
+
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (value === null || typeof value !== 'object') return value;

@@ -4,7 +4,7 @@ import { validate, type TelemetryBatch } from '@tscrm/assurance-contracts';
 import { assessReading, dedupeReadings, readingKey, type QualityStatus } from '@tscrm/assurance-core';
 import { EVENT_TYPES, OutboxService, Prisma, PrismaService } from '@tscrm/service-kit';
 import type { Gateway } from '@tscrm/assurance-db';
-import { hashCredential } from '../gateways/gateways.service';
+import { hashCredential } from '../gateways/credential';
 import { PartitionMaintenance } from './partition-maintenance';
 
 export type IngestTransport = 'HTTPS' | 'MQTT';

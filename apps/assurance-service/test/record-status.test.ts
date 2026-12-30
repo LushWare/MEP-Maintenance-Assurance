@@ -55,7 +55,8 @@ describe('RecordStatusService', () => {
       outcome: ['PENDING_MEASUREMENT', 'UNSUCCESSFUL'],
     });
     expect(out.outcomeStatus).toBe('UNSUCCESSFUL');
-    expect(out.assuranceStatus).toBe('NOT_ASSURED');
+    // DEF-004: the automated result waits for review and finalization before it becomes an assurance status.
+    expect(out.assuranceStatus).toBe('AWAITING_OUTCOME');
     expect(events.filter((e) => e.statusKind === 'OUTCOME').map((e) => e.toStatus)).toEqual(['PENDING_MEASUREMENT', 'UNSUCCESSFUL']);
   });
 
@@ -65,7 +66,13 @@ describe('RecordStatusService', () => {
     await expect(svc.apply(tx, user('eng-1', 'HVAC_ENGINEER'), r as never, { outcome: 'SUCCESSFUL' }, { justification: 'too short' })).rejects.toThrow(/justification/);
     const out = await svc.apply(tx, user('eng-1', 'HVAC_ENGINEER'), r as never, { outcome: 'SUCCESSFUL', data: { engineeringReviewedBy: 'eng-1' } }, { justification: 'Manual DP readings with a calibrated gauge confirm the reduction.' });
     expect(out.outcomeStatus).toBe('SUCCESSFUL');
-    expect(out.assuranceStatus).toBe('ASSURED');
+    expect(out.assuranceStatus).toBe('AWAITING_OUTCOME');
+  });
+
+  it('keeps NOT_ASSURED that comes from the work itself (verification rejected)', async () => {
+    const { svc, tx } = setup();
+    const out = await svc.apply(tx, user('sup-1', 'MAINTENANCE_SUPERVISOR'), record({ verificationStatus: 'PENDING_REVIEW' }) as never, { verification: 'REJECTED' });
+    expect(out.assuranceStatus).toBe('NOT_ASSURED');
   });
 
   it('refuses any change to a sealed record', async () => {

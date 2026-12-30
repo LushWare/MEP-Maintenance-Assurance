@@ -15,6 +15,7 @@ import {
   type RecommendationStatus,
   type Severity,
   type SourceReference,
+  storableJson,
 } from '@tscrm/assurance-contracts';
 import {
   approvalRequirement,
@@ -256,7 +257,7 @@ export class RecommendationsService {
       const timeframe = executionTimeframe(priority.priority, policy?.document ?? null, now);
       const approval = approvalRequirement({ outcome: decision.outcome, source: 'RULE' });
       const title = rule ? rule.name : `Check instrument: ${(d.parameterKeys ?? []).join(', ') || d.anomalyType || 'data point'} (${d.category})`;
-      const basis = await this.basis(companyId, {
+      const basis = storableJson(await this.basis(companyId, {
         trigger: {
           kind: triggerKind, anomalyId: d.anomalyId, ruleKey: d.ruleKey, ruleVersion: d.ruleVersion ?? rule?.version ?? null, ruleVersionId: d.ruleVersionId ?? null,
           ruleType: d.ruleType ?? rule?.ruleType ?? null, ruleName: rule?.name ?? null, severity: d.severity, anomalyType: d.anomalyType ?? rule?.outcome.anomalyType ?? null,
@@ -266,7 +267,7 @@ export class RecommendationsService {
         },
         rule, req, configuration: asset.configuration ?? {}, recommendedAction: rule?.outcome.recommendedAction ?? null, instrumentation,
         engine: { outcome: decision, priority, timeframe, approval, interpretation, matches, redundancy, deterioration, component: ctx.component, policyVersion: policy?.version ?? null },
-      });
+      }));
       const basisSha256 = sha256Hex(canonicalJson(basis));
       const confidence = recommendationConfidence(d.confidence, basis.gaps);
       const auto = autoApproval({ outcome: decision.outcome, source: 'RULE', gaps: basis.gaps }, policy?.document ?? null);
@@ -374,7 +375,7 @@ export class RecommendationsService {
     const now = new Date();
     const timeframe = executionTimeframe(priority.priority, policy?.document ?? null, now);
     const approval = approvalRequirement({ outcome: input.outcome, source });
-    const basis = await this.basis(companyId, {
+    const basis = storableJson(await this.basis(companyId, {
       trigger: anomaly
         ? { kind: 'MANUAL', anomalyId: anomaly.id, ruleKey, ruleName: anomaly.rule?.name ?? null, severity: anomaly.severity, anomalyType: anomaly.anomalyType, category: anomaly.category, detectionMethod: anomaly.detectionMethod, parameterKeys: anomaly.parameterKeys, confidence: anomaly.confidence, occurrence: anomaly.occurrence, explanation: anomaly.explanation, observed: anomaly.observed }
         : { kind: 'MANUAL', anomalyId: null },
@@ -385,7 +386,7 @@ export class RecommendationsService {
       },
       author: { id: p.id, roles: [...p.roles], title: input.title.trim(), explanation: input.explanation.trim() },
       knowledgeAnswer: answer ? { id: answer.id, question: answer.question, mode: answer.mode, model: answer.model, statements: answer.statements, passages: answer.passages, createdAt: answer.createdAt } : null,
-    });
+    }));
     const basisSha256 = sha256Hex(canonicalJson(basis));
 
     return this.prisma.$transaction(async (tx) => {

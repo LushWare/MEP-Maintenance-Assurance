@@ -1,3 +1,4 @@
+import { storableJson } from '@tscrm/assurance-contracts';
 import { chainAuditEntry, verifyAuditChain } from '@tscrm/assurance-core';
 import { Prisma } from '@tscrm/service-kit';
 
@@ -66,7 +67,7 @@ export async function appendAnomalyEvent(tx: Tx, companyId: string, anomalyId: s
     fromStatus: e.fromStatus ?? null,
     toStatus: e.toStatus ?? null,
     actorId: e.actorId ?? SYSTEM_ACTOR,
-    payload: e.payload ?? null,
+    payload: e.payload == null ? null : storableJson(e.payload),
     // Millisecond precision, as stored, so the hash can be recomputed from the row.
     occurredAt: new Date(Math.floor((e.occurredAt ?? new Date()).getTime())),
   };

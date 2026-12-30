@@ -34,10 +34,11 @@ export const stamp = () => Date.now().toString(36).toUpperCase();
 // ------------------------------------------------------------------ reporting
 
 export class Report {
-  constructor(name) { this.name = name; this.pass = 0; this.fail = 0; this.failures = []; this.notes = []; }
+  constructor(name) { this.name = name; this.pass = 0; this.fail = 0; this.failures = []; this.notes = []; this.checks = []; }
   step(title) { console.log(`\n  ${title}`); }
   check(ok, what, extra = '') {
     if (ok) this.pass++; else { this.fail++; this.failures.push(what); }
+    this.checks.push({ name: what, ok: !!ok, ...(extra ? { detail: String(extra).slice(0, 1000) } : {}) });
     console.log(`  ${ok ? '  ok ' : ' FAIL'} ${what}${extra ? ` — ${extra}` : ''}`);
     return !!ok;
   }
@@ -90,6 +91,9 @@ function api(token) {
   const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
   return Object.assign(call, { id: claims.sub, companyId: claims.app_metadata?.company_id });
 }
+
+/** One local dev user as an API client (e.g. the second tenant of scripts/dev-seed.mjs). */
+export async function clientFor(email) { return api(await login(email)); }
 
 /** The local dev users (scripts/dev-seed.mjs), each as an API client with its user id. */
 export async function actors() {
@@ -348,7 +352,8 @@ export async function completeForm(insp, answers = {}, { skip = [], tag } = {}) 
         const m = step.measurement;
         const v = typeof want === 'object' && want !== null ? want : { value: want ?? fixtureFor('reading', m.parameterKey).value };
         const method = v.method ?? (m.methods.includes('MANUAL_INSTRUMENT') ? 'MANUAL_INSTRUMENT' : m.methods.find((x) => x !== 'TELEMETRY_WINDOW'));
-        r = await insp.measure(step.key, v.value, v.unit ?? m.unit, method);
+        // `extra`: Phase 5 provenance (measurementLocation, operatingState, ...), as the technician states it.
+        r = await insp.measure(step.key, v.value, v.unit ?? m.unit, method, v.extra ?? {});
         break;
       }
       case 'SIGNOFF': r = await insp.signOff(step.key); break;
