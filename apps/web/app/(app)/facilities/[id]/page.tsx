@@ -95,7 +95,7 @@ export default async function FacilityPage(props: PageProps<'/facilities/[id]'>)
             </Card>
           ))}
           <Card title="Facility and building schedules">
-            <ScheduleList schedules={schedules} back={`/facilities/${id}`} canEdit={scheduler} />
+            <ScheduleList schedules={schedules} back={`/facilities/${id}`} canEdit={scheduler} ownerLabel={(s) => (s.buildingId ? `Building ${buildings.find((b) => b.id === s.buildingId)?.code ?? '?'}` : 'Facility')} />
             <p className="mt-2 text-xs text-muted">An area uses its own schedule, else its parent area&apos;s, its building&apos;s, then the facility&apos;s. Without any, occupancy is unknown and treated as in use.</p>
           </Card>
         </div>
@@ -126,7 +126,15 @@ export default async function FacilityPage(props: PageProps<'/facilities/[id]'>)
               <p className="mt-2 text-xs text-muted">Criticality and environmental requirements are set on the area page (assessed and approved, never assumed).</p>
             </Card>
           )}
-          {scheduler && <Card title="New facility schedule"><ScheduleForm owner={{ kind: 'facilityId', id }} back={`/facilities/${id}`} /></Card>}
+          {scheduler && (
+            <Card title="New schedule">
+              <ScheduleForm
+                owners={[{ value: `facilityId:${f.id}`, label: `Whole facility (${f.code})` }, ...buildings.map((b) => ({ value: `buildingId:${b.id}`, label: `Building ${b.code} · ${b.name}` }))]}
+                back={`/facilities/${id}`}
+              />
+              <p className="mt-2 text-xs text-muted">A building schedule replaces the facility schedule for that building&apos;s areas, unless an area has its own.</p>
+            </Card>
+          )}
         </div>
       </div>
     </>
