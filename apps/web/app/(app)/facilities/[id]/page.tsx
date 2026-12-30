@@ -1,13 +1,12 @@
 import Link from 'next/link';
-import { ActionForm } from '@/components/action-form';
 import { AssetFormFields } from '@/components/asset-form';
 import { ModalForm } from '@/components/modal';
 import { RelatedConditionLinks } from '@/components/condition-ui';
 import { relatedConditions } from '@/lib/condition-scope';
-import { ApiError, Badge, Card, Chip, Empty, Field, inputCls, PageHeader, Table, Td } from '@/components/ui';
+import { ApiError, Badge, Card, Chip, Empty, Field, ghostButtonCls, inputCls, PageHeader, smallGhostCls, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
-import { ScheduleForm, ScheduleList, type ScheduleRow } from '@/components/context-ui';
+import { ScheduleList, ScheduleModal, type ScheduleRow } from '@/components/context-ui';
 import type { AssetRow, TemplateRow } from '@/lib/types';
 import { createAsset } from '../../assets/actions';
 import { createArea, saveFacilityProfile } from '../context-actions';
@@ -44,17 +43,28 @@ export default async function FacilityPage(props: PageProps<'/facilities/[id]'>)
   const editor = hasRole(session, 'SYSTEM_ADMIN', 'FACILITY_MANAGER', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
   const scheduler = hasRole(session, 'SYSTEM_ADMIN', 'FACILITY_MANAGER', 'MAINTENANCE_SUPERVISOR');
   const assetCreator = hasRole(session, 'SYSTEM_ADMIN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
-  const areas = buildings.flatMap((b) => b.areas.map((a) => ({ ...a, building: b.code })));
   return (
     <>
       <PageHeader
         title={`${f.code} · ${f.name}`}
         subtitle={<span>{[f.industry, f.facilityType, f.operatingModel, f.timezone].filter(Boolean).join(' · ')}{f.criticality && <> · criticality <b>{f.criticality}</b></>}</span>}
-        action={<Link href="/facilities" className="text-sm text-brand hover:underline">All facilities</Link>}
+        action={
+          <span className="flex flex-wrap items-center gap-3">
+            <Link href="/facilities" className="text-sm text-brand hover:underline">All facilities</Link>
+            {editor && (
+              <ModalForm triggerLabel="Edit Profile" triggerClassName={ghostButtonCls} plusIcon={false} title={`Edit ${f.code} Profile`} action={saveFacilityProfile.bind(null, id)} submitLabel="Save profile">
+                <Field label="Industry"><input name="industry" defaultValue={f.industry ?? ''} className={inputCls} /></Field>
+                <Field label="Facility type"><input name="facilityType" defaultValue={f.facilityType ?? ''} className={inputCls} /></Field>
+                <Field label="Operating model" hint="e.g. 24/7, office hours Mon–Fri, two shifts"><input name="operatingModel" defaultValue={f.operatingModel ?? ''} className={inputCls} /></Field>
+                <Field label="Criticality"><select name="criticality" defaultValue={f.criticality ?? ''} className={inputCls}><option value="">Not assessed</option>{['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((c) => <option key={c}>{c}</option>)}</select></Field>
+                <Field label="Description"><textarea name="description" rows={2} defaultValue={f.description ?? ''} className={inputCls} /></Field>
+              </ModalForm>
+            )}
+          </span>
+        }
       />
       <RelatedConditionLinks params={{ facilityId: id }} {...related} className="mb-6" />
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="space-y-6 xl:col-span-2">
+      <div className="space-y-6">
           <Card
             title={<>Equipment{assets.ok && <Chip>{assets.data.length}</Chip>}</>}
             action={assetCreator && (templates.ok && templates.data.length > 0 ? (
@@ -89,7 +99,21 @@ export default async function FacilityPage(props: PageProps<'/facilities/[id]'>)
             )}
           </Card>
           {buildings.length === 0 ? <Card><Empty>No buildings yet.</Empty></Card> : buildings.map((b) => (
-            <Card key={b.id} title={`${b.code} · ${b.name}`}>
+            <Card key={b.id} title={`${b.code} · ${b.name}`} action={editor ? (
+              <ModalForm triggerLabel="Add New Area" triggerClassName={smallGhostCls} title={`Add New Area to ${b.code}`} description="Criticality and environmental requirements are set on the area page afterwards (assessed and approved, never assumed)." action={createArea.bind(null, id)} submitLabel="Create area">
+                <input type="hidden" name="buildingId" value={b.id} />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Code"><input name="code" required placeholder="L2-OR1" className={inputCls} /></Field>
+                  <Field label="Name"><input name="name" required placeholder="Operating room 1" className={inputCls} /></Field>
+                </div>
+                <Field label="Type" hint="e.g. OFFICE, COLD_STORE, CLEANROOM"><input name="areaType" required className={inputCls} /></Field>
+                <Field label="Profile template"><select name="contextProfileId" className={inputCls}><option value="">None</option>{t.ok && t.data.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.profileType})</option>)}</select></Field>
+                <Field label="Inside another area"><select name="parentAreaId" className={inputCls}><option value="">No</option>{b.areas.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></Field>
+                <Field label="What the area is used for"><input name="operationalPurpose" className={inputCls} /></Field>
+                <Field label="Activities" hint="Comma separated"><input name="activities" className={inputCls} /></Field>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="complianceCritical" /> Safety- or compliance-critical</label>
+              </ModalForm>
+            ) : undefined}>
               {b.areas.length === 0 ? <Empty>No areas recorded.</Empty> : (
                 <Table head={['Area', 'Type', 'Criticality', 'In use now', 'Served by', 'Requirements', 'Condition']}>
                   {b.areas.map((a) => (
@@ -107,48 +131,17 @@ export default async function FacilityPage(props: PageProps<'/facilities/[id]'>)
               )}
             </Card>
           ))}
-          <Card title="Facility and Building Schedules">
+          <Card title="Facility and Building Schedules" action={scheduler ? (
+            <ScheduleModal
+              owners={[{ value: `facilityId:${f.id}`, label: `Whole facility (${f.code})` }, ...buildings.map((b) => ({ value: `buildingId:${b.id}`, label: `Building ${b.code} · ${b.name}` }))]}
+              back={`/facilities/${id}`}
+              note="A building schedule replaces the facility schedule for that building's areas, unless an area has its own."
+              triggerClassName={smallGhostCls}
+            />
+          ) : undefined}>
             <ScheduleList schedules={schedules} back={`/facilities/${id}`} canEdit={scheduler} ownerLabel={(s) => (s.buildingId ? `Building ${buildings.find((b) => b.id === s.buildingId)?.code ?? '?'}` : 'Facility')} />
             <p className="mt-2 text-xs text-muted">An area uses its own schedule, else its parent area&apos;s, its building&apos;s, then the facility&apos;s. Without any, occupancy is unknown and treated as in use.</p>
           </Card>
-        </div>
-        <div className="space-y-6">
-          {editor && (
-            <Card title="Facility Profile">
-              <ActionForm action={saveFacilityProfile.bind(null, id)} submitLabel="Save profile" className="space-y-2">
-                <Field label="Industry"><input name="industry" defaultValue={f.industry ?? ''} className={inputCls} /></Field>
-                <Field label="Facility type"><input name="facilityType" defaultValue={f.facilityType ?? ''} className={inputCls} /></Field>
-                <Field label="Operating model" hint="e.g. 24/7, office hours Mon–Fri, two shifts"><input name="operatingModel" defaultValue={f.operatingModel ?? ''} className={inputCls} /></Field>
-                <Field label="Criticality"><select name="criticality" defaultValue={f.criticality ?? ''} className={inputCls}><option value="">Not assessed</option>{['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((c) => <option key={c}>{c}</option>)}</select></Field>
-                <Field label="Description"><textarea name="description" rows={2} defaultValue={f.description ?? ''} className={`${inputCls} w-full`} /></Field>
-              </ActionForm>
-            </Card>
-          )}
-          {editor && buildings.length > 0 && (
-            <Card title="Add Area">
-              <ActionForm action={createArea.bind(null, id)} submitLabel="Create area" className="space-y-2">
-                <Field label="Building"><select name="buildingId" className={inputCls}>{buildings.map((b) => <option key={b.id} value={b.id}>{b.code}</option>)}</select></Field>
-                <div className="grid grid-cols-2 gap-2"><input name="code" required placeholder="Code" className={inputCls} /><input name="name" required placeholder="Name" className={inputCls} /></div>
-                <input name="areaType" required placeholder="Type, e.g. OFFICE, COLD_STORE, CLEANROOM" className={`${inputCls} w-full`} />
-                <select name="contextProfileId" className={`${inputCls} w-full`}><option value="">No profile template</option>{t.ok && t.data.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.profileType})</option>)}</select>
-                <select name="parentAreaId" className={`${inputCls} w-full`}><option value="">No parent area</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.building} / {a.code}</option>)}</select>
-                <input name="operationalPurpose" placeholder="What the area is used for" className={`${inputCls} w-full`} />
-                <input name="activities" placeholder="Activities, comma separated" className={`${inputCls} w-full`} />
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="complianceCritical" /> Safety- or compliance-critical</label>
-              </ActionForm>
-              <p className="mt-2 text-xs text-muted">Criticality and environmental requirements are set on the area page (assessed and approved, never assumed).</p>
-            </Card>
-          )}
-          {scheduler && (
-            <Card title="New Schedule">
-              <ScheduleForm
-                owners={[{ value: `facilityId:${f.id}`, label: `Whole facility (${f.code})` }, ...buildings.map((b) => ({ value: `buildingId:${b.id}`, label: `Building ${b.code} · ${b.name}` }))]}
-                back={`/facilities/${id}`}
-              />
-              <p className="mt-2 text-xs text-muted">A building schedule replaces the facility schedule for that building&apos;s areas, unless an area has its own.</p>
-            </Card>
-          )}
-        </div>
       </div>
     </>
   );

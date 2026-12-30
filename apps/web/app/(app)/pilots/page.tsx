@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
+import { ModalForm } from '@/components/modal';
 import { ApiError, Badge, Card, Empty, Field, fmtDate, inputCls, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
@@ -22,10 +23,23 @@ export default async function PilotsPage() {
     <>
       <PageHeader
         title="Pilots"
+        action={canCreate && facilities.ok ? (
+          <ModalForm triggerLabel="Add New Deployment" title="Add New Deployment" description="Its engineering commissioning checklist must be approved before it starts." action={createPilot} submitLabel="Create deployment">
+                <Field label="Code" hint="Upper case, e.g. PILOT-01"><input name="code" required pattern="[A-Z0-9][A-Z0-9_.\-]{1,39}" className={inputCls} /></Field>
+                <Field label="Name"><input name="name" required minLength={3} className={inputCls} /></Field>
+                <Field label="Kind"><select name="kind" className={inputCls}>{['PILOT', 'VALIDATION', 'DEMONSTRATION'].map((x) => <option key={x}>{x}</option>)}</select></Field>
+                <Field label="Data classification" hint="A demonstration is SIMULATED only"><select name="dataClassification" className={inputCls}>{['SIMULATED', 'ACTUAL', 'MIXED'].map((x) => <option key={x}>{x}</option>)}</select></Field>
+                <Field label="Facility"><select name="facilityId" className={inputCls}>{facilities.data.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}</select></Field>
+                <Field label="Assets" hint="In the facility above">
+                  {assets.ok ? <select name="assetIds" multiple size={6} className={inputCls}>{assets.data.map((a) => <option key={a.id} value={a.id}>{a.assetTag}</option>)}</select> : <ApiError result={assets} what="assets" />}
+                </Field>
+                <Field label="Objectives"><textarea name="objectives" rows={3} className={inputCls} /></Field>
+          </ModalForm>
+        ) : undefined}
         subtitle="A pilot starts only after its engineering commissioning checklist is approved by an HVAC engineer other than the one who prepared it. Every deployment states what its data is: a demonstration is always SIMULATED, and no simulated result is pilot performance."
       />
-      <div className="grid gap-6 xl:grid-cols-3">
-        <Card title="Deployments" className="xl:col-span-2">
+      <div>
+        <Card title="Deployments">
           {!pilots.ok ? <ApiError result={pilots} what="pilots" /> : pilots.data.length === 0 ? <Empty>No deployment yet.</Empty> : (
             <Table head={['Code', 'Kind', 'Data', 'Status', 'Assets', 'Latest review', 'Created']}>
               {pilots.data.map((p) => (
@@ -42,23 +56,6 @@ export default async function PilotsPage() {
             </Table>
           )}
         </Card>
-        {canCreate && (
-          <Card title="New Deployment">
-            {!facilities.ok ? <ApiError result={facilities} what="facilities" /> : (
-              <ActionForm action={createPilot} submitLabel="Create" className="space-y-3">
-                <Field label="Code" hint="Upper case, e.g. PILOT-01"><input name="code" required pattern="[A-Z0-9][A-Z0-9_.\-]{1,39}" className={inputCls} /></Field>
-                <Field label="Name"><input name="name" required minLength={3} className={inputCls} /></Field>
-                <Field label="Kind"><select name="kind" className={inputCls}>{['PILOT', 'VALIDATION', 'DEMONSTRATION'].map((x) => <option key={x}>{x}</option>)}</select></Field>
-                <Field label="Data classification" hint="A demonstration is SIMULATED only"><select name="dataClassification" className={inputCls}>{['SIMULATED', 'ACTUAL', 'MIXED'].map((x) => <option key={x}>{x}</option>)}</select></Field>
-                <Field label="Facility"><select name="facilityId" className={inputCls}>{facilities.data.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}</select></Field>
-                <Field label="Assets" hint="In the facility above">
-                  {assets.ok ? <select name="assetIds" multiple size={6} className={inputCls}>{assets.data.map((a) => <option key={a.id} value={a.id}>{a.assetTag}</option>)}</select> : <ApiError result={assets} what="assets" />}
-                </Field>
-                <Field label="Objectives"><textarea name="objectives" rows={3} className={inputCls} /></Field>
-              </ActionForm>
-            )}
-          </Card>
-        )}
       </div>
     </>
   );

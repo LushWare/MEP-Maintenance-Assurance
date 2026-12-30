@@ -4,8 +4,9 @@ import { ConditionRow, FilterBar, ListPanel, Meta, RowList, titleCase, ScopeBann
 import { niceLabel, OutcomeChip, PathChip, SourceChip, workStatus } from '@/components/recommendation-ui';
 import { ApiError, Badge, buttonCls, Empty, ghostButtonCls, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
+import { RecommendationModal } from '@/components/recommendation-modal';
 import { resolveScope, scopedList } from '@/lib/condition-scope';
-import { requireSession } from '@/lib/session';
+import { hasRole, requireSession } from '@/lib/session';
 import type { AssetRow, Recommendation } from '@/lib/types';
 
 export const metadata = { title: 'Recommendations' };
@@ -23,7 +24,7 @@ const PRIORITIES = ['EMERGENCY', 'HIGH', 'MEDIUM', 'LOW', 'ROUTINE'];
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
 export default async function RecommendationsPage(props: PageProps<'/recommendations'>) {
-  await requireSession();
+  const session = await requireSession();
   const sp = await props.searchParams;
   const status = STATUSES.some(([s]) => s === one(sp.status)) ? one(sp.status) : 'OPEN';
   const outcome = OUTCOMES.includes(one(sp.outcome)) ? one(sp.outcome) : '';
@@ -42,6 +43,7 @@ export default async function RecommendationsPage(props: PageProps<'/recommendat
   const assetName = new Map(assets.ok ? assets.data.map((a) => [a.id, `${a.assetTag} · ${a.name}`]) : []);
   const statusLabel = STATUSES.find(([s]) => s === status)?.[1] ?? status;
 
+  const canRaise = hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
   return (
     <>
       <PageHeader
@@ -51,7 +53,7 @@ export default async function RecommendationsPage(props: PageProps<'/recommendat
         action={
           <div className="flex items-center gap-2">
             <Link href="/recommendations/policy" className={ghostButtonCls}><Settings2 aria-hidden className="h-4 w-4" />Policy</Link>
-            <Link href="/recommendations/new" className={buttonCls}><Plus aria-hidden className="h-4 w-4" />Raise a recommendation</Link>
+            {canRaise && <RecommendationModal assets={assets.ok ? assets.data : []} />}
           </div>
         }
       />

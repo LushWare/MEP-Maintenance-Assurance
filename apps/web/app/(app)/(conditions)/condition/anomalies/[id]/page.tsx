@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
-import { ApiError, Badge, Card, Chip, Empty, Field, fmtDate, ghostButtonCls, PageHeader, Table, Td } from '@/components/ui';
+import { ApiError, Badge, Card, Chip, Empty, Field, fmtDate, ghostButtonCls, PageHeader, smallGhostCls, Table, Td } from '@/components/ui';
 import { inputCls } from '@/components/styles';
 import { api } from '@/lib/api';
+import { RecommendationModal } from '@/components/recommendation-modal';
 import { hasRole, requireSession } from '@/lib/session';
 import { anomalyTitle, isInstrumentation, type Anomaly, type AssuranceLifecycle, type MonitoringLifecycle, type Recommendation, type WorkOrderList } from '@/lib/types';
 import { LifecycleTimeline, PostMaintenanceCard } from '@/components/lifecycle-ui';
@@ -144,7 +145,7 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
             </ul>
           )}
         </Card>
-        <Card title="Recommendations" action={hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') ? <Link className="text-sm text-brand hover:underline" href={`/recommendations/new?assetId=${a.assetId}&anomalyId=${a.id}`}>Raise one</Link> : undefined}>
+        <Card title="Recommendations" action={hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') ? <RecommendationModal asset={{ id: a.assetId, label: 'The equipment of this anomaly' }} anomalyId={a.id} triggerClassName={smallGhostCls} /> : undefined}>
           {!recs.ok ? <ApiError result={recs} what="recommendations" /> : recs.data.length === 0 ? <Empty>No maintenance recommendation for this anomaly.</Empty> : (
             <ul className="divide-y divide-line text-sm">
               {recs.data.map((rec) => (

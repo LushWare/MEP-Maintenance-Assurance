@@ -1,6 +1,7 @@
-import { FileText, Upload } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
+import { ModalForm } from '@/components/modal';
 import { ACCEPT, Authority, KINDS, KnowledgeStatus, KnowledgeTabs, nice } from '@/components/knowledge';
 import { ApiError, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -27,7 +28,27 @@ export default async function DocumentsPage(props: PageProps<'/knowledge/documen
 
   return (
     <>
-      <PageHeader hideTitle title="Engineering Documents" subtitle="Manuals, datasheets, standards, SOPs and other sources. Every file is kept as an immutable, hashed version; an engineer other than the uploader approves it before knowledge can rest on it." />
+      <PageHeader hideTitle title="Engineering Documents" subtitle="Manuals, datasheets, standards, SOPs and other sources. Every file is kept as an immutable, hashed version; an engineer other than the uploader approves it before knowledge can rest on it." action={engineer ? (
+        <ModalForm wide triggerLabel="Add New Document" title="Add New Document" description="Registered as a draft. An engineer other than the uploader approves it." action={createDocument} submitLabel="Register draft">
+          <div className="grid gap-3 lg:grid-cols-3">
+            <Field label="Reference key" hint="Your identifier, e.g. OEM-AHU-01-IOM"><input name="referenceKey" required className={inputCls} /></Field>
+            <Field label="Kind"><select name="kind" required className={inputCls}>{KINDS.map((k) => <option key={k} value={k}>{nice(k)}</option>)}</select></Field>
+            <Field label="Title"><input name="title" required minLength={3} className={inputCls} /></Field>
+            <Field label="Publisher / manufacturer"><input name="publisher" className={inputCls} /></Field>
+            <Field label="Document number"><input name="documentNumber" className={inputCls} /></Field>
+            <Field label="Edition / revision"><input name="edition" className={inputCls} /></Field>
+            <Field label="Publication date"><input type="date" name="publicationDate" className={inputCls} /></Field>
+            <Field label="Effective date"><input type="date" name="effectiveDate" className={inputCls} /></Field>
+            <Field label="Link (optional)"><input type="url" name="url" className={inputCls} /></Field>
+            <Field label="Equipment types"><input name="equipmentTypes" className={inputCls} placeholder="AHU, CHW_PUMP" /></Field>
+            <Field label="Component types"><input name="componentTypes" className={inputCls} /></Field>
+            <Field label="Parameter keys"><input name="parameterKeys" className={inputCls} /></Field>
+            <div className="lg:col-span-3"><Field label="Description"><textarea name="description" rows={2} className={inputCls} /></Field></div>
+            <Field label="File (optional, up to 20 MB)" hint="PDF, Word, Excel, image or text. Text is extracted for search."><input type="file" name="file" accept={ACCEPT} className={inputCls} /></Field>
+            <div className="lg:col-span-2"><Field label="Text for images or scans (optional)" hint="Typed text used for search when a file has no extractable text."><textarea name="manualText" rows={2} className={inputCls} /></Field></div>
+          </div>
+        </ModalForm>
+      ) : undefined} />
       <KnowledgeTabs active="/knowledge/documents" />
 
       <Card title="Documents" icon={FileText} className="mb-6">
@@ -71,27 +92,6 @@ export default async function DocumentsPage(props: PageProps<'/knowledge/documen
         )}
       </Card>
 
-      {engineer && (
-        <Card title="Register a Document" icon={Upload}>
-          <ActionForm action={createDocument} submitLabel="Register draft" className="grid gap-3 lg:grid-cols-3">
-            <Field label="Reference key" hint="Your identifier, e.g. OEM-AHU-01-IOM"><input name="referenceKey" required className={inputCls} /></Field>
-            <Field label="Kind"><select name="kind" required className={inputCls}>{KINDS.map((k) => <option key={k} value={k}>{nice(k)}</option>)}</select></Field>
-            <Field label="Title"><input name="title" required minLength={3} className={inputCls} /></Field>
-            <Field label="Publisher / manufacturer"><input name="publisher" className={inputCls} /></Field>
-            <Field label="Document number"><input name="documentNumber" className={inputCls} /></Field>
-            <Field label="Edition / revision"><input name="edition" className={inputCls} /></Field>
-            <Field label="Publication date"><input type="date" name="publicationDate" className={inputCls} /></Field>
-            <Field label="Effective date"><input type="date" name="effectiveDate" className={inputCls} /></Field>
-            <Field label="Link (optional)"><input type="url" name="url" className={inputCls} /></Field>
-            <Field label="Equipment types"><input name="equipmentTypes" className={inputCls} placeholder="AHU, CHW_PUMP" /></Field>
-            <Field label="Component types"><input name="componentTypes" className={inputCls} /></Field>
-            <Field label="Parameter keys"><input name="parameterKeys" className={inputCls} /></Field>
-            <div className="lg:col-span-3"><Field label="Description"><textarea name="description" rows={2} className={inputCls} /></Field></div>
-            <Field label="File (optional, up to 20 MB)" hint="PDF, Word, Excel, image or text. Text is extracted for search."><input type="file" name="file" accept={ACCEPT} className={inputCls} /></Field>
-            <div className="lg:col-span-2"><Field label="Text for images or scans (optional)" hint="Typed text used for search when a file has no extractable text."><textarea name="manualText" rows={2} className={inputCls} /></Field></div>
-          </ActionForm>
-        </Card>
-      )}
     </>
   );
 }

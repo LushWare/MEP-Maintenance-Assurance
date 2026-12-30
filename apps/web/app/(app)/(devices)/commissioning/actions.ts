@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import type { ActionState } from '@/components/action-form';
 import { api } from '@/lib/api';
+import { checkLabel } from '@/lib/commissioning-words';
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const n = (f: FormData, k: string) => (s(f, k) === '' ? undefined : Number(s(f, k)));
@@ -11,7 +12,8 @@ export async function verifyCommissioning(recordId: string, _: ActionState, form
   const r = await api(`/api/telemetry/v1/commissioning/${encodeURIComponent(recordId)}/verify`, { method: 'POST', body: { decision: s(form, 'decision'), comment: s(form, 'comment') || undefined } });
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath('/commissioning');
-  return { ok: true, message: `Recorded: ${s(form, 'decision')}` };
+  revalidatePath('/devices', 'layout');
+  return { ok: true, message: s(form, 'decision') === 'ACCEPTED' ? 'Accepted: the point is commissioned' : 'Rejected' };
 }
 
 /**
@@ -35,6 +37,7 @@ export async function commissionPoint(_: ActionState, form: FormData): Promise<A
   const r = await api<{ id: string; result: string; checks: { key: string; status: string; detail: string }[] }>(`/api/telemetry/v1/data-points/${encodeURIComponent(s(form, 'dataPointId'))}/commissioning`, { method: 'POST', body });
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath('/commissioning');
-  const blocking = r.data.checks.filter((c) => c.status === 'FAIL' || c.status === 'MISSING').map((c) => `${c.key}: ${c.detail}`);
-  return { ok: r.data.result === 'PASSED', message: r.data.result === 'PASSED' ? 'PASSED: a second person must now verify it' : `FAILED: ${blocking.join(' | ')}` };
+  revalidatePath('/devices', 'layout');
+  const blocking = r.data.checks.filter((c) => c.status === 'FAIL' || c.status === 'MISSING').map((c) => `${checkLabel(c.key)} (${c.detail})`);
+  return { ok: r.data.result === 'PASSED', message: r.data.result === 'PASSED' ? 'All checks passed. A second person now verifies it on the Sensor Commissioning page.' : `Some checks failed: ${blocking.join('; ')}. Fix them and commission the point again.` };
 }

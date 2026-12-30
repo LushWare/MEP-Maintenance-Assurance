@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
-import { ApiError, Badge, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, Table, Td } from '@/components/ui';
+import { ModalForm } from '@/components/modal';
+import { ApiError, Badge, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, smallGhostCls, Table, Td } from '@/components/ui';
 import { RelatedConditionLinks } from '@/components/condition-ui';
 import { api } from '@/lib/api';
 import { relatedConditions } from '@/lib/condition-scope';
@@ -70,8 +71,15 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
   const procs = procedures.ok ? [...new Map(procedures.data.filter((p) => p.equipmentTypes.includes(a.equipmentType)).map((p) => [p.procedureKey, p])).values()] : [];
   const readiness = await Promise.all(procs.map((p) => api<Readiness>(`/api/assurance/v1/assets/${id}/procedures/${encodeURIComponent(p.procedureKey)}/readiness`)));
   const unconfigured = a.parameters.filter((p) => p.limitStatus === 'UNCONFIGURED').length + a.settings.filter((s) => s.status === 'UNCONFIGURED').length;
-  const refHint = references.ok && references.data.length ? `Reference ids: ${references.data.map((r) => `${r.referenceKey}=${r.id}`).join(', ')}` : 'Create an engineering reference first (Engineering approvals page).';
+  const refs = references.ok ? references.data : [];
+  const sourceSelect = (name: string, required: boolean) => (
+    <select name={name} required={required} defaultValue="" className={inputCls}>
+      <option value="" disabled={required}>{refs.length ? (required ? 'Choose a source' : 'No source') : 'No sources yet'}</option>
+      {refs.map((r) => <option key={r.id} value={r.id}>{r.title ?? r.referenceKey}</option>)}
+    </select>
+  );
 
+  const specWriter = hasRole(session, 'HVAC_ENGINEER', 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR');
   return (
     <>
       <PageHeader
@@ -193,7 +201,18 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           )}
         </Card>
 
-        <Card title="Parameters and Limits">
+        <Card title="Parameters and Limits" action={engineer ? (
+          <ModalForm wide triggerLabel="Add New Limits" triggerClassName={smallGhostCls} title="Add New Limits" description="Proposed for approval: another HVAC engineer checks them against the cited source. Take every value from that source." action={proposeLimitSet.bind(null, id)} submitLabel="Propose for approval">
+                <Field label="Parameter"><select name="parameterKey" className={inputCls}>{a.parameters.filter((p) => p.limitStatus !== 'NOT_REQUIRED').map((p) => <option key={p.key} value={p.key}>{p.key} ({p.unit})</option>)}</select></Field>
+                <Field label="Unit" hint="Must equal the parameter's canonical unit"><input name="unit" required className={inputCls} /></Field>
+                <div className="grid grid-cols-2 gap-2">
+                  {['design', 'warning_low', 'warning_high', 'critical_low', 'critical_high', 'expected_min', 'expected_max'].map((l) => <Field key={l} label={l}><input name={l} type="number" step="any" className={inputCls} /></Field>)}
+                </div>
+                <Field label="Operating mode (optional)"><input name="operatingMode" className={inputCls} /></Field>
+                <Field label="Rationale" hint="Document, page, calculation"><textarea name="rationale" required minLength={10} className={inputCls} /></Field>
+                <Field label="Source" hint="The document the values come from. Add new sources on Engineering → Approvals.">{sourceSelect('sourceReferenceIds', true)}</Field>
+          </ModalForm>
+        ) : undefined}>
           <Table head={['Parameter', 'Unit', 'Limits']}>
             {a.parameters.map((p) => (
               <tr key={p.id}>
@@ -203,24 +222,17 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
               </tr>
             ))}
           </Table>
-          {engineer && (
-            <details className="mt-4 text-sm">
-              <summary className="cursor-pointer font-medium">Propose limits</summary>
-              <ActionForm action={proposeLimitSet.bind(null, id)} submitLabel="Propose for approval" className="mt-3 space-y-3">
-                <Field label="Parameter"><select name="parameterKey" className={inputCls}>{a.parameters.filter((p) => p.limitStatus !== 'NOT_REQUIRED').map((p) => <option key={p.key} value={p.key}>{p.key} ({p.unit})</option>)}</select></Field>
-                <Field label="Unit" hint="Must equal the parameter's canonical unit"><input name="unit" required className={inputCls} /></Field>
-                <div className="grid grid-cols-2 gap-2">
-                  {['design', 'warning_low', 'warning_high', 'critical_low', 'critical_high', 'expected_min', 'expected_max'].map((l) => <Field key={l} label={l}><input name={l} type="number" step="any" className={inputCls} /></Field>)}
-                </div>
-                <Field label="Operating mode (optional)"><input name="operatingMode" className={inputCls} /></Field>
-                <Field label="Rationale" hint="Document, page, calculation"><textarea name="rationale" required minLength={10} className={inputCls} /></Field>
-                <Field label="Source reference ids" hint={refHint}><input name="sourceReferenceIds" required className={inputCls} /></Field>
-              </ActionForm>
-            </details>
-          )}
         </Card>
 
-        <Card title="Settings">
+        <Card title="Settings" action={engineer ? (
+          <ModalForm triggerLabel="Add New Setting" triggerClassName={smallGhostCls} title="Add New Setting" description="Proposed for approval by another HVAC engineer." action={proposeSetting.bind(null, id)} submitLabel="Propose for approval">
+                <Field label="Setting"><select name="settingKey" className={inputCls}>{a.settings.map((s) => <option key={s.key} value={s.key}>{s.key} ({s.unit})</option>)}</select></Field>
+                <Field label="Value"><input name="value" type="number" step="any" required className={inputCls} /></Field>
+                <Field label="Unit"><input name="unit" required className={inputCls} /></Field>
+                <Field label="Rationale"><textarea name="rationale" required minLength={10} className={inputCls} /></Field>
+                <Field label="Source" hint="The document the values come from. Add new sources on Engineering → Approvals.">{sourceSelect('sourceReferenceIds', true)}</Field>
+          </ModalForm>
+        ) : undefined}>
           <Table head={['Setting', 'Value', 'Status']}>
             {a.settings.map((s) => (
               <tr key={s.key}>
@@ -230,18 +242,6 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
               </tr>
             ))}
           </Table>
-          {engineer && (
-            <details className="mt-4 text-sm">
-              <summary className="cursor-pointer font-medium">Propose a setting</summary>
-              <ActionForm action={proposeSetting.bind(null, id)} submitLabel="Propose for approval" className="mt-3 space-y-3">
-                <Field label="Setting"><select name="settingKey" className={inputCls}>{a.settings.map((s) => <option key={s.key} value={s.key}>{s.key} ({s.unit})</option>)}</select></Field>
-                <Field label="Value"><input name="value" type="number" step="any" required className={inputCls} /></Field>
-                <Field label="Unit"><input name="unit" required className={inputCls} /></Field>
-                <Field label="Rationale"><textarea name="rationale" required minLength={10} className={inputCls} /></Field>
-                <Field label="Source reference ids" hint={refHint}><input name="sourceReferenceIds" required className={inputCls} /></Field>
-              </ActionForm>
-            </details>
-          )}
         </Card>
 
         <Card title="Nameplate and OEM Values" className="xl:col-span-2">
@@ -251,28 +251,38 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
                 <Td>{s.label}<div className="font-mono text-xs text-muted">{s.key}</div></Td>
                 <Td>{s.group}</Td>
                 <Td>{s.value === null ? '—' : `${String(s.value)}${s.unit ? ` ${s.unit}` : ''}`}</Td>
-                <Td>{s.value === null ? <Badge status="UNKNOWN" label="not recorded" /> : s.verified ? <Badge status="APPROVED" label="verified" /> : <Badge status="IN_REVIEW" label="unverified" />}</Td>
+                <Td>
+                  {s.value === null ? <Badge status="UNKNOWN" label="not recorded" /> : s.verified ? <Badge status="APPROVED" label="verified" /> : <Badge status="IN_REVIEW" label="unverified" />}
+                  {s.value === null && specWriter && (
+                    <div className="mt-1">
+                      <ModalForm triggerLabel="Add value" triggerClassName={smallGhostCls} title={`Add ${s.label}`} description="Read it from the nameplate or the manufacturer's document, and name that document so the value can be verified." action={recordSpecification.bind(null, id, s.dataType)} submitLabel="Record value">
+                        <input type="hidden" name="fieldKey" value={s.key} />
+                        <input type="hidden" name="unit" value={s.unit ?? ''} />
+                        <Field label={`${s.label}${s.unit ? ` (${s.unit})` : ''}`}><input name="value" required className={inputCls} /></Field>
+                        <Field label="Source" hint="Without a source the value cannot be verified.">{sourceSelect('sourceReferenceId', false)}</Field>
+                      </ModalForm>
+                    </div>
+                  )}
+                </Td>
               </tr>
             ))}
           </Table>
-          {hasRole(session, 'HVAC_ENGINEER', 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR') && (
-            <details className="mt-4 text-sm">
-              <summary className="cursor-pointer font-medium">Record a value from the nameplate or OEM document</summary>
-              <div className="mt-3 grid gap-4 md:grid-cols-2">
-                {a.specifications.filter((s) => s.value === null).slice(0, 6).map((s) => (
-                  <ActionForm key={s.key} action={recordSpecification.bind(null, id, s.dataType)} submitLabel="Record" className="space-y-2 rounded-lg border border-line p-3">
-                    <input type="hidden" name="fieldKey" value={s.key} />
-                    <input type="hidden" name="unit" value={s.unit ?? ''} />
-                    <Field label={`${s.label}${s.unit ? ` (${s.unit})` : ''}`}><input name="value" required className={inputCls} /></Field>
-                    <Field label="Source reference id"><input name="sourceReferenceId" className={inputCls} /></Field>
-                  </ActionForm>
-                ))}
-              </div>
-            </details>
-          )}
         </Card>
 
-        <Card title="Asset Events" className="xl:col-span-2">
+        <Card title="Asset Events" className="xl:col-span-2" action={hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') ? (
+          <ModalForm triggerLabel="Add New Event" triggerClassName={smallGhostCls} title="Add New Event" description="A fault, shutdown, replacement or commissioning. Events are never edited: a wrong one is voided with a reason." action={recordAssetEvent.bind(null, id)} submitLabel="Record event">
+                <Field label="Event"><select name="eventType" required className={inputCls}>{EVENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
+                <Field label="Occurred at (UTC)" hint="Leave empty for now"><input type="datetime-local" name="occurredAt" className={inputCls} /></Field>
+                <Field label="Component">
+                  <select name="component" className={inputCls}>
+                    <option value="">Whole asset</option>
+                    {a.components.map((c) => <option key={c.id} value={`id:${c.id}`}>{c.label} ({c.type})</option>)}
+                  </select>
+                </Field>
+                <Field label="External reference" hint="Work order, BMS alarm or report number"><input name="externalRef" maxLength={200} className={inputCls} /></Field>
+                <div><Field label="Description"><input name="description" maxLength={2000} className={inputCls} /></Field></div>
+          </ModalForm>
+        ) : undefined}>
           <p className="mb-3 text-xs text-muted">Faults, shutdowns, replacements and commissioning. Event-based rules count the events recorded since the requirement was last assured. Events are never edited or deleted: a wrong entry is voided with a reason.</p>
           {!events.ok ? <ApiError result={events} what="asset events" /> : events.data.length === 0 ? <Empty>No events recorded.</Empty> : (
             <Table head={['Occurred', 'Event', 'Component', 'Details', '']}>
@@ -292,23 +302,6 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
                 </tr>
               ))}
             </Table>
-          )}
-          {hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') && (
-            <details className="mt-4 text-sm">
-              <summary className="cursor-pointer font-medium">Record an event</summary>
-              <ActionForm action={recordAssetEvent.bind(null, id)} submitLabel="Record event" className="mt-3 grid gap-3 md:grid-cols-2">
-                <Field label="Event"><select name="eventType" required className={inputCls}>{EVENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
-                <Field label="Occurred at (UTC)" hint="Leave empty for now"><input type="datetime-local" name="occurredAt" className={inputCls} /></Field>
-                <Field label="Component">
-                  <select name="component" className={inputCls}>
-                    <option value="">Whole asset</option>
-                    {a.components.map((c) => <option key={c.id} value={`id:${c.id}`}>{c.label} ({c.type})</option>)}
-                  </select>
-                </Field>
-                <Field label="External reference" hint="Work order, BMS alarm or report number"><input name="externalRef" maxLength={200} className={inputCls} /></Field>
-                <div className="md:col-span-2"><Field label="Description"><input name="description" maxLength={2000} className={inputCls} /></Field></div>
-              </ActionForm>
-            </details>
           )}
         </Card>
 

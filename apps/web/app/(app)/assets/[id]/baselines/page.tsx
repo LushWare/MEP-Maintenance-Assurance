@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
+import { ModalForm } from '@/components/modal';
 import { ApiError, Badge, Card, Chip, Empty, Field, fmtDate, PageHeader, Table, Td } from '@/components/ui';
 import { inputCls, smallButtonCls, smallGhostCls } from '@/components/styles';
 import { api } from '@/lib/api';
@@ -44,7 +45,27 @@ export default async function BaselinesPage(props: PageProps<'/assets/[id]/basel
         A baseline describes how this unit behaved in the chosen period; it is not an engineering limit. Only GOOD readings are used (and, with &ldquo;running only&rdquo;, only while run status was true). The approving engineer judges whether the period, the sample count and the exclusions are representative.
       </div>
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card title="Baselines" className="xl:col-span-2">
+        <Card title="Baselines" className="xl:col-span-2" action={engineer ? (
+          <ModalForm wide triggerLabel="Add New Baseline" triggerClassName={smallGhostCls} title="Add New Baseline" description="Calculated from this asset's own GOOD readings in the period you choose. A second engineer approves it before rules use it." action={calculateBaseline.bind(null, a.id)} submitLabel="Calculate">
+              <Field label="Parameter">
+                <select name="parameterKey" required className={inputCls}>{a.parameters.map((p) => <option key={p.key} value={p.key}>{p.key} ({p.unit})</option>)}</select>
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Kind">
+                  <select name="kind" className={inputCls}><option value="COMMISSIONING">Commissioning</option><option value="POST_MAINTENANCE">After maintenance</option><option value="HISTORICAL">Historical</option></select>
+                </Field>
+                <Field label="Operating mode" hint="Leave empty for all running periods">
+                  <input name="operatingMode" list="baseline-modes" className={inputCls} />
+                  <datalist id="baseline-modes">{MODES.map((m) => <option key={m} value={m} />)}</datalist>
+                </Field>
+                <Field label="From"><input type="datetime-local" name="from" required className={inputCls} /></Field>
+                <Field label="To"><input type="datetime-local" name="to" required className={inputCls} /></Field>
+              </div>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="runningOnly" defaultChecked /> Running only (samples while run status was true)</label>
+              <Field label="Assurance record (after maintenance only)"><input name="assuranceRecordId" className={inputCls} /></Field>
+              <Field label="Why this period represents normal operation"><textarea name="rationale" required minLength={10} rows={3} className={inputCls} /></Field>
+          </ModalForm>
+        ) : undefined}>
           {!list.ok ? <ApiError result={list} what="baselines" /> : baselines.length === 0 ? <Empty>No baselines yet.</Empty> : (
             <Table head={['Parameter', 'Mode', 'Kind', 'Version', 'Period', 'Samples', 'Mean ± SD', 'P05 – P95', 'Decision']}>
               {baselines.map((b) => (
@@ -81,29 +102,6 @@ export default async function BaselinesPage(props: PageProps<'/assets/[id]/basel
           )}
         </Card>
 
-        {engineer && (
-          <Card title="Calculate a Baseline">
-            <ActionForm action={calculateBaseline.bind(null, a.id)} submitLabel="Calculate" className="space-y-3">
-              <Field label="Parameter">
-                <select name="parameterKey" required className={inputCls}>{a.parameters.map((p) => <option key={p.key} value={p.key}>{p.key} ({p.unit})</option>)}</select>
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Kind">
-                  <select name="kind" className={inputCls}><option value="COMMISSIONING">Commissioning</option><option value="POST_MAINTENANCE">After maintenance</option><option value="HISTORICAL">Historical</option></select>
-                </Field>
-                <Field label="Operating mode" hint="Leave empty for all running periods">
-                  <input name="operatingMode" list="baseline-modes" className={inputCls} />
-                  <datalist id="baseline-modes">{MODES.map((m) => <option key={m} value={m} />)}</datalist>
-                </Field>
-                <Field label="From"><input type="datetime-local" name="from" required className={inputCls} /></Field>
-                <Field label="To"><input type="datetime-local" name="to" required className={inputCls} /></Field>
-              </div>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="runningOnly" defaultChecked /> Running only (samples while run status was true)</label>
-              <Field label="Assurance record (after maintenance only)"><input name="assuranceRecordId" className={inputCls} /></Field>
-              <Field label="Why this period represents normal operation"><textarea name="rationale" required minLength={10} rows={3} className={inputCls} /></Field>
-            </ActionForm>
-          </Card>
-        )}
 
         <Card title="Compare a Period with a Baseline">
           {baselines.filter((b) => b.status === 'APPROVED' || b.status === 'IN_REVIEW').length === 0 ? <Empty>No baseline to compare with.</Empty> : (

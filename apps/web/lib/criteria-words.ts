@@ -56,7 +56,7 @@ export const KIND_HELP: [string, string][] = [
   ['NO_OPEN_DEFECT', 'No defect found during the work is left open.'],
 ];
 
-const ABBR: Record<string, string> = { dp: 'DP', de: 'DE', nde: 'NDE', vfd: 'VFD', chw: 'CHW', chwp: 'CHWP', ahu: 'AHU', rpm: 'RPM', kw: 'kW' };
+const ABBR: Record<string, string> = { dp: 'DP', de: 'DE', nde: 'NDE', vfd: 'VFD', chw: 'CHW', chwp: 'CHWP', ahu: 'AHU', rpm: 'RPM', kw: 'kW', min: 'minimum', max: 'maximum' };
 const MEASURES = new Set(['vibration', 'temperature', 'bearing_temperature', 'pressure', 'current', 'dp', 'speed', 'flow']);
 const words = (s: string) => s.split(/[._]+/).filter(Boolean).map((w) => ABBR[w.toLowerCase()] ?? w.toLowerCase()).join(' ');
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -136,3 +136,13 @@ export const procedureWords = (key: string) => {
   const parts = key.split('.');
   return words([parts[0], ...parts.slice(2)].join('.')).replace(/^\w+/, (w) => w.toUpperCase());
 };
+
+/** Any key in words: maintenance.filter_inspection.interval_days → "Filter inspection interval days" (the first segment is dropped when asked). */
+export const keyWords = (key: string, dropPrefix = true) => {
+  const parts = key.split('.');
+  return cap(words((dropPrefix && parts.length > 1 ? parts.slice(1) : parts).join('.')));
+};
+
+const UNIT: Record<string, string> = { d: 'days', h: 'hours', min: 'minutes', s: 'seconds', degC: '°C', 'mm/s/h': 'mm/s per hour' };
+/** Units as people write them. */
+export const unitWords = (u: string | null | undefined) => (u ? UNIT[u] ?? u : '');

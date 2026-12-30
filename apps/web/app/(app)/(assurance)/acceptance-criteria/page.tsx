@@ -1,8 +1,9 @@
-import { BookOpenCheck, Check, CircleAlert, ClipboardList, FilePlus2, ListChecks, Target } from 'lucide-react';
+import { BookOpenCheck, Check, CircleAlert, ClipboardList, ListChecks, Target } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ActionForm } from '@/components/action-form';
+import { ModalForm } from '@/components/modal';
 import { Guarantees, Step, TechnicalDetails, TimelineItem } from '@/components/explainer';
-import { ApiError, Badge, buttonCls, Card, Chip, dangerButtonCls, Empty, fmtDate, inputCls, PageHeader, smallGhostCls } from '@/components/ui';
+import { ApiError, Badge, buttonCls, Card, Chip, dangerButtonCls, Empty, fmtDate, ghostButtonCls, inputCls, PageHeader, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
 import { type CriteriaSetDoc, describeCriterion, KIND_HELP, KIND_LABEL, procedureWords } from '@/lib/criteria-words';
 import { hasRole, requireSession } from '@/lib/session';
@@ -105,6 +106,35 @@ export default async function AcceptanceCriteriaPage() {
         hideTitle
         title="Acceptance Criteria"
         subtitle="What has to be true after maintenance for the work to count as successful. Your HVAC engineers write the checks; the system applies them to every assurance record."
+        action={engineer ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <ModalForm triggerLabel="Write by Hand" triggerClassName={ghostButtonCls} plusIcon={false} wide title="Write a Set by Hand (Technical)" description="Each check names its kind and points at an approved limit level or setting key, never a number. It also needs at least one engineering reference. See docs/maintenance-assurance for the format." action={createCriteriaSet.bind(null, null)} submitLabel="Save as draft">
+                      <textarea name="document" rows={14} className={`${inputCls} w-full font-mono text-xs`} defaultValue={JSON.stringify(TEMPLATE, null, 2)} />
+                      <input name="changeNote" required minLength={10} placeholder="Why this set (10 characters or more)" className={inputCls} />
+            </ModalForm>
+            {sets.length > 0 && (
+              <ModalForm triggerLabel="Add New Set" title="Add New Criteria Set" description="Start from an existing set, then adjust it. The new set is a draft until another engineer approves it." action={copyCriteriaSet} submitLabel="Save as draft">
+
+                      <label className="block text-sm"><span className="font-medium">Name</span>
+                        <input name="title" required minLength={3} placeholder="For example: FCU filter work outcome" className={`${inputCls} mt-1.5`} />
+                      </label>
+                      <label className="block text-sm"><span className="font-medium">Start from</span>
+                        <select name="from" required className={`${inputCls} mt-1.5`}>{sets.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select>
+                      </label>
+                      <label className="block text-sm"><span className="font-medium">Equipment types</span>
+                        <input name="equipmentTypes" placeholder="Same as the original (e.g. AHU, FCU)" className={`${inputCls} mt-1.5`} />
+                      </label>
+                      <label className="block text-sm"><span className="font-medium">Why this set?</span>
+                        <input name="changeNote" required minLength={10} placeholder="At least 10 characters" className={`${inputCls} mt-1.5`} />
+                      </label>
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        <label className="block"><span className="text-xs text-muted">Valid from (optional)</span><input type="date" name="effectiveFrom" className={`${inputCls} mt-1`} /></label>
+                        <label className="block"><span className="text-xs text-muted">Valid until (optional)</span><input type="date" name="effectiveTo" className={`${inputCls} mt-1`} /></label>
+                      </div>
+              </ModalForm>
+            )}
+          </span>
+        ) : undefined}
       />
       {!r.ok ? <ApiError result={r} what="acceptance criteria" /> : (
         <div className="space-y-6">
@@ -128,8 +158,8 @@ export default async function AcceptanceCriteriaPage() {
             ]} />
           </Card>
 
-          <div className="grid gap-6 xl:grid-cols-3">
-            <div className="space-y-6 xl:col-span-2">
+          <div>
+            <div className="space-y-6">
               {details.some((d) => !d.ok) && <Panel tone="warn">Some sets could not be loaded. Refresh to try again.</Panel>}
               {sets.length === 0 ? <Card><Empty>No acceptance criteria sets yet. Records are judged by their procedure&apos;s own checks alone.</Empty></Card> : sets.map((s) => {
                 const latest = s.versions[0]!;
@@ -238,45 +268,8 @@ export default async function AcceptanceCriteriaPage() {
                   </Card>
                 );
               })}
-            </div>
-
-            <div className="space-y-6">
-              {engineer ? (
-                <Card title="New Set" icon={FilePlus2}>
-                  {sets.length > 0 ? (
-                    <ActionForm action={copyCriteriaSet} submitLabel="Save as draft" className="space-y-3">
-                      <p className="text-sm text-soft">Start from an existing set, then adjust it. The new set is a draft until another engineer approves it.</p>
-                      <label className="block text-sm"><span className="font-medium">Name</span>
-                        <input name="title" required minLength={3} placeholder="For example: FCU filter work outcome" className={`${inputCls} mt-1.5`} />
-                      </label>
-                      <label className="block text-sm"><span className="font-medium">Start from</span>
-                        <select name="from" required className={`${inputCls} mt-1.5`}>{sets.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select>
-                      </label>
-                      <label className="block text-sm"><span className="font-medium">Equipment types</span>
-                        <input name="equipmentTypes" placeholder="Same as the original (e.g. AHU, FCU)" className={`${inputCls} mt-1.5`} />
-                      </label>
-                      <label className="block text-sm"><span className="font-medium">Why this set?</span>
-                        <input name="changeNote" required minLength={10} placeholder="At least 10 characters" className={`${inputCls} mt-1.5`} />
-                      </label>
-                      <div className="grid grid-cols-2 gap-2 text-sm">
-                        <label className="block"><span className="text-xs text-muted">Valid from (optional)</span><input type="date" name="effectiveFrom" className={`${inputCls} mt-1`} /></label>
-                        <label className="block"><span className="text-xs text-muted">Valid until (optional)</span><input type="date" name="effectiveTo" className={`${inputCls} mt-1`} /></label>
-                      </div>
-                    </ActionForm>
-                  ) : <p className="text-sm text-soft">No set to start from yet: write the first one by hand below.</p>}
-                  <details className="mt-4 border-t border-line pt-3" open={sets.length === 0}>
-                    <summary className="cursor-pointer text-xs text-brand">Write a set by hand (technical)</summary>
-                    <p className="mt-2 text-xs text-muted">Each check names its kind and points at an approved limit level or setting key, never a number. It also needs at least one engineering reference. See docs/maintenance-assurance for the format.</p>
-                    <ActionForm action={createCriteriaSet.bind(null, null)} submitLabel="Save as draft" submitClassName={smallGhostCls} className="mt-2 space-y-2">
-                      <textarea name="document" rows={14} className={`${inputCls} w-full font-mono text-xs`} defaultValue={JSON.stringify(TEMPLATE, null, 2)} />
-                      <input name="changeNote" required minLength={10} placeholder="Why this set (10 characters or more)" className={inputCls} />
-                    </ActionForm>
-                  </details>
-                </Card>
-              ) : <Card title="Writing Criteria" icon={FilePlus2}><Empty>HVAC engineers write and approve acceptance criteria.</Empty></Card>}
-
               <Card title="What a Check Can Look At" icon={BookOpenCheck}>
-                <ul className="space-y-2.5">
+                <ul className="grid gap-2.5 md:grid-cols-2">
                   {KIND_HELP.map(([k, help]) => (
                     <li key={k} className="flex items-start gap-2 text-sm">
                       <span className="w-24 shrink-0"><Chip>{KIND_LABEL[k]}</Chip></span>
@@ -286,6 +279,7 @@ export default async function AcceptanceCriteriaPage() {
                 </ul>
               </Card>
             </div>
+
           </div>
         </div>
       )}

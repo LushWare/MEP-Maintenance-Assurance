@@ -1,6 +1,7 @@
 import { BookOpen, CheckCircle2, Clock, FileText, Layers } from 'lucide-react';
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
+import { ModalForm } from '@/components/modal';
 import { Authority, CATEGORIES, Category, categoryLabel, KnowledgeStatus, KnowledgeTabs } from '@/components/knowledge';
 import { ApiError, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, smallGhostCls, StatCard, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -36,6 +37,26 @@ export default async function KnowledgePage(props: PageProps<'/knowledge'>) {
       <PageHeader
         hideTitle
         title="Knowledge"
+        action={engineer ? (
+          <ModalForm wide triggerLabel="Add New Knowledge Item" title="Add New Knowledge Item" description="Saved as a draft. Another HVAC engineer approves it before it counts." action={createItem} submitLabel="Create draft">
+            <div className="grid gap-3 lg:grid-cols-2">
+            <Field label="Key" hint="Upper case, dotted, e.g. AHU.FM.FILTER_LOADING"><input name="knowledgeKey" required className={inputCls} placeholder="AHU.FM.FILTER_LOADING" /></Field>
+            <Field label="Category">
+              <select name="category" required className={inputCls}>{CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}</select>
+            </Field>
+            <div className="lg:col-span-2"><Field label="Title"><input name="title" required minLength={3} className={inputCls} /></Field></div>
+            <div className="lg:col-span-2"><Field label="Summary" hint="One or two sentences. Required before review."><textarea name="summary" rows={2} className={inputCls} /></Field></div>
+            <div className="lg:col-span-2"><Field label="Body" hint="Describe what is known. Do not write limits, intervals or quantities: those are approved per asset."><textarea name="body" rows={6} className={inputCls} /></Field></div>
+            <Field label="Equipment types" hint="AHU, CHW_PUMP"><input name="equipmentTypes" required className={inputCls} placeholder="AHU" /></Field>
+            <Field label="Component types" hint="From the equipment template, e.g. FILTER_BANK"><input name="componentTypes" className={inputCls} /></Field>
+            <Field label="Parameter keys" hint="e.g. ahu.final_filter.dp"><input name="parameterKeys" className={inputCls} /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Manufacturer (optional)"><input name="manufacturer" className={inputCls} /></Field>
+              <Field label="Model (optional)"><input name="modelPattern" className={inputCls} /></Field>
+            </div>
+            </div>
+          </ModalForm>
+        ) : undefined}
         subtitle="Structured knowledge about equipment, components, parameters, failure mechanisms, maintenance and operation. Only approved knowledge, backed by approved source documents, is authoritative."
       />
       <KnowledgeTabs active="/knowledge" />
@@ -125,26 +146,6 @@ export default async function KnowledgePage(props: PageProps<'/knowledge'>) {
         </Card>
       )}
 
-      {engineer && (
-        <Card title="New Knowledge Item">
-          <ActionForm action={createItem} submitLabel="Create draft" className="grid gap-3 lg:grid-cols-2">
-            <Field label="Key" hint="Upper case, dotted, e.g. AHU.FM.FILTER_LOADING"><input name="knowledgeKey" required className={inputCls} placeholder="AHU.FM.FILTER_LOADING" /></Field>
-            <Field label="Category">
-              <select name="category" required className={inputCls}>{CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}</select>
-            </Field>
-            <div className="lg:col-span-2"><Field label="Title"><input name="title" required minLength={3} className={inputCls} /></Field></div>
-            <div className="lg:col-span-2"><Field label="Summary" hint="One or two sentences. Required before review."><textarea name="summary" rows={2} className={inputCls} /></Field></div>
-            <div className="lg:col-span-2"><Field label="Body" hint="Describe what is known. Do not write limits, intervals or quantities: those are approved per asset."><textarea name="body" rows={6} className={inputCls} /></Field></div>
-            <Field label="Equipment types" hint="AHU, CHW_PUMP"><input name="equipmentTypes" required className={inputCls} placeholder="AHU" /></Field>
-            <Field label="Component types" hint="From the equipment template, e.g. FILTER_BANK"><input name="componentTypes" className={inputCls} /></Field>
-            <Field label="Parameter keys" hint="e.g. ahu.final_filter.dp"><input name="parameterKeys" className={inputCls} /></Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Manufacturer (optional)"><input name="manufacturer" className={inputCls} /></Field>
-              <Field label="Model (optional)"><input name="modelPattern" className={inputCls} /></Field>
-            </div>
-          </ActionForm>
-        </Card>
-      )}
     </>
   );
 }

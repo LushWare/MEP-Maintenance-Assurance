@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
+import { ModalForm } from '@/components/modal';
 import { BeforeAfterChart, ClassificationBadge, STAGE_LABEL, type OutcomePair } from '@/components/outcome-ui';
 import { ApiError, Badge, Card, dangerButtonCls, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, smallGhostCls, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -206,13 +207,15 @@ export default async function OutcomePage(props: PageProps<'/records/[id]/outcom
           )}
 
           {!sealed && hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') && (
-            <Card title="Follow-Up Observation">
-              <ActionForm action={followUpMeasurement.bind(null, id)} submitLabel="Record" className="space-y-2" submitClassName={smallGhostCls}>
+            <Card title="Follow-Up Observation" action={
+              <ModalForm triggerLabel="Add New Observation" triggerClassName={smallGhostCls} title="Add New Follow-Up Observation" description="A reading taken after the work, for example when a reviewer asked for more measurements." action={followUpMeasurement.bind(null, id)} submitLabel="Record observation">
                 <Field label="Post-work step key"><input name="stepKey" required className={inputCls} /></Field>
                 <div className="grid grid-cols-2 gap-2"><Field label="Value"><input name="value" required type="number" step="any" className={inputCls} /></Field><Field label="Unit"><input name="unit" required className={inputCls} /></Field></div>
                 <Field label="Measured at"><input name="measuredAt" type="datetime-local" className={inputCls} /></Field>
                 <input type="hidden" name="requestDecisionId" value={v.review.openRequests[0]?.decisionId ?? ''} />
-              </ActionForm>
+              </ModalForm>
+            }>
+              <p className="text-xs text-muted">Add readings taken after the work, when a reviewer asks for them.</p>
             </Card>
           )}
 
@@ -220,12 +223,12 @@ export default async function OutcomePage(props: PageProps<'/records/[id]/outcom
             <Card title="Final Record">
               <p className="break-all text-xs text-muted">SHA-256 {v.record.snapshotSha256}</p>
               {reviewer && (
-                <details className="mt-3"><summary className="cursor-pointer text-sm text-brand">Add an amendment</summary>
-                  <ActionForm action={decideOutcome.bind(null, id, 'AMEND')} submitLabel="Add amendment" className="mt-2 space-y-2" submitClassName={smallGhostCls}>
-                    <textarea name="note" required minLength={10} rows={2} className={`${inputCls} w-full`} placeholder="What is added" />
-                    <input name="reason" required minLength={10} className={`${inputCls} w-full`} placeholder="Why" />
-                  </ActionForm>
-                </details>
+                <div className="mt-3">
+                  <ModalForm triggerLabel="Add New Amendment" triggerClassName={smallGhostCls} title="Add New Amendment" description="The sealed record is not changed: an amendment is added next to it." action={decideOutcome.bind(null, id, 'AMEND')} submitLabel="Add amendment">
+                    <Field label="What is added"><textarea name="note" required minLength={10} rows={3} className={inputCls} /></Field>
+                    <Field label="Why"><input name="reason" required minLength={10} className={inputCls} /></Field>
+                  </ModalForm>
+                </div>
               )}
               {!v.review.reopened && hasRole(session, 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER') && (
                 <details className="mt-3"><summary className="cursor-pointer text-sm text-bad">Reopen</summary>

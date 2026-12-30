@@ -87,7 +87,8 @@ export async function recordAreaReading(areaId: string, _: ActionState, form: Fo
 }
 
 export async function createSchedule(owner: { kind: 'facilityId' | 'buildingId' | 'areaId' | 'assetId'; id: string }, back: string, _: ActionState, form: FormData): Promise<ActionState> {
-  const days = list(form, 'days').map(Number);
+  const picked = form.getAll('day').map(Number).filter(Boolean);
+  const days = picked.length ? picked : list(form, 'days').map(Number);
   const r = await api('/api/asset/v1/schedules', {
     method: 'POST',
     body: {

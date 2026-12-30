@@ -1,4 +1,5 @@
-import { ActionForm } from './action-form';
+import type { ReactNode } from 'react';
+import { ModalForm } from './modal';
 import { Badge, Chip, Empty, inputCls, smallGhostCls } from './ui';
 import { addScheduleException, createSchedule, createScheduleFor } from '@/app/(app)/facilities/context-actions';
 
@@ -22,13 +23,16 @@ export function ScheduleList({ schedules, back, canEdit, ownerLabel }: { schedul
           <ul className="text-xs text-soft">{s.rules.map((r, i) => <li key={i}>{r.daysOfWeek.map((d) => DAYS[d]).join(' ')} {r.startTime}–{r.endTime}: {nice(r.occupancyState)}</li>)}</ul>
           {s.exceptions.length > 0 && <ul className="text-xs text-muted">{s.exceptions.map((e, i) => <li key={i}>{e.date.slice(0, 10)}{e.endDate ? ` – ${e.endDate.slice(0, 10)}` : ''}: {nice(e.occupancyState)}{e.kind ? ` (${nice(e.kind)})` : ''}</li>)}</ul>}
           {canEdit && (
-            <details className="mt-1"><summary className="cursor-pointer text-xs text-brand">Add holiday / shutdown</summary>
-              <ActionForm action={addScheduleException.bind(null, s.id, back)} submitLabel="Add" submitClassName={smallGhostCls} className="mt-2 flex flex-wrap items-end gap-2">
-                <input type="date" name="date" required className={inputCls} /><input type="date" name="endDate" className={inputCls} />
-                <select name="kind" className={inputCls}><option value="HOLIDAY">Holiday</option><option value="SHUTDOWN">Shutdown</option><option value="SPECIAL_EVENT">Special event</option><option value="EXTENDED_HOURS">Extended hours</option></select>
-                <select name="occupancyState" className={inputCls}><option value="UNOCCUPIED">Unoccupied</option><option value="HOLIDAY">Holiday</option><option value="OCCUPIED">Occupied</option><option value="SETBACK">Setback</option></select>
-              </ActionForm>
-            </details>
+            <div className="mt-1.5">
+              <ModalForm triggerLabel="Add holiday / shutdown" triggerClassName={smallGhostCls} title={`Add Holiday or Shutdown to ${s.name}`} description="A one-off change to this schedule, such as a public holiday or a planned shutdown." action={addScheduleException.bind(null, s.id, back)} submitLabel="Add">
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block text-sm"><span className="font-medium">From</span><input type="date" name="date" required className={`${inputCls} mt-1.5`} /></label>
+                  <label className="block text-sm"><span className="font-medium">Until (optional)</span><input type="date" name="endDate" className={`${inputCls} mt-1.5`} /></label>
+                  <label className="block text-sm"><span className="font-medium">What it is</span><select name="kind" className={`${inputCls} mt-1.5`}><option value="HOLIDAY">Holiday</option><option value="SHUTDOWN">Shutdown</option><option value="SPECIAL_EVENT">Special event</option><option value="EXTENDED_HOURS">Extended hours</option></select></label>
+                  <label className="block text-sm"><span className="font-medium">The area is</span><select name="occupancyState" className={`${inputCls} mt-1.5`}><option value="UNOCCUPIED">Unoccupied</option><option value="HOLIDAY">On holiday</option><option value="OCCUPIED">Occupied</option><option value="SETBACK">On setback</option></select></label>
+                </div>
+              </ModalForm>
+            </div>
           )}
         </li>
       ))}
@@ -37,29 +41,42 @@ export function ScheduleList({ schedules, back, canEdit, ownerLabel }: { schedul
 }
 
 /**
- * New schedule for a fixed owner, or, with `owners`, for the owner picked in an "Applies to" list
- * (values `facilityId:<id>` / `buildingId:<id>`).
+ * "Add New Schedule" popup for a fixed owner, or, with `owners`, for the owner picked in an
+ * "Applies to" list (values `facilityId:<id>` / `buildingId:<id>`).
  */
-export function ScheduleForm({ owner, owners, back }: { owner?: { kind: 'facilityId' | 'buildingId' | 'areaId' | 'assetId'; id: string }; owners?: { value: string; label: string }[]; back: string }) {
+export function ScheduleModal({ owner, owners, back, note, triggerClassName }: { owner?: { kind: 'facilityId' | 'buildingId' | 'areaId' | 'assetId'; id: string }; owners?: { value: string; label: string }[]; back: string; note?: string; triggerClassName?: string }) {
   const action = owners ? createScheduleFor.bind(null, back) : createSchedule.bind(null, owner!, back);
+  const L = ({ label, children }: { label: string; children: ReactNode }) => <label className="block text-sm"><span className="font-medium">{label}</span><div className="mt-1.5">{children}</div></label>;
   return (
-    <ActionForm action={action} submitLabel="Create schedule" className="space-y-2" submitClassName={smallGhostCls}>
-      {owners && (
-        <label className="block text-sm">
-          <span className="mb-1.5 block font-medium text-soft">Applies to</span>
-          <select name="owner" className={inputCls}>{owners.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-        </label>
-      )}
-      <input name="name" required placeholder="Name, e.g. Office hours" className={`${inputCls} w-full`} />
-      <div className="grid grid-cols-2 gap-2">
-        <select name="scheduleKind" className={inputCls}><option value="OPERATING">Operating</option><option value="SHIFT">Shift</option><option value="SEASONAL">Seasonal</option><option value="MAINTENANCE_WINDOW">Maintenance window</option></select>
-        <input name="days" required placeholder="Days 1-7, e.g. 1,2,3,4,5" className={inputCls} />
-        <input name="startTime" required placeholder="08:00" className={inputCls} /><input name="endTime" required placeholder="18:00" className={inputCls} />
-        <select name="occupancyState" className={inputCls}><option value="OCCUPIED">Occupied</option><option value="SETBACK">Setback</option></select>
-        <span />
-        <input type="date" name="effectiveFrom" className={inputCls} title="Seasonal: from" /><input type="date" name="effectiveTo" className={inputCls} title="Seasonal: to" />
+    <ModalForm triggerLabel="Add New Schedule" title="Add New Schedule" description={note} action={action} submitLabel="Create schedule" triggerClassName={triggerClassName}>
+      {owners && <L label="Applies to"><select name="owner" className={inputCls}>{owners.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></L>}
+      <L label="Name"><input name="name" required placeholder="For example: Office hours" className={inputCls} /></L>
+      <div className="grid grid-cols-2 gap-3">
+        <L label="Kind"><select name="scheduleKind" className={inputCls}><option value="OPERATING">Operating</option><option value="SHIFT">Shift</option><option value="SEASONAL">Seasonal</option><option value="MAINTENANCE_WINDOW">Maintenance window</option></select></L>
+        <L label="During these hours the area is"><select name="occupancyState" className={inputCls}><option value="OCCUPIED">Occupied</option><option value="SETBACK">On setback</option></select></L>
       </div>
-    </ActionForm>
+      <fieldset>
+        <legend className="text-sm font-medium">Days</legend>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {DAYS.slice(1).map((d, i) => (
+            <label key={d} className="cursor-pointer">
+              <input type="checkbox" name="day" value={i + 1} defaultChecked={i < 5} className="peer sr-only" />
+              <span className="inline-flex h-8 w-11 items-center justify-center rounded-lg border border-line text-xs peer-checked:border-brand peer-checked:bg-brand peer-checked:text-on-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand/30">{d}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="grid grid-cols-2 gap-3">
+        <L label="From"><input type="time" name="startTime" required defaultValue="08:00" className={inputCls} /></L>
+        <L label="Until"><input type="time" name="endTime" required defaultValue="18:00" className={inputCls} /></L>
+      </div>
+      <details>
+        <summary className="cursor-pointer text-xs text-brand">Seasonal dates (optional)</summary>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <L label="Valid from"><input type="date" name="effectiveFrom" className={inputCls} /></L>
+          <L label="Valid until"><input type="date" name="effectiveTo" className={inputCls} /></L>
+        </div>
+      </details>
+    </ModalForm>
   );
 }
-

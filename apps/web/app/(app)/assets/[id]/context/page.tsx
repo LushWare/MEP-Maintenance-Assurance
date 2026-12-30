@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
+import { ModalForm } from '@/components/modal';
 import { ClassificationBadge } from '@/components/outcome-ui';
 import { ApiError, Badge, Card, Chip, Empty, fmtDate, inputCls, PageHeader, smallGhostCls, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -104,7 +105,16 @@ export default async function AssetContextPage(props: PageProps<'/assets/[id]/co
         </div>
 
         <div className="space-y-6">
-          <Card title="Serves">
+          <Card title="Serves" action={editor ? (
+            <ModalForm triggerLabel="Add New Area" triggerClassName={smallGhostCls} title="Link an Area This Equipment Serves" description="Which area it serves, with what, and in what role." action={linkArea.bind(null, id)} submitLabel="Link area">
+              <label className="block text-sm"><span className="font-medium">Area</span><select name="areaId" required className={`${inputCls} mt-1.5`}>{areas.ok && areas.data.map((a) => <option key={a.id} value={a.id}>{a.building.code} / {a.code} · {a.name}</option>)}</select></label>
+              <label className="block text-sm"><span className="font-medium">Service</span><input name="serviceType" required placeholder="e.g. COOLING, VENTILATION" className={`${inputCls} mt-1.5`} /></label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-sm"><span className="font-medium">Role</span><select name="role" className={`${inputCls} mt-1.5`}><option value="">Not stated</option><option value="PRIMARY">Primary</option><option value="BACKUP">Backup</option><option value="SHARED">Shared</option><option value="SUPPLEMENTARY">Supplementary</option></select></label>
+                <label className="block text-sm"><span className="font-medium">Coverage</span><select name="coverage" className={`${inputCls} mt-1.5`}><option value="">Not stated</option><option value="FULL">Full</option><option value="PARTIAL">Partial</option></select></label>
+              </div>
+            </ModalForm>
+          ) : undefined}>
             {c.serves.length === 0 ? <Empty>No area linked.</Empty> : (
               <ul className="divide-y divide-line text-sm">
                 {c.serves.map((s) => (
@@ -116,20 +126,14 @@ export default async function AssetContextPage(props: PageProps<'/assets/[id]/co
                 ))}
               </ul>
             )}
-            {editor && (
-              <details className="mt-3"><summary className="cursor-pointer text-sm text-brand">Link an area</summary>
-                <ActionForm action={linkArea.bind(null, id)} submitLabel="Link" className="mt-2 space-y-2" submitClassName={smallGhostCls}>
-                  <select name="areaId" required className={`${inputCls} w-full`}>{areas.ok && areas.data.map((a) => <option key={a.id} value={a.id}>{a.building.code} / {a.code} · {a.name}</option>)}</select>
-                  <input name="serviceType" required placeholder="Service, e.g. COOLING, VENTILATION" className={`${inputCls} w-full`} />
-                  <div className="grid grid-cols-2 gap-2">
-                    <select name="role" className={inputCls}><option value="">Role</option><option>PRIMARY</option><option>BACKUP</option><option>SHARED</option><option>SUPPLEMENTARY</option></select>
-                    <select name="coverage" className={inputCls}><option value="">Coverage</option><option>FULL</option><option>PARTIAL</option></select>
-                  </div>
-                </ActionForm>
-              </details>
-            )}
           </Card>
-          <Card title="Depends on / Supplies">
+          <Card title="Depends on / Supplies" action={editor ? (
+            <ModalForm triggerLabel="Add New Dependency" triggerClassName={smallGhostCls} title="Add New Dependency" description="Equipment that this one supplies. A loop of dependencies is refused." action={addDependency.bind(null, id)} submitLabel="Add dependency">
+              <label className="block text-sm"><span className="font-medium">This equipment supplies</span><select name="downstreamAssetId" required className={`${inputCls} mt-1.5`}>{assets.ok && assets.data.filter((a) => a.id !== id).map((a) => <option key={a.id} value={a.id}>{a.assetTag} · {a.name}</option>)}</select></label>
+              <label className="block text-sm"><span className="font-medium">With</span><input name="dependencyType" required placeholder="e.g. CHILLED_WATER, CONDENSER_WATER, POWER" className={`${inputCls} mt-1.5`} /></label>
+              <label className="block text-sm"><span className="font-medium">Description</span><input name="description" className={`${inputCls} mt-1.5`} /></label>
+            </ModalForm>
+          ) : undefined}>
             <ul className="space-y-1 text-sm">
               {c.dependsOn.map((d) => <li key={d.id}>← <Link href={`/assets/${d.upstream.id}/context`} className="text-brand hover:underline">{d.upstream.assetTag}</Link> <span className="text-xs text-muted">{d.dependencyType}{d.live ? '' : ' (ended)'}</span></li>)}
               {c.supplies.map((d) => (
@@ -139,16 +143,6 @@ export default async function AssetContextPage(props: PageProps<'/assets/[id]/co
               ))}
               {c.dependsOn.length + c.supplies.length === 0 && <li className="text-muted">No dependency recorded.</li>}
             </ul>
-            {editor && (
-              <details className="mt-3"><summary className="cursor-pointer text-sm text-brand">This equipment supplies…</summary>
-                <ActionForm action={addDependency.bind(null, id)} submitLabel="Add dependency" className="mt-2 space-y-2" submitClassName={smallGhostCls}>
-                  <select name="downstreamAssetId" required className={`${inputCls} w-full`}>{assets.ok && assets.data.filter((a) => a.id !== id).map((a) => <option key={a.id} value={a.id}>{a.assetTag} · {a.name}</option>)}</select>
-                  <input name="dependencyType" required placeholder="e.g. CHILLED_WATER, CONDENSER_WATER, POWER" className={`${inputCls} w-full`} />
-                  <input name="description" placeholder="Description" className={`${inputCls} w-full`} />
-                </ActionForm>
-                <p className="mt-1 text-xs text-muted">A loop of dependencies is refused.</p>
-              </details>
-            )}
           </Card>
         </div>
       </div>

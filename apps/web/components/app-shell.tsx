@@ -15,8 +15,7 @@ const NAV = [
   { href: '/context-policy', label: 'Context Priority', icon: Factory },
   { href: '/approvals', label: 'Engineering', icon: ScrollText, also: ['/rules', '/procedures'] },
   { href: '/knowledge', label: 'Knowledge', icon: BookOpen },
-  { href: '/devices', label: 'IoT Devices', icon: Cpu },
-  { href: '/commissioning', label: 'Sensor Commissioning', icon: Cpu },
+  { href: '/devices', label: 'IoT Devices', icon: Cpu, also: ['/commissioning'] },
   { href: '/pilots', label: 'Pilots', icon: CalendarDays },
   { href: '/validation', label: 'Validation and Defects', icon: ClipboardCheck },
 ] as const;

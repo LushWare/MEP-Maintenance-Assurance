@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { ActionForm } from '@/components/action-form';
+import { ModalForm } from '@/components/modal';
 import { ApiError, Badge, Card, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, smallButtonCls, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
 import type { InspectionView, ProcedureStep } from '@/lib/inspection-types';
@@ -119,7 +120,17 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
             {ins.submittedAt && <p className="mt-3 text-xs text-muted">Submitted {fmtDate(ins.submittedAt)}</p>}
           </Card>
 
-          <Card title="Findings">
+          <Card title="Findings" action={editable ? (
+            <ModalForm triggerLabel="Add New Finding" triggerClassName={smallGhostCls} title="Add New Finding" description="A defect found during the work. A reviewer resolves it before the record is verified." action={addFinding.bind(null, id)} submitLabel="Raise finding">
+                  <Field label="Step">
+                    <select name="stepKey" required className={inputCls}>{allSteps.map((s) => <option key={s.key} value={s.key}>{s.title}</option>)}</select>
+                  </Field>
+                  <Field label="Severity">
+                    <select name="defect" required className={inputCls}><option value="MINOR">Minor</option><option value="MAJOR">Major</option><option value="CRITICAL">Critical</option></select>
+                  </Field>
+                  <Field label="Description"><textarea name="description" required minLength={3} rows={2} className={inputCls} /></Field>
+            </ModalForm>
+          ) : undefined}>
             {inputs.findings.length === 0 ? <Empty>No findings</Empty> : (
               <ul className="space-y-3 text-sm">
                 {inputs.findings.map((f) => (
@@ -135,20 +146,6 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
                   </li>
                 ))}
               </ul>
-            )}
-            {editable && (
-              <details className="mt-4 border-t border-line pt-3">
-                <summary className="cursor-pointer text-sm font-medium">Raise a finding</summary>
-                <ActionForm action={addFinding.bind(null, id)} submitLabel="Raise finding" submitClassName={smallBtn} className="mt-3 space-y-3">
-                  <Field label="Step">
-                    <select name="stepKey" required className={inputCls}>{allSteps.map((s) => <option key={s.key} value={s.key}>{s.title}</option>)}</select>
-                  </Field>
-                  <Field label="Severity">
-                    <select name="defect" required className={inputCls}><option value="MINOR">Minor</option><option value="MAJOR">Major</option><option value="CRITICAL">Critical</option></select>
-                  </Field>
-                  <Field label="Description"><textarea name="description" required minLength={3} rows={2} className={inputCls} /></Field>
-                </ActionForm>
-              </details>
             )}
           </Card>
 

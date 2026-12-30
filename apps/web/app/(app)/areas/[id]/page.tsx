@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
-import { ScheduleForm, ScheduleList, type ScheduleRow } from '@/components/context-ui';
-import { ApiError, Badge, Card, Chip, dangerButtonCls, Empty, Field, fmtDate, inputCls, PageHeader, smallGhostCls, Table, Td } from '@/components/ui';
+import { ScheduleList, ScheduleModal, type ScheduleRow } from '@/components/context-ui';
+import { ModalForm } from '@/components/modal';
+import { ApiError, Badge, Card, Chip, dangerButtonCls, Empty, Field, fmtDate, ghostButtonCls, inputCls, PageHeader, smallGhostCls, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { assessCriticality, proposeRequirement, recordAreaReading, requirementAction, updateArea } from '../../facilities/context-actions';
@@ -40,16 +41,39 @@ export default async function AreaPage(props: PageProps<'/areas/[id]'>) {
     <>
       <PageHeader
         title={`${a.code} · ${a.name}`}
+        action={
+          <span className="flex flex-wrap gap-2">
+            {hasRole(session, 'HVAC_ENGINEER', 'FACILITY_MANAGER') && (
+              <ModalForm triggerLabel="Assess Criticality" triggerClassName={ghostButtonCls} plusIcon={false} title="Assess Criticality" description="Recorded as a new assessment; earlier ones stay in the history." action={assessCriticality.bind(null, id)} submitLabel="Record assessment">
+                <Field label="Criticality"><select name="criticality" defaultValue={a.criticality ?? 'MEDIUM'} className={inputCls}>{['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((c) => <option key={c}>{c}</option>)}</select></Field>
+                <Field label="Rationale" hint="What depends on this area"><textarea name="rationale" required minLength={10} rows={3} className={inputCls} /></Field>
+              </ModalForm>
+            )}
+            {editor && (
+              <ModalForm wide triggerLabel="Edit Profile" triggerClassName={ghostButtonCls} plusIcon={false} title={`Edit ${a.code} Profile`} action={updateArea.bind(null, id)} submitLabel="Save">
+                <Field label="Name"><input name="name" defaultValue={a.name} className={inputCls} /></Field>
+                <Field label="Purpose"><input name="operationalPurpose" defaultValue={a.operationalPurpose ?? ''} className={inputCls} /></Field>
+                <Field label="Activities" hint="comma separated"><input name="activities" defaultValue={a.activities.join(', ')} className={inputCls} /></Field>
+                <Field label="Products"><input name="products" defaultValue={a.products.join(', ')} className={inputCls} /></Field>
+                <Field label="Materials"><input name="materials" defaultValue={a.materials.join(', ')} className={inputCls} /></Field>
+                <div className="grid grid-cols-2 gap-2"><Field label="Typical occupancy"><input name="typicalOccupancy" type="number" min={0} defaultValue={a.typicalOccupancy ?? ''} className={inputCls} /></Field><Field label="Maximum"><input name="maxOccupancy" type="number" min={0} defaultValue={a.maxOccupancy ?? ''} className={inputCls} /></Field></div>
+                <Field label="Responsible department"><input name="responsibleDepartment" defaultValue={a.responsibleDepartment ?? ''} className={inputCls} /></Field>
+                <Field label="Status"><select name="status" defaultValue={a.status} className={inputCls}><option>ACTIVE</option><option>INACTIVE</option><option>DECOMMISSIONED</option></select></Field>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="complianceCritical" defaultChecked={a.complianceCritical} /> Safety- or compliance-critical</label>
+              </ModalForm>
+            )}
+          </span>
+        }
         subtitle={<span>{a.areaType} in <Link href={`/facilities/${a.building.facility.id}`} className="text-brand hover:underline">{a.building.facility.code}</Link> / {a.building.code}{a.parent ? <> / <Link href={`/areas/${a.parent.id}`} className="text-brand hover:underline">{a.parent.code}</Link></> : null}{a.contextProfile ? ` · profile ${a.contextProfile.name}` : ''}</span>}
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card><p className="text-xs uppercase tracking-wide text-muted">Criticality</p><p className="mt-2 font-semibold">{a.criticality ?? 'Not assessed'}</p>{a.complianceCritical && <Chip tone="bad">safety / compliance-critical</Chip>}</Card>
+        <Card><p className="text-xs uppercase tracking-wide text-muted">Criticality</p><p className="mt-2 font-semibold">{a.criticality ?? 'Not assessed'}</p>{a.complianceCritical && <Chip tone="bad">safety / compliance-critical</Chip>}{a.criticalityHistory.length > 0 && <details className="mt-2"><summary className="cursor-pointer text-xs text-brand">Assessment history</summary>{<ul className="mt-1 space-y-1 text-xs text-muted">{a.criticalityHistory.map((h) => <li key={h.id}><b>{h.criticality}</b> · {fmtDate(h.assessedAt)}: {h.rationale}</li>)}</ul>}</details>}</Card>
         <Card><p className="text-xs uppercase tracking-wide text-muted">In use now</p><p className="mt-2 font-semibold">{occupancyNow ? nice(occupancyNow) : 'Unknown'}</p><p className="text-xs text-muted">{nice(scheduleSource)} schedule · {a.building.facility.timezone}</p></Card>
         <Card><p className="text-xs uppercase tracking-wide text-muted">Served by</p><p className="mt-2 font-semibold">{a.servedBy.filter((s) => s.status === 'ACTIVE').length} directly · {indirectlyServedBy.length} upstream</p></Card>
         <Card><p className="text-xs uppercase tracking-wide text-muted">Condition</p><div className="mt-2 flex flex-wrap gap-1">{compliance.length === 0 ? <span className="text-sm text-muted">No approved requirement</span> : compliance.map((c) => <Badge key={c.parameterKey} status={c.result === 'MET' ? 'PASS' : c.result === 'NOT_MET' ? 'FAIL' : 'NOT_EVALUABLE'} label={`${c.parameterKey} ${nice(c.result)}`} title={c.explanation} />)}</div></Card>
       </div>
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="space-y-6 xl:col-span-2">
+      <div>
+        <div className="space-y-6">
           <Card title="Equipment Serving the Area">
             {a.servedBy.length === 0 && indirectlyServedBy.length === 0 ? <Empty>No equipment is linked to this area. Link it from the equipment&apos;s context page.</Empty> : (
               <Table head={['Equipment', 'Service', 'Role', 'Status']}>
@@ -63,7 +87,27 @@ export default async function AreaPage(props: PageProps<'/areas/[id]'>) {
             )}
           </Card>
 
-          <Card title="Environmental Requirements">
+          <Card title="Environmental Requirements" action={engineer ? (
+            <ModalForm wide triggerLabel="Add New Requirement" triggerClassName={smallGhostCls} title="Add New Environmental Requirement" description="Saved as a draft. Submit it from the list; another HVAC engineer approves it. Take every value from the cited source." action={proposeRequirement.bind(null, id)} submitLabel="Save draft">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Parameter" hint="e.g. temperature, humidity"><input name="parameterKey" required className={inputCls} /></Field>
+                <Field label="Unit" hint="e.g. degC, %RH"><input name="unit" required className={inputCls} /></Field>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <Field label="Minimum"><input name="minValue" type="number" step="any" className={inputCls} /></Field>
+                <Field label="Maximum"><input name="maxValue" type="number" step="any" className={inputCls} /></Field>
+                <Field label="Target"><input name="targetValue" type="number" step="any" className={inputCls} /></Field>
+                <Field label="± Tolerance"><input name="tolerance" type="number" step="any" className={inputCls} /></Field>
+              </div>
+              <Field label="Applies"><select name="occupancyState" className={inputCls}><option value="">Always</option><option value="OCCUPIED">When occupied</option><option value="UNOCCUPIED">When unoccupied</option><option value="SETBACK">On setback</option></select></Field>
+              <Field label="Source reference ids" hint="Comma separated, from Engineering → Approvals → Sources"><input name="sourceReferenceIds" required className={inputCls} /></Field>
+              <Field label="Rationale"><input name="rationale" className={inputCls} /></Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Monitored asset id (optional)"><input name="monitoredAssetId" className={inputCls} /></Field>
+                <Field label="Its parameter key"><input name="monitoredParameterKey" className={inputCls} /></Field>
+              </div>
+            </ModalForm>
+          ) : undefined}>
             <p className="mb-3 text-xs text-muted">Approved conditions the area must be kept within, each from a cited source (client specification, standard, regulation, product data). Proposed by one HVAC engineer, approved by another. Nothing is assumed.</p>
             {a.environmental.length === 0 ? <Empty>No requirement recorded.</Empty> : (
               <Table head={['Parameter', 'Requirement', 'When', 'Version', 'Status', '']}>
@@ -88,71 +132,30 @@ export default async function AreaPage(props: PageProps<'/areas/[id]'>) {
                 ))}
               </Table>
             )}
-            {engineer && (
-              <details className="mt-3"><summary className="cursor-pointer text-sm text-brand">Propose a requirement</summary>
-                <ActionForm action={proposeRequirement.bind(null, id)} submitLabel="Save draft" className="mt-2 space-y-2">
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <input name="parameterKey" required placeholder="Parameter, e.g. temperature" className={inputCls} /><input name="unit" required placeholder="Unit, e.g. degC" className={inputCls} />
-                    <input name="minValue" type="number" step="any" placeholder="Minimum" className={inputCls} /><input name="maxValue" type="number" step="any" placeholder="Maximum" className={inputCls} />
-                    <input name="targetValue" type="number" step="any" placeholder="Target" className={inputCls} /><input name="tolerance" type="number" step="any" placeholder="± tolerance" className={inputCls} />
-                    <select name="occupancyState" className={inputCls}><option value="">Always</option><option value="OCCUPIED">When occupied</option><option value="UNOCCUPIED">When unoccupied</option><option value="SETBACK">Setback</option></select>
-                  </div>
-                  <input name="sourceReferenceIds" required placeholder="Source reference ids, comma separated (Engineering approvals → references)" className={`${inputCls} w-full`} />
-                  <input name="rationale" placeholder="Rationale" className={`${inputCls} w-full`} />
-                  <div className="grid grid-cols-2 gap-2"><input name="monitoredAssetId" placeholder="Monitored asset id (optional)" className={inputCls} /><input name="monitoredParameterKey" placeholder="Its parameter key" className={inputCls} /></div>
-                </ActionForm>
-              </details>
-            )}
           </Card>
 
-          <Card title="Area Readings">
+          <Card title="Area Readings" action={hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER') ? (
+            <ModalForm triggerLabel="Add New Reading" triggerClassName={smallGhostCls} title="Add New Area Reading" description="A reading taken in the area, for example with a handheld instrument." action={recordAreaReading.bind(null, id)} submitLabel="Record reading">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Parameter"><input name="parameterKey" required className={inputCls} /></Field>
+                <Field label="Value"><input name="value" type="number" step="any" required className={inputCls} /></Field>
+                <Field label="Unit"><input name="unit" required className={inputCls} /></Field>
+                <Field label="Quality"><select name="quality" className={inputCls}><option value="GOOD">Good</option><option value="UNCERTAIN">Uncertain</option><option value="BAD">Bad</option></select></Field>
+                <Field label="Taken at" hint="Blank means now"><input name="measuredAt" type="datetime-local" className={inputCls} /></Field>
+                <Field label="Instrument"><input name="instrumentRef" className={inputCls} /></Field>
+              </div>
+              <Field label="Assurance record id (optional)"><input name="assuranceRecordId" className={inputCls} /></Field>
+            </ModalForm>
+          ) : undefined}>
             {readings.length === 0 ? <Empty>No readings yet.</Empty> : (
               <Table head={['When', 'Parameter', 'Value', 'Quality', 'Source', 'Record']}>
                 {readings.slice(0, 30).map((m) => <tr key={m.id}><Td className="text-xs">{fmtDate(m.measuredAt)}</Td><Td>{m.parameterKey}</Td><Td>{m.value} {m.unit}</Td><Td><Badge status={m.quality} /></Td><Td>{nice(m.source)}</Td><Td>{m.assuranceRecordId ? <Link href={`/records/${m.assuranceRecordId}/outcome`} className="text-brand hover:underline">record</Link> : '—'}</Td></tr>)}
               </Table>
             )}
-            {hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER') && (
-              <details className="mt-3"><summary className="cursor-pointer text-sm text-brand">Record a reading</summary>
-                <ActionForm action={recordAreaReading.bind(null, id)} submitLabel="Record" className="mt-2 space-y-2" submitClassName={smallGhostCls}>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <input name="parameterKey" required placeholder="Parameter" className={inputCls} /><input name="value" type="number" step="any" required placeholder="Value" className={inputCls} />
-                    <input name="unit" required placeholder="Unit" className={inputCls} /><select name="quality" className={inputCls}><option value="GOOD">Good</option><option value="UNCERTAIN">Uncertain</option><option value="BAD">Bad</option></select>
-                    <input name="measuredAt" type="datetime-local" className={inputCls} /><input name="assuranceRecordId" placeholder="Assurance record id (optional)" className={inputCls} /><input name="instrumentRef" placeholder="Instrument" className={inputCls} />
-                  </div>
-                </ActionForm>
-              </details>
-            )}
           </Card>
-        </div>
-        <div className="space-y-6">
-          <Card title="Area Schedules">
+          <Card title="Area Schedules" action={scheduler ? <ScheduleModal owner={{ kind: 'areaId', id }} back={`/areas/${id}`} triggerClassName={smallGhostCls} note="This area's own schedule replaces its building's and facility's." /> : undefined}>
             <ScheduleList schedules={a.schedules} back={`/areas/${id}`} canEdit={scheduler} />
-            {scheduler && <details className="mt-3"><summary className="cursor-pointer text-sm text-brand">Add a schedule for this area</summary><div className="mt-2"><ScheduleForm owner={{ kind: 'areaId', id }} back={`/areas/${id}`} /></div></details>}
           </Card>
-          {hasRole(session, 'HVAC_ENGINEER', 'FACILITY_MANAGER') && (
-            <Card title="Assess Criticality">
-              <ActionForm action={assessCriticality.bind(null, id)} submitLabel="Record assessment" className="space-y-2" submitClassName={smallGhostCls}>
-                <select name="criticality" defaultValue={a.criticality ?? 'MEDIUM'} className={inputCls}>{['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((c) => <option key={c}>{c}</option>)}</select>
-                <textarea name="rationale" required minLength={10} rows={2} placeholder="Rationale: what depends on this area" className={`${inputCls} w-full`} />
-              </ActionForm>
-              {a.criticalityHistory.length > 0 && <ul className="mt-3 space-y-1 text-xs text-muted">{a.criticalityHistory.map((h) => <li key={h.id}><b>{h.criticality}</b> · {fmtDate(h.assessedAt)}: {h.rationale}</li>)}</ul>}
-            </Card>
-          )}
-          {editor && (
-            <Card title="Area Profile">
-              <ActionForm action={updateArea.bind(null, id)} submitLabel="Save" className="space-y-2" submitClassName={smallGhostCls}>
-                <Field label="Name"><input name="name" defaultValue={a.name} className={inputCls} /></Field>
-                <Field label="Purpose"><input name="operationalPurpose" defaultValue={a.operationalPurpose ?? ''} className={inputCls} /></Field>
-                <Field label="Activities" hint="comma separated"><input name="activities" defaultValue={a.activities.join(', ')} className={inputCls} /></Field>
-                <Field label="Products"><input name="products" defaultValue={a.products.join(', ')} className={inputCls} /></Field>
-                <Field label="Materials"><input name="materials" defaultValue={a.materials.join(', ')} className={inputCls} /></Field>
-                <div className="grid grid-cols-2 gap-2"><Field label="Typical occupancy"><input name="typicalOccupancy" type="number" min={0} defaultValue={a.typicalOccupancy ?? ''} className={inputCls} /></Field><Field label="Maximum"><input name="maxOccupancy" type="number" min={0} defaultValue={a.maxOccupancy ?? ''} className={inputCls} /></Field></div>
-                <Field label="Responsible department"><input name="responsibleDepartment" defaultValue={a.responsibleDepartment ?? ''} className={inputCls} /></Field>
-                <Field label="Status"><select name="status" defaultValue={a.status} className={inputCls}><option>ACTIVE</option><option>INACTIVE</option><option>DECOMMISSIONED</option></select></Field>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="complianceCritical" defaultChecked={a.complianceCritical} /> Safety- or compliance-critical</label>
-              </ActionForm>
-            </Card>
-          )}
         </div>
       </div>
     </>
