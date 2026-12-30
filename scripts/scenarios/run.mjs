@@ -1,6 +1,8 @@
-// Runs the Phase 3 demonstration scenarios against the LOCAL stack (doc 27).
-//   pnpm scenarios            all five
+// Runs the demonstration scenarios against the LOCAL stack: 1-5 are Phase 3 (doc 27), 6-10 are
+// Phase 4 (brief §24, testing-and-validation.md).
+//   pnpm scenarios            all eleven (11: security and performance checks)
 //   pnpm scenarios 1 4        only scenarios 1 and 4
+//   pnpm scenarios 6 7 8 9 10 the Phase 4 scenarios (they need the FSM sandbox: see testing-and-validation.md)
 // Needs: local Supabase and Redis, `pnpm seed:dev`, `pnpm db:migrate`, and the services
 // (`pnpm dev:services`). Every run registers new assets and records: it is local test data.
 import { Report, actors as loadActors, db, ensureSourceDocument } from './lib.mjs';
@@ -11,8 +13,15 @@ const SCENARIOS = {
   3: () => import('./s3-conditional.mjs'),
   4: () => import('./s4-failed-criteria.mjs'),
   5: () => import('./s5-knowledge-retrieval.mjs'),
+  // Phase 4 (brief §24): live telemetry, detection, alerts, the FSM and monitoring after maintenance.
+  6: () => import('./s6-ahu-filter-condition.mjs'),
+  7: () => import('./s7-pump-multi-parameter.mjs'),
+  8: () => import('./s8-gradual-deterioration.mjs'),
+  9: () => import('./s9-sensor-fault.mjs'),
+  10: () => import('./s10-condition-persists.mjs'),
+  11: () => import('./s11-security-performance.mjs'),
 };
-const wanted = process.argv.slice(2).filter((a) => /^\d$/.test(a));
+const wanted = process.argv.slice(2).filter((a) => /^\d+$/.test(a));
 const ids = wanted.length ? wanted : Object.keys(SCENARIOS);
 
 const actors = await loadActors();

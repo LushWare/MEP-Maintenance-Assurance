@@ -230,6 +230,12 @@ describe('confidence', () => {
     expect(assessConfidence({ ...base, detectionMethod: 'STATISTICAL' }).level).toBe('MEDIUM');
     expect(assessConfidence({ ...base, operatingState: 'STARTING' }).level).toBe('MEDIUM');
   });
+  it('is MEDIUM when any rule type compares against an approved baseline (e.g. a trend rule with a deviation)', () => {
+    const c = assessConfidence({ ...base, detectionMethod: 'TREND', baselinesUsed: 1 });
+    expect(c.level).toBe('MEDIUM');
+    expect(c.factors.map((f) => f.factor).join(' ')).toMatch(/approved baseline/);
+    expect(assessConfidence({ ...base, detectionMethod: 'TREND', baselinesUsed: 0 }).level).toBe('HIGH');
+  });
   it('is LOW when a parameter the rule reads has an open instrumentation issue; other parameters do not matter', () => {
     expect(assessConfidence({ ...base, instrumentation: [{ parameterKey: PK, status: 'CALIBRATION_OVERDUE' }] }).level).toBe('LOW');
     expect(assessConfidence({ ...base, instrumentation: [{ parameterKey: 'other.parameter', status: 'STALE' }] }).level).toBe('HIGH');

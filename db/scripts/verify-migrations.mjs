@@ -683,6 +683,12 @@ await expectReject('a recurrence comes after the maintenance', () => mrcur('mrc0
 await expectOk('a recurrence after maintenance is recorded', () => mrcur('mrc1'));
 await expectReject('recurrences are append-only', () => q(`UPDATE maintenance_recurrences SET within_window = false WHERE id = 'mrc1'`), /append-only|not allowed/i);
 
+console.log('18. Tenant rule authoring (Phase 4 M7)');
+await expectReject('a written rule version says why', () => q(`INSERT INTO engineering_rule_versions (id, rule_id, version, status, document, document_sha256, created_by, change_note) VALUES ('rv18a', 'r1', '9.0.0', 'IN_REVIEW', '{"a":1}', 'h', 'eng-a', 'short')`), /engineering_rule_versions_change_note/);
+await expectOk('a written rule version waits for review', () => q(`INSERT INTO engineering_rule_versions (id, rule_id, version, status, document, document_sha256, created_by, change_note) VALUES ('rv18b', 'r1', '9.0.0', 'IN_REVIEW', '{"a":1}', 'h', 'eng-a', 'Persistence adjusted for this site')`));
+await expectOk('it is approved like any version', () => q(`UPDATE engineering_rule_versions SET status = 'APPROVED', approval_id = 'ap1', effective_from = now() WHERE id = 'rv18b'`));
+await expectReject('its note is fixed once approved', () => q(`UPDATE engineering_rule_versions SET change_note = 'Changed after approval, not allowed' WHERE id = 'rv18b'`), /immutable/);
+
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

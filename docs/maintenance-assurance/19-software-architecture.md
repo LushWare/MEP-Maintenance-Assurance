@@ -26,8 +26,8 @@ Gateways ──MQTT/TLS :8883──> Mosquitto ──> telemetry-service (option
 |---|---|---|
 | asset-service | `/api/asset` | facilities, buildings, assets, components, parameters, templates, limit sets, settings, specifications, engineering references and document files, engineering knowledge (items, sources, links, search and context), configuration-change audit |
 | telemetry-service | `/api/telemetry` | gateways, gateway MQTT accounts, data points, sensor mappings, ingest batches, refused messages, telemetry samples (partitioned) |
-| monitoring-service | `/api/monitoring` | rule catalogue and versions, rule evaluations and state, anomalies, alerts |
-| assurance-service | `/api/assurance` | procedures, requirements, recommendations, assurance records and their event chain |
+| monitoring-service | `/api/monitoring` | rule catalogue and versions (tenant authoring since Phase 4 M7), rule evaluations and state, anomalies and their history, condition state, baselines, the alert centre (alerts, history, notifications, assignments, policy), monitoring after maintenance (policy, sessions, recurrences) |
+| assurance-service | `/api/assurance` | procedures, requirements, recommendations (with history and policy), assurance records and their event chain, FSM work orders (requests, links, history, settings) and the lifecycle read |
 
 Each table has exactly one owning service (`packages/service-kit/src/ownership.ts`). `pnpm check:ownership` fails the build if a service touches another service's table through Prisma or raw SQL. Three infrastructure tables are shared, and each service writes only its own rows: `outbox_events`, `idempotency_keys` and `approvals`.
 
@@ -36,7 +36,9 @@ Each table has exactly one owning service (`packages/service-kit/src/ownership.t
 - **Synchronous reads** go through `ServiceClient` to `/v1/internal/*` endpoints. The caller authenticates with a short-lived service token (HS256, `SERVICE_JWT_SECRET`, subject `service:<name>`, bound to one `company_id`). Service tokens carry no roles, so they can never call a user endpoint guarded by `@Roles`. The gateway returns 404 for `/v1/internal/*`, so internal endpoints are not reachable from outside.
 - **Events** use a transactional outbox. A service writes the event in the same transaction as its state change. `OutboxRelay` publishes PENDING rows to the BullMQ queue `assurance-events.<consumer>`, and `EventConsumer` dispatches them. The routes are:
   - `TelemetryReceived` → monitoring-service, which evaluates rules for the asset;
-  - `AnomalyDetected` → assurance-service, which proposes a recommendation when the rule says `AUTO_PROPOSE`.
+  - `AnomalyDetected` → assurance-service, which proposes a recommendation when the rule says `AUTO_PROPOSE`;
+  - Phase 4: `AnomalyCleared`, `MaintenanceRecommendationDecided` → assurance-service; `WorkOrderCreated`, `WorkOrderStatusChanged`, `InspectionCompleted`, `MaintenanceVerified` → monitoring-service. The full Phase 4 catalogue is in [event-architecture.md](event-architecture.md).
+- **The FSM** is reached over HTTPS by assurance-service only (`apps/assurance-service/src/fsm/`), with an FSM service token. In local development `apps/fsm-sandbox` (:4090) stands in for job-service and crm-service ([fsm-integration.md](fsm-integration.md), [work-order-synchronization.md](work-order-synchronization.md)).
 
   If `REDIS_URL` is unset, the relay is off: events stay PENDING and are delivered once Redis is available.
 
@@ -117,18 +119,19 @@ On a slow connection, use `pnpm stack:up:min` instead of `pnpm stack:up`. It sta
 
 MQTT uplink (optional): `pnpm mqtt:setup` creates a local CA and server certificate, adds the `MQTT_*` keys to `.env` and starts Mosquitto on 127.0.0.1:8883. Restart telemetry-service to connect it. Then `pnpm mqtt:e2e` runs the live end-to-end test, and `pnpm gateway:sim --profile .data/simulator/<serial>.json` runs a simulated gateway. Without `MQTT_URL` the services run as before, HTTPS uplink only.
 
-`pnpm verify` runs the build, type-check, tests, Prisma validation and the ownership check.
+`pnpm verify` runs the build, type-check, tests, Prisma validation and the ownership check. `pnpm scenarios` runs the demonstration scenarios against the running local stack: 1–5 (Phase 3) and 6–11 (Phase 4, which also need the FSM sandbox: `pnpm fsm:setup`, then `pnpm dev`). See [testing-and-validation.md](testing-and-validation.md).
 
 On Windows, if `supabase start` fails with `docker-credential-desktop` not found, add Docker Desktop's `resources/bin` directory to `PATH`.
 
 ## Deliberately not built yet
 
-- Sealing a final record (snapshot validated against `assurance-record.schema.json` and hashed), and a manual way to raise a recommendation.
+- Sealing a final record (snapshot validated against `assurance-record.schema.json` and hashed).
 - Object storage for evidence and engineering documents (Supabase Storage or S3); both are on local disk for now (`EVIDENCE_DIR`, `DOCUMENT_DIR`).
 - Malware scanning and OCR for uploaded documents (doc 22 §4).
 - Offline capture on the technician's device; the client mutation ids are in place for it.
-- An FSM adapter that turns an issued assurance record into an FSM job.
 - A role administration screen. Roles are set in Supabase `app_metadata` (for local development, by `seed:dev`).
 - A separate database schema per service. All services share the `assurance` schema, with ownership enforced in CI (ADR-020).
-- Production deployment manifests, including hosting for the MQTT broker.
+- Production deployment manifests, including hosting for the MQTT broker. The pilot checklist is in [pilot-deployment-guide.md](pilot-deployment-guide.md).
+- External notification channels (e-mail, SMS, push) for condition alerts; alerts are in-app.
+- An approved instrumentation requirement and procedure, so that an instrument check can become an FSM work order (see [testing-and-validation.md](testing-and-validation.md)).
 - Remote gateway configuration over MQTT (the `config` topic is reserved) and per-device client certificates.

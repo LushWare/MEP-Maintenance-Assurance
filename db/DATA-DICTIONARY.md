@@ -931,6 +931,7 @@ Immutable once APPROVED. `document` is hvactor.assurance.engineering-rule/v1 JSO
 | `approval_id` | text | yes |  |
 | `created_by` | text | yes |  |
 | `created_at` | timestamp(3) |  | default now() |
+| `change_note` | text | yes | Phase 4 M7: why an engineer wrote this tenant version (null for platform copies and adoptions). |
 
 Unique: (rule_id, version)
 

@@ -163,7 +163,7 @@ export class EvaluationService {
       const severity = ev.outcome === 'TRIGGERED' ? evaluateSeverity(e.rule, ctx, input) : null;
       const classification = classifyRule(e.rule, quantities);
       const confidence = ev.outcome === 'TRIGGERED'
-        ? assessConfidence({ detectionMethod: classification.detectionMethod, operatingState: mode.state, uncertainSamplesUsed: ev.uncertainSamplesUsed, parameterKeys: classification.parameterKeys, instrumentation: doubtful, severityUnknown: severity?.unknown })
+        ? assessConfidence({ detectionMethod: classification.detectionMethod, operatingState: mode.state, uncertainSamplesUsed: ev.uncertainSamplesUsed, parameterKeys: classification.parameterKeys, instrumentation: doubtful, severityUnknown: severity?.unknown, baselinesUsed: Object.keys(ev.baselinesUsed ?? {}).length })
         : null;
       const detection = { classification, severity, confidence, parameters: params.parameters };
       const r = await this.persist(companyId, assetId, e, ev, clearTruth, evalContext, detection, opts.causationId);

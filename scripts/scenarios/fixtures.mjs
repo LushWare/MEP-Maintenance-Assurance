@@ -32,6 +32,10 @@ const SETTINGS = {
   'verification.vibration.min_reduction_percent': { value: 20, unit: '%' },
   // Short, so the observation window of a scenario record closes while the run is still going.
   'verification.post_telemetry_window_seconds': { value: 60, unit: 's' },
+  // Phase 4 (live telemetry): short, so a unit counts as running seconds after its run status turns true.
+  'assessment.start_up_settle_seconds': { value: 10, unit: 's' },
+  // Phase 4: the scenario compresses a week of deterioration into a minute, so this "per hour" value is large.
+  'assessment.vibration.max_trend_per_hour': { value: 6, unit: 'mm/s/h' },
 };
 
 const SPECS = {

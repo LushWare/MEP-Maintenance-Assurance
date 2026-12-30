@@ -361,6 +361,18 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** The brief asks for one chronological view from equipment to post-maintenance monitoring (§16), and forbids duplicate records. **Decision.** No timeline table. Monitoring serves the anomaly, alert and monitoring entries, assurance serves the recommendation, work-order and record entries, and the web app merges them and maps the 14 stages. `InspectionCompleted` and `MaintenanceVerified` are now emitted and carry the anomaly ids, so monitoring can add its entries without calling assurance. **Consequences.** The view cannot drift from the hash-chained histories. When one service is down, the other half is still shown, with a note.
 
+### ADR-082: Tenant engineers write rule versions through the API, four-eyes, with a change note
+
+**Context.** Before M7 a tenant could only adopt a platform rule unchanged. A pilot needs its own windows and persistence, which are its engineers' decisions, and a demonstration needs short ones. Rule documents are code-like and must not be edited in place. **Decision.** `POST /v1/rules/:ruleKey/versions { document, changeNote }` (HVAC engineer). The document must pass the strict `engineeringRule` schema, be written as DRAFT, name the same key and keep the key's rule type. The change note (10+ characters, a database CHECK) gives the engineering basis. The version is stored IN_REVIEW with its document hash and author, and only another engineer can approve it. There is one open version per key. A new key creates a tenant rule. **Consequences.** Tenant rules are versioned, attributable and reviewable like procedures. Nothing a tenant writes reaches detection without a second engineer. Platform content stays DRAFT.
+
+### ADR-083: The demonstration scenarios use labelled, time-compressed tenant rules and live telemetry
+
+**Context.** The brief's scenarios (§24) need detection, persistence and an observation window to happen while a script runs. The platform rules average over 15 minutes and persist for 30, and sensor mappings start when they are created, so readings cannot be back-dated. **Decision.** Scenarios 6–11 stream telemetry live through a provisioned gateway, every 3 seconds. They use `SCN.*` tenant rules written and approved through ADR-082, with windows of seconds. The rules are labelled as scenario test rules, cite the scenario test source and compare only against approved per-asset values (the labelled fixtures). Constants are used only for zero slopes, with a stated reason. **Consequences.** The full chain runs in about 90 seconds per scenario, on the same code paths as production. No threshold is added to code or content, and no platform rule changes.
+
+### ADR-084: Any comparison with an approved baseline lowers evidence confidence to MEDIUM
+
+**Context.** Confidence (M2) lowered to MEDIUM only for rules declared BASELINE or STATISTICAL. Scenario 8 showed a TREND rule that also requires a deviation above the baseline maximum reported HIGH confidence, although its judgement is "different from normal", not "beyond an approved limit". **Decision.** `assessConfidence` also takes the number of approved baseline statistics the evaluation used, and adds the baseline factor whenever it is above zero. **Consequences.** Confidence follows the evidence actually used, not only the declared method. The recommendation outcome is unchanged: only LOW confidence alters it.
+
 ---
 
 ## Alternatives considered
@@ -476,3 +488,7 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 079 | Count stored rule evaluations | Stored evaluations are change points; a stable outcome would look like missing data. |
 | 080 | Reset the rule state after maintenance | The same episode would be raised again as a false recurrence. |
 | 081 | A copied timeline table | A second record of the same facts that could drift from the audit chains. |
+| 082 | Let tenants edit an approved rule in place | No history of what detection used; a change could take effect without review. |
+| 082 | Copy every platform rule into each tenant to customise it | Duplicated content and update fan-out (see 018). |
+| 083 | Back-date readings or shorten the platform rules | Back-dating is refused by the mapping validity; shortening platform rules would put demonstration values into content. |
+| 084 | Lower confidence for every trend rule | A pure trend against an approved limit-based setting is not a baseline judgement. |

@@ -1643,6 +1643,8 @@ model EngineeringRuleVersion {
   approvalId     String?        @map("approval_id")
   createdBy      String?        @map("created_by")
   createdAt      DateTime       @default(now()) @map("created_at")
+  /// Phase 4 M7: why an engineer wrote this tenant version (null for platform copies and adoptions).
+  changeNote     String?        @map("change_note")
 
   rule        EngineeringRule  @relation(fields: [ruleId], references: [id])
   evaluations RuleEvaluation[]

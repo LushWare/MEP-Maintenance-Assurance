@@ -1,4 +1,4 @@
-# Maintenance Assurance: Phase 1 documentation
+# Maintenance Assurance documentation (Phases 1 to 4)
 
 Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink). Phase 3 starts with the [assessment](21-phase-3-assessment.md) and ends with the [completion report](28-phase-3-completion-report.md). Phase 4 (anomaly detection and FSM integration) starts with the [assessment](phase-4-assessment.md) and the [architecture](phase-4-architecture.md).
 
@@ -50,5 +50,12 @@ Phase 4 documents use the names given in the Phase 4 brief, without numbers:
 | [FSM integration](fsm-integration.md) | 5 |
 | [Procedure, inspection and lifecycle integration](procedure-integration.md) | 6 |
 | [Monitoring after maintenance](post-maintenance-monitoring.md) | 6 |
+| [Work-order synchronisation](work-order-synchronization.md) | 7 |
+| [Database schema (Phase 4)](database-schema.md) | 7 |
+| [API documentation (Phase 4)](api-documentation.md) | 7 |
+| [Event architecture (Phase 4)](event-architecture.md) | 7 |
+| [Security and permissions (Phase 4)](security-and-permissions.md) | 7 |
+| [Testing and validation (Phase 4)](testing-and-validation.md) | 7 |
+| [Pilot deployment guide](pilot-deployment-guide.md) | 7 |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.

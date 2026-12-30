@@ -1,6 +1,6 @@
 # Phase 4 architecture: anomaly detection and FSM integration
 
-**Status:** Milestones 1 to 6 implemented on branch `phase4-anomaly-fsm`. Milestone 7 (validation and pilot readiness) is planned, not built. The reasoning behind this layout is in the [assessment](phase-4-assessment.md) and in ADR-046 to ADR-050 ([17](17-technical-decisions.md)).
+**Status:** Milestones 1 to 7 implemented on branch `phase4-anomaly-fsm`. Milestone 7 validated the whole flow live (scenarios 6–11, [testing-and-validation.md](testing-and-validation.md)), added tenant rule authoring (ADR-082), and prepared the pilot ([pilot-deployment-guide.md](pilot-deployment-guide.md)). The reasoning behind this layout is in the [assessment](phase-4-assessment.md) and in ADR-046 to ADR-050 ([17](17-technical-decisions.md)).
 
 ## Where each capability lives
 
