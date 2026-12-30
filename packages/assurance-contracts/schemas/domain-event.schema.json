@@ -22,7 +22,19 @@
         "hvactor.assurance.MaintenanceVerified.v1",
         "hvactor.assurance.AssuranceOutcomeGenerated.v1",
         "hvactor.assurance.EngineeringKnowledgeApproved.v1",
-        "hvactor.assurance.AssetEventRecorded.v1"
+        "hvactor.assurance.AssetEventRecorded.v1",
+        "hvactor.assurance.ConditionAlertCreated.v1",
+        "hvactor.assurance.ConditionAlertAcknowledged.v1",
+        "hvactor.assurance.ConditionAlertAssigned.v1",
+        "hvactor.assurance.ConditionAlertEscalated.v1",
+        "hvactor.assurance.ConditionAlertResolved.v1",
+        "hvactor.assurance.ConditionAlertClosed.v1",
+        "hvactor.assurance.MaintenanceRecommendationDecided.v1",
+        "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1",
+        "hvactor.assurance.WorkOrderStatusChanged.v1",
+        "hvactor.assurance.PostMaintenanceMonitoringStarted.v1",
+        "hvactor.assurance.PostMaintenanceObservationCompleted.v1",
+        "hvactor.assurance.AnomalyRecurrenceDetected.v1"
       ]
     },
     "source": { "description": "Emitting module, e.g. assurance-service/condition-monitoring", "type": "string" },
@@ -42,13 +54,78 @@
     { "if": { "properties": { "type": { "const": "hvactor.assurance.AnomalyCleared.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AnomalyCleared" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommended.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommended" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.WorkOrderCreated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/WorkOrderCreated" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.WorkOrderStatusChanged.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/WorkOrderStatusChanged" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.InspectionCompleted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/InspectionCompleted" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceVerified.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceVerified" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.AssuranceOutcomeGenerated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssuranceOutcomeGenerated" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.EngineeringKnowledgeApproved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/EngineeringKnowledgeApproved" } } } },
-    { "if": { "properties": { "type": { "const": "hvactor.assurance.AssetEventRecorded.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssetEventRecorded" } } } }
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AssetEventRecorded.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssetEventRecorded" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertCreated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertCreated" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertAcknowledged.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertAcknowledged" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertAssigned.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertAssigned" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertEscalated.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertEscalated" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertResolved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertResolved" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertClosed.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertClosed" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommendationDecided.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommendationDecided" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommendationWithdrawn" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.PostMaintenanceMonitoringStarted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/PostMaintenanceMonitoringStarted" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.PostMaintenanceObservationCompleted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/PostMaintenanceObservationCompleted" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AnomalyRecurrenceDetected.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AnomalyRecurrenceDetected" } } } }
   ],
   "$defs": {
+    "ConditionAlertCreated": {
+      "description": "A condition alert was raised for an anomaly (Phase 4). notification says whether people were told, or why not.",
+      "type": "object", "required": ["alertId", "anomalyId", "assetId", "severity", "kind", "title", "notification"], "additionalProperties": false,
+      "properties": {
+        "alertId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] }, "assetId": { "type": "string" }, "componentId": { "type": ["string", "null"] },
+        "severity": { "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "kind": { "enum": ["EQUIPMENT", "TREND", "SENSOR", "COMMUNICATION", "MAINTENANCE_DUE"] },
+        "title": { "type": "string" },
+        "repeatOfAlertId": { "type": ["string", "null"] },
+        "policyVersion": { "type": ["integer", "null"] },
+        "notification": {
+          "type": "object", "required": ["status", "recipientRoles"], "additionalProperties": false,
+          "properties": { "status": { "enum": ["SENT", "SUPPRESSED"] }, "recipientRoles": { "type": "array", "items": { "type": "string" } }, "reason": { "type": ["string", "null"] } }
+        }
+      }
+    },
+    "ConditionAlertAcknowledged": {
+      "type": "object", "required": ["alertId", "assetId", "acknowledgedBy", "acknowledgedAt"], "additionalProperties": false,
+      "properties": { "alertId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] }, "assetId": { "type": "string" }, "acknowledgedBy": { "type": "string" }, "acknowledgedAt": { "type": "string", "format": "date-time" } }
+    },
+    "ConditionAlertAssigned": {
+      "description": "Exactly one of assignedTo (a user) and assignedRole (a role queue).",
+      "type": "object", "required": ["alertId", "assetId", "assignedTo", "assignedRole", "assignedBy"], "additionalProperties": false,
+      "properties": {
+        "alertId": { "type": "string" }, "assetId": { "type": "string" },
+        "assignedTo": { "type": ["string", "null"] }, "assignedRole": { "enum": ["TECHNICIAN", "MAINTENANCE_SUPERVISOR", "HVAC_ENGINEER", null] }, "assignedBy": { "type": "string" }
+      },
+      "oneOf": [
+        { "properties": { "assignedTo": { "type": "string" }, "assignedRole": { "const": null } } },
+        { "properties": { "assignedTo": { "const": null }, "assignedRole": { "type": "string" } } }
+      ]
+    },
+    "ConditionAlertEscalated": {
+      "type": "object", "required": ["alertId", "assetId", "level", "escalatedBy", "notifyRoles", "reason"], "additionalProperties": false,
+      "properties": {
+        "alertId": { "type": "string" }, "assetId": { "type": "string" }, "level": { "type": "integer", "minimum": 1 },
+        "escalatedBy": { "description": "A user id, or POLICY for an automatic step.", "type": "string" },
+        "notifyRoles": { "type": "array", "items": { "type": "string" } }, "reason": { "type": "string" }
+      }
+    },
+    "ConditionAlertResolved": {
+      "description": "Only RESOLVED_BY_MAINTENANCE refers to verified maintenance; a cleared condition is not a maintenance success.",
+      "type": "object", "required": ["alertId", "assetId", "resolution", "resolvedAt"], "additionalProperties": false,
+      "properties": {
+        "alertId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] }, "assetId": { "type": "string" },
+        "resolution": { "enum": ["CONDITION_CLEARED", "INSTRUMENTATION_RESTORED", "DISMISSED_FALSE_POSITIVE", "RESOLVED_BY_MAINTENANCE"] },
+        "resolvedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ConditionAlertClosed": {
+      "type": "object", "required": ["alertId", "assetId", "closedBy", "closedAt"], "additionalProperties": false,
+      "properties": { "alertId": { "type": "string" }, "assetId": { "type": "string" }, "closedBy": { "type": "string" }, "closedAt": { "type": "string", "format": "date-time" } }
+    },
     "TelemetryReceived": {
       "description": "Per accepted batch, not per reading (per-reading events would flood the queue).",
       "type": "object", "required": ["gatewayId", "batchId", "accepted", "rejected", "duplicates", "assetIds", "maxMeasuredAt"], "additionalProperties": false,
@@ -78,11 +155,18 @@
     },
     "conditionState": { "enum": ["NORMAL", "WATCH", "WARNING", "CRITICAL", "UNKNOWN", "NOT_MONITORED"] },
     "AnomalyDetected": {
-      "type": "object", "required": ["anomalyId", "assetId", "ruleKey", "ruleVersion", "ruleVersionId", "severity", "anomalyType", "observed", "explanation"], "additionalProperties": false,
+      "description": "A rule anomaly names its rule version. A sensor-health (instrumentation) anomaly has no rule: ruleKey is null and the category is SENSOR_FAULT, COMMUNICATION_FAULT or DATA_QUALITY.",
+      "type": "object", "required": ["anomalyId", "assetId", "ruleKey", "severity", "anomalyType", "category", "detectionMethod", "observed", "explanation"], "additionalProperties": false,
       "properties": {
         "anomalyId": { "type": "string" }, "assetId": { "type": "string" }, "componentId": { "type": ["string", "null"] },
-        "ruleKey": { "type": "string" }, "ruleVersion": { "type": "string" }, "ruleVersionId": { "type": "string" },
+        "ruleKey": { "type": ["string", "null"] }, "ruleVersion": { "type": "string" }, "ruleVersionId": { "type": "string" },
         "severity": { "enum": ["INFO", "WARNING", "CRITICAL"] }, "anomalyType": { "type": "string" },
+        "category": { "enum": ["TEMPERATURE", "HUMIDITY", "PRESSURE", "DIFFERENTIAL_PRESSURE", "VIBRATION", "ELECTRICAL", "FLOW", "PERFORMANCE_DEGRADATION", "OPERATING_BEHAVIOUR", "MAINTENANCE_DUE", "EQUIPMENT_EVENT", "SENSOR_FAULT", "COMMUNICATION_FAULT", "DATA_QUALITY", "UNKNOWN_CONDITION"] },
+        "detectionMethod": { "enum": ["THRESHOLD", "TREND", "BASELINE", "MULTI_PARAMETER", "STATISTICAL", "CONDITION", "MAINTENANCE_SCHEDULE", "EVENT", "SENSOR_HEALTH"] },
+        "parameterKeys": { "type": "array", "items": { "type": "string" }, "description": "Parameters the condition tests (rule) or the affected points measure (sensor health)." },
+        "confidence": { "enum": ["HIGH", "MEDIUM", "LOW"], "description": "From the evidence (assurance-core confidence.ts); rule anomalies only." },
+        "occurrence": { "type": "integer", "minimum": 1, "description": "1 for the first anomaly with this dedupe key; higher for a recurrence." },
+        "previousOccurrenceId": { "type": ["string", "null"] },
         "observed": { "type": "object", "description": "alias -> {value, unit, measuredAt}" },
         "limitsUsed": { "type": "object", "description": "limit reference -> {value, unit, limitSetVersionId}" },
         "settingsUsed": { "type": "object", "description": "setting key -> {value, unit, settingId, version}" },
@@ -92,7 +176,8 @@
           "type": "object", "additionalProperties": false, "description": "Asset context when the anomaly was raised (context-aware priority).",
           "properties": {
             "assetCriticality": { "type": ["string", "null"] }, "areaCriticality": { "type": ["string", "null"] },
-            "occupancyState": { "type": ["string", "null"] }, "operatingMode": { "type": ["string", "null"] }
+            "occupancyState": { "type": ["string", "null"] }, "operatingMode": { "type": ["string", "null"] },
+            "operatingState": { "enum": ["RUNNING", "STARTING", "STOPPING", "STOPPED", "STANDBY", "MAINTENANCE", "UNKNOWN", null] }
           }
         },
         "events": {
@@ -103,35 +188,113 @@
           }
         },
         "explanation": { "type": "string" }
-      }
+      },
+      "if": { "properties": { "detectionMethod": { "const": "SENSOR_HEALTH" } } },
+      "then": { "properties": { "ruleKey": { "type": "null" }, "category": { "enum": ["SENSOR_FAULT", "COMMUNICATION_FAULT", "DATA_QUALITY"] } } },
+      "else": { "required": ["ruleVersion", "ruleVersionId"], "properties": { "ruleKey": { "type": "string" }, "category": { "not": { "enum": ["SENSOR_FAULT", "COMMUNICATION_FAULT", "DATA_QUALITY"] } } } }
     },
     "AnomalyCleared": {
       "type": "object", "required": ["anomalyId", "assetId", "clearedAt", "clearedBy"], "additionalProperties": false,
       "properties": {
         "anomalyId": { "type": "string" }, "assetId": { "type": "string" },
         "clearedAt": { "type": "string", "format": "date-time" },
-        "clearedBy": { "enum": ["RULE", "MAINTENANCE_VERIFIED", "USER"] }
+        "clearedBy": { "enum": ["RULE", "MAINTENANCE_VERIFIED", "USER", "SENSOR_HEALTH"], "description": "SENSOR_HEALTH: usable data returned for an instrumentation anomaly." }
       }
     },
     "MaintenanceRecommended": {
-      "type": "object", "required": ["recommendationId", "assetId", "requirementKey", "requirementVersionId", "priority", "triggerKind", "explanation"], "additionalProperties": false,
+      "description": "Phase 4 M4: requirement may be null (monitoring, instrumentation, some inspections); outcome, source and path added; priority on the five-level scale. No subscriber existed before M4.",
+      "type": "object", "required": ["recommendationId", "assetId", "requirementKey", "requirementVersionId", "priority", "triggerKind", "explanation", "outcome", "source", "path"], "additionalProperties": false,
       "properties": {
         "recommendationId": { "type": "string" }, "assetId": { "type": "string" },
-        "requirementKey": { "type": "string" }, "requirementVersionId": { "type": "string" },
+        "requirementKey": { "type": ["string", "null"] }, "requirementVersionId": { "type": ["string", "null"] },
         "anomalyId": { "type": ["string", "null"] },
-        "priority": { "enum": ["LOW", "NORMAL", "HIGH", "EMERGENCY"] },
+        "priority": { "$ref": "#/$defs/MaintenancePriority" },
         "triggerKind": { "enum": ["RULE", "TIME_BASED", "RUNTIME_BASED", "CYCLE_BASED", "EVENT_BASED", "MANUAL", "CORRECTIVE"] },
+        "outcome": { "$ref": "#/$defs/RecommendationOutcome" },
+        "source": { "enum": ["RULE", "MANUAL", "AI_ASSISTED"] },
+        "path": { "enum": ["EQUIPMENT_MAINTENANCE", "INSPECTION", "INSTRUMENTATION", "MONITORING"] },
+        "approver": { "enum": ["MAINTENANCE_SUPERVISOR", "HVAC_ENGINEER"] },
+        "parentRecommendationId": { "type": ["string", "null"] },
+        "supersedes": { "type": "array", "items": { "type": "string" } },
+        "dueBy": { "type": ["string", "null"], "format": "date-time" },
         "basisSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "explanation": { "type": "string" }
       }
     },
+    "MaintenancePriority": { "enum": ["ROUTINE", "LOW", "MEDIUM", "HIGH", "EMERGENCY"] },
+    "RecommendationOutcome": { "enum": ["CONTINUE_MONITORING", "MANUAL_INSPECTION", "PLANNED_MAINTENANCE", "URGENT_MAINTENANCE", "ENGINEERING_REVIEW", "CRITICAL_ESCALATION"] },
+    "MaintenanceRecommendationDecided": {
+      "description": "A person (or, for a critical escalation the tenant allowed, the policy) decided a recommendation. FSM work-order creation (Milestone 5) follows APPROVED.",
+      "type": "object", "required": ["recommendationId", "assetId", "decision", "decidedBy", "decidedAt", "outcome", "priority", "automatic"], "additionalProperties": false,
+      "properties": {
+        "recommendationId": { "type": "string" }, "assetId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] },
+        "decision": { "enum": ["APPROVED", "REJECTED", "INSPECTION_REQUESTED"] },
+        "decidedBy": { "type": "string" }, "decidedAt": { "type": "string", "format": "date-time" },
+        "outcome": { "$ref": "#/$defs/RecommendationOutcome" },
+        "priority": { "$ref": "#/$defs/MaintenancePriority" },
+        "requirementVersionId": { "type": ["string", "null"] },
+        "automatic": { "type": "boolean" },
+        "inspectionRecommendationId": { "type": ["string", "null"] }
+      },
+      "if": { "properties": { "decision": { "const": "INSPECTION_REQUESTED" } } },
+      "then": { "required": ["inspectionRecommendationId"], "properties": { "inspectionRecommendationId": { "type": "string" } } }
+    },
+    "MaintenanceRecommendationWithdrawn": {
+      "type": "object", "required": ["recommendationId", "assetId", "status", "reason", "closedAt"], "additionalProperties": false,
+      "properties": {
+        "recommendationId": { "type": "string" }, "assetId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] },
+        "status": { "enum": ["SUPERSEDED", "EXPIRED"] },
+        "reason": { "type": "string", "minLength": 1 },
+        "supersededById": { "type": ["string", "null"] },
+        "closedAt": { "type": "string", "format": "date-time" }
+      },
+      "if": { "properties": { "status": { "const": "SUPERSEDED" } } },
+      "then": { "required": ["supersededById"], "properties": { "supersededById": { "type": "string" } } }
+    },
     "WorkOrderCreated": {
+      "description": "An FSM work order now addresses the recommendation: created by assurance (CREATED), made in the FSM and linked by a person (LINKED_EXISTING), or an open one already covering the same condition (COVERED, Phase 4 M5).",
       "type": "object", "required": ["recommendationId", "assuranceRecordId", "fsm", "fsmJobId"], "additionalProperties": false,
       "properties": {
         "recommendationId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
         "fsm": { "enum": ["HVACTOR", "EXTERNAL"] },
         "fsmJobId": { "type": "string" }, "fsmJobNumber": { "type": ["string", "null"] },
-        "fsmWorkOrderId": { "type": ["string", "null"] }
+        "fsmWorkOrderId": { "type": ["string", "null"] },
+        "requestId": { "type": "string" }, "linkId": { "type": "string" },
+        "assetId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] },
+        "kind": { "enum": ["CREATED", "LINKED_EXISTING", "COVERED"] },
+        "coverReason": { "enum": ["SAME_RECOMMENDATION", "SAME_ANOMALY", "SAME_CONDITION", null] },
+        "workflow": { "enum": ["AUTOMATIC", "APPROVAL", "MANUAL"] },
+        "fsmStatus": { "$ref": "#/$defs/FsmJobStatus" },
+        "fsmPriority": { "enum": ["LOW", "NORMAL", "HIGH", "EMERGENCY", null] }
+      }
+    },
+    "FsmJobStatus": { "description": "The HVACtor FSM job status, unchanged.", "enum": ["PENDING", "SCHEDULED", "EN_ROUTE", "ON_SITE", "COMPLETED", "INVOICED", "PAID", "CANCELLED", "ON_HOLD"] },
+    "WorkOrderStatusChanged": {
+      "description": "What the FSM says about a linked job changed (status, assignment, schedule, priority, completion), as synchronised by polling or a push from the FSM. WORK_COMPLETED is the FSM's word: it never means the equipment recovered.",
+      "type": "object", "required": ["linkId", "assetId", "fsm", "fsmJobId", "fsmStatus", "phase", "changes", "source", "observedAt", "followUpRequired"], "additionalProperties": false,
+      "properties": {
+        "linkId": { "type": "string" }, "requestId": { "type": ["string", "null"] },
+        "recommendationId": { "type": ["string", "null"] }, "anomalyId": { "type": ["string", "null"] }, "assetId": { "type": "string" },
+        "coveredAnomalyIds": { "description": "Anomalies of other recommendations this job covers (same condition).", "type": "array", "items": { "type": "string" } },
+        "assuranceRecordId": { "type": "string" },
+        "fsm": { "enum": ["HVACTOR", "EXTERNAL"] }, "fsmJobId": { "type": "string" }, "fsmJobNumber": { "type": ["string", "null"] },
+        "fsmStatus": { "$ref": "#/$defs/FsmJobStatus" },
+        "phase": { "enum": ["AWAITING_DISPATCH", "SCHEDULED", "UNDER_MAINTENANCE", "ON_HOLD", "WORK_COMPLETED", "CANCELLED"] },
+        "changes": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "required": ["kind"], "additionalProperties": false,
+            "properties": { "kind": { "enum": ["STATUS", "ASSIGNMENT", "SCHEDULE", "PRIORITY", "COMPLETED_AT", "JOB_MISSING"] }, "from": {}, "to": {} }
+          }
+        },
+        "source": { "enum": ["POLL", "PUSH"] },
+        "observedAt": { "type": "string", "format": "date-time" },
+        "followUpRequired": { "type": "boolean" },
+        "record": {
+          "description": "The assurance record's own statuses when the FSM reports the work completed: inspection and verification are judged there, not by the FSM.",
+          "type": ["object", "null"], "additionalProperties": false,
+          "properties": { "executionStatus": { "type": "string" }, "verificationStatus": { "type": "string" }, "assuranceStatus": { "type": "string" } }
+        }
       }
     },
     "InspectionCompleted": {
@@ -140,6 +303,9 @@
         "inspectionId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
         "procedureVersionId": { "type": "string" }, "submittedBy": { "type": "string" },
         "submittedAt": { "type": "string", "format": "date-time" },
+        "assetId": { "type": "string" }, "recordNumber": { "type": "string" }, "recommendationId": { "type": ["string", "null"] },
+        "anomalyIds": { "type": "array", "items": { "type": "string" }, "description": "Phase 4 M6: the recommendation's anomaly and the anomalies whose work orders this record covers." },
+        "workOrderLinkId": { "type": ["string", "null"] }, "fsmJobNumber": { "type": ["string", "null"] },
         "missingRequiredSteps": { "type": "array", "items": { "type": "string" } }
       }
     },
@@ -174,6 +340,9 @@
       "properties": {
         "assuranceRecordId": { "type": "string" },
         "verificationStatus": { "enum": ["VERIFIED", "REJECTED", "INCOMPLETE"] },
+        "assetId": { "type": "string" }, "recordNumber": { "type": "string" }, "recommendationId": { "type": ["string", "null"] },
+        "anomalyIds": { "type": "array", "items": { "type": "string" }, "description": "Phase 4 M6: the recommendation's anomaly and the anomalies whose work orders this record covers." },
+        "workOrderLinkId": { "type": ["string", "null"] }, "fsmJobNumber": { "type": ["string", "null"] },
         "reviewedBy": { "type": "string" }, "reviewedAt": { "type": "string", "format": "date-time" },
         "comment": { "type": ["string", "null"] }
       }
@@ -192,6 +361,41 @@
           }
         },
         "snapshotSha256": { "type": ["string", "null"] }
+      }
+    },
+    "PostMaintenanceOutcome": { "enum": ["APPARENTLY_RECOVERED", "PERSISTS", "RECURRING", "INSUFFICIENT_DATA", "NOT_OBSERVABLE"] },
+    "PostMaintenanceMonitoringStarted": {
+      "description": "Phase 4 M6: monitoring of an anomaly after its maintenance started (brief §15).",
+      "type": "object", "required": ["sessionId", "anomalyId", "assetId", "assuranceRecordId", "trigger", "maintenanceCompletedAt", "status"], "additionalProperties": false,
+      "properties": {
+        "sessionId": { "type": "string" }, "anomalyId": { "type": "string" }, "assetId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
+        "recommendationId": { "type": ["string", "null"] }, "workOrderLinkId": { "type": ["string", "null"] },
+        "trigger": { "enum": ["FSM_COMPLETED", "INSPECTION_SUBMITTED"] },
+        "maintenanceCompletedAt": { "type": "string", "format": "date-time" },
+        "status": { "enum": ["AWAITING_POLICY", "OBSERVING", "CONCLUDED"] },
+        "windowEndsAt": { "type": ["string", "null"], "format": "date-time" },
+        "policyVersion": { "type": ["integer", "null"] }
+      }
+    },
+    "PostMaintenanceObservationCompleted": {
+      "description": "Phase 4 M6: what monitoring observed about the original condition after maintenance. An observation, never a maintenance outcome.",
+      "type": "object", "required": ["sessionId", "anomalyId", "assetId", "assuranceRecordId", "outcome", "concludedAt", "reasons"], "additionalProperties": false,
+      "properties": {
+        "sessionId": { "type": "string" }, "anomalyId": { "type": "string" }, "assetId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
+        "outcome": { "$ref": "#/$defs/PostMaintenanceOutcome" },
+        "concludedAt": { "type": "string", "format": "date-time" },
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "counts": { "type": ["object", "null"] }, "recurrenceAnomalyId": { "type": ["string", "null"] }, "policyVersion": { "type": ["integer", "null"] }
+      }
+    },
+    "AnomalyRecurrenceDetected": {
+      "description": "Phase 4 M6: a condition was raised again after maintenance of an earlier occurrence.",
+      "type": "object", "required": ["recurrenceId", "anomalyId", "maintainedAnomalyId", "assetId", "assuranceRecordId", "maintenanceCompletedAt", "detectedAt", "intervalSeconds", "withinWindow"], "additionalProperties": false,
+      "properties": {
+        "recurrenceId": { "type": "string" }, "anomalyId": { "type": "string" }, "maintainedAnomalyId": { "type": "string" }, "assetId": { "type": "string" },
+        "assuranceRecordId": { "type": "string" }, "sessionId": { "type": "string" },
+        "maintenanceCompletedAt": { "type": "string", "format": "date-time" }, "detectedAt": { "type": "string", "format": "date-time" },
+        "intervalSeconds": { "type": "integer", "minimum": 0 }, "withinWindow": { "type": ["boolean", "null"] }, "occurrence": { "type": "integer" }
       }
     }
   }

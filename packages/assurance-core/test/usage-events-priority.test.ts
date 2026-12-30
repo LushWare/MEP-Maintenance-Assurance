@@ -136,7 +136,7 @@ describe('occupancy from schedules', () => {
 
 describe('context-aware priority', () => {
   it('severity gives the base; criticality only raises it, with reasons', () => {
-    expect(recommendationPriority({ severity: 'WARNING' }).priority).toBe('NORMAL');
+    expect(recommendationPriority({ severity: 'WARNING' }).priority).toBe('MEDIUM');
     expect(recommendationPriority({ severity: 'WARNING' }).reasons.join()).toContain('not assessed');
     expect(recommendationPriority({ severity: 'WARNING', assetCriticality: 'HIGH' }).priority).toBe('HIGH');
     expect(recommendationPriority({ severity: 'CRITICAL', assetCriticality: 'HIGH' }).priority).toBe('HIGH');
@@ -144,7 +144,7 @@ describe('context-aware priority', () => {
     expect(recommendationPriority({ severity: 'INFO', assetCriticality: 'LOW', areaCriticality: 'MEDIUM' }).priority).toBe('LOW');
     expect(recommendationPriority({ severity: 'CRITICAL', assetCriticality: 'LOW' }).priority).toBe('HIGH');
     const r = recommendationPriority({ severity: 'INFO', assetCriticality: 'MEDIUM', areaCriticality: 'CRITICAL' });
-    expect(r).toEqual({ priority: 'NORMAL', reasons: ['INFO severity: LOW', 'served area criticality CRITICAL: raised LOW → NORMAL'] });
+    expect(r).toEqual({ priority: 'MEDIUM', reasons: ['INFO severity: LOW', 'served area criticality CRITICAL: raised LOW → MEDIUM'] });
   });
   it('trigger kind follows the rule type', () => {
     expect(triggerKindForRule('EVENT_BASED')).toBe('EVENT_BASED');

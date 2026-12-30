@@ -127,7 +127,15 @@ export type Operand =
   | { input: string }
   | { limit: { parameterKey?: string; level: LimitLevel } }
   | { setting: string }
-  | { constant: { value: number | string | boolean; unit?: string; rationale: string } };
+  | { constant: { value: number | string | boolean; unit?: string; rationale: string } }
+  /** A statistic of the asset's APPROVED baseline for the parameter (Phase 4). */
+  | { baseline: { parameterKey?: string; statistic: BaselineStatistic } };
+
+/** Statistics a baseline records (equipment_baselines.statistics). */
+export const BASELINE_STATISTICS = ['mean', 'stdDev', 'min', 'max', 'p05', 'p50', 'p95'] as const;
+export type BaselineStatistic = (typeof BASELINE_STATISTICS)[number];
+export const BASELINE_KINDS = ['COMMISSIONING', 'POST_MAINTENANCE', 'HISTORICAL'] as const;
+export type BaselineKind = (typeof BASELINE_KINDS)[number];
 
 export type Condition =
   | { all: Condition[] }
@@ -136,6 +144,10 @@ export type Condition =
   | { compare: { left: Operand; op: Comparator; right: Operand } }
   | { outsideRange: { input: string; low: Operand; high: Operand } }
   | { trend: { input: string; windowSeconds: number; minSamples: number; op: Comparator; right: Operand } }
+  /** Change over the window from a least-squares fit: end minus start (ABSOLUTE) or relative to the start (PERCENT). */
+  | { change: { input: string; method: 'ABSOLUTE' | 'PERCENT'; windowSeconds: number; minSamples: number; op: Comparator; right: Operand } }
+  /** The input's value against the approved baseline mean: in standard deviations, percent or input units. */
+  | { deviation: { input: string; measure: 'SIGMA' | 'PERCENT' | 'ABSOLUTE'; direction: 'ABOVE' | 'BELOW' | 'EITHER'; op: Comparator; right: Operand } }
   | { elapsedSince: { requirementKey: string; unit: 'days' | 'hours'; op: Comparator; right: Operand } }
   | { runtimeSince: { requirementKey: string; op: Comparator; right: Operand } }
   | { cyclesSince: { requirementKey: string; parameterKey?: string; op: Comparator; right: Operand } }
@@ -154,17 +166,204 @@ export type TriggerKind = 'RULE' | 'TIME_BASED' | 'RUNTIME_BASED' | 'CYCLE_BASED
 
 export type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
 
+// ---------------------------------------------------------------- anomaly classification (Phase 4)
+
+/** What kind of condition an anomaly describes. Instrumentation categories are never raised by rules. */
+export const ANOMALY_CATEGORIES = [
+  'TEMPERATURE', 'HUMIDITY', 'PRESSURE', 'DIFFERENTIAL_PRESSURE', 'VIBRATION', 'ELECTRICAL', 'FLOW',
+  'PERFORMANCE_DEGRADATION', 'OPERATING_BEHAVIOUR', 'MAINTENANCE_DUE', 'EQUIPMENT_EVENT',
+  'SENSOR_FAULT', 'COMMUNICATION_FAULT', 'DATA_QUALITY', 'UNKNOWN_CONDITION',
+] as const;
+export type AnomalyCategory = (typeof ANOMALY_CATEGORIES)[number];
+export type InstrumentationCategory = Extract<AnomalyCategory, 'SENSOR_FAULT' | 'COMMUNICATION_FAULT' | 'DATA_QUALITY'>;
+export const INSTRUMENTATION_CATEGORIES: readonly InstrumentationCategory[] = ['SENSOR_FAULT', 'COMMUNICATION_FAULT', 'DATA_QUALITY'];
+export type RuleAnomalyCategory = Exclude<AnomalyCategory, InstrumentationCategory>;
+
+export const DETECTION_METHODS = [
+  'THRESHOLD', 'TREND', 'BASELINE', 'MULTI_PARAMETER', 'STATISTICAL', 'CONDITION', 'MAINTENANCE_SCHEDULE', 'EVENT', 'SENSOR_HEALTH',
+] as const;
+export type DetectionMethod = (typeof DETECTION_METHODS)[number];
+export type RuleDetectionMethod = Exclude<DetectionMethod, 'SENSOR_HEALTH'>;
+
+/** How far an anomaly can be relied on, from the evidence behind it (assurance-core confidence.ts). */
+export const CONFIDENCE_LEVELS = ['HIGH', 'MEDIUM', 'LOW'] as const;
+export type ConfidenceLevel = (typeof CONFIDENCE_LEVELS)[number];
+
+/** A person's judgement of an anomaly; FALSE_POSITIVE dismisses it. */
+export const ANOMALY_REVIEW_OUTCOMES = ['CONFIRMED', 'FALSE_POSITIVE', 'INCONCLUSIVE'] as const;
+export type AnomalyReviewOutcome = (typeof ANOMALY_REVIEW_OUTCOMES)[number];
+
+// ------------------------------------------------------------------ condition alerts (Phase 4, Milestone 3)
+
+/**
+ * Alert status. Assignment and escalation are attributes of an alert, not statuses: an alert can be
+ * assigned and escalated at once. The lifecycle stage shown to users is derived (alertStage).
+ */
+export const ALERT_STATUSES = ['OPEN', 'ACKNOWLEDGED', 'RESOLVED', 'CLOSED'] as const;
+export type AlertStatus = (typeof ALERT_STATUSES)[number];
+/** Lifecycle stage for display, derived from status, assignment and escalation. */
+export const ALERT_STAGES = ['NEW', 'ACKNOWLEDGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'CLOSED'] as const;
+export type AlertStage = (typeof ALERT_STAGES)[number];
+/** What the alert is about, from the anomaly's category and detection method. */
+export const ALERT_KINDS = ['EQUIPMENT', 'TREND', 'SENSOR', 'COMMUNICATION', 'MAINTENANCE_DUE'] as const;
+export type AlertKind = (typeof ALERT_KINDS)[number];
+/** Why an alert was resolved. None of these is a maintenance success unless it says so. */
+export const ALERT_RESOLUTIONS = ['CONDITION_CLEARED', 'INSTRUMENTATION_RESTORED', 'DISMISSED_FALSE_POSITIVE', 'RESOLVED_BY_MAINTENANCE'] as const;
+export type AlertResolution = (typeof ALERT_RESOLUTIONS)[number];
+export const ALERT_NOTIFICATION_KINDS = ['INITIAL', 'REMINDER', 'ESCALATION', 'SEVERITY_RAISED', 'ASSIGNMENT', 'RECOVERY'] as const;
+export type AlertNotificationKind = (typeof ALERT_NOTIFICATION_KINDS)[number];
+/** Roles that can receive and act on condition alerts. */
+export const ALERT_HANDLER_ROLES = ['MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER'] as const;
+/** Roles an alert can be assigned to (as a person holding the role, or as a role queue). */
+export const ALERT_ASSIGNABLE_ROLES = ['TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER'] as const;
+export type AlertRole = 'TECHNICIAN' | 'MAINTENANCE_SUPERVISOR' | 'HVAC_ENGINEER' | 'FACILITY_MANAGER';
+
+/**
+ * A tenant's notification policy for one severity. These are operational choices of the tenant
+ * (who is told, how often), not engineering values; nothing is assumed when a value is absent:
+ * no reminder interval means no reminders, no escalation steps means no automatic escalation,
+ * no suppression window means every new occurrence notifies.
+ */
+export interface AlertSeverityPolicy {
+  /** Who receives the initial notification (and reminders while unassigned). */
+  notifyRoles: AlertRole[];
+  /** Repeat a reminder at this interval while the alert is unresolved. */
+  reminderIntervalSeconds?: number | null;
+  /** Do not notify a new occurrence of the same rule on the same asset when the previous alert resolved this recently (flapping). */
+  suppressRepeatWithinSeconds?: number | null;
+  /** Automatic escalation while the alert is not acknowledged: step n applies afterSeconds after the alert was created. */
+  escalation?: { afterSeconds: number; notifyRoles: AlertRole[] }[];
+}
+export interface AlertPolicyDocument {
+  severities: Partial<Record<Severity, AlertSeverityPolicy>>;
+}
+
+// ---------------------------------------------------------------- maintenance recommendations (Phase 4 M4)
+
+/**
+ * What the engine recommends doing about a condition (brief §10.3), in rising order of
+ * intervention. ENGINEERING_REVIEW and CRITICAL_ESCALATION hand the decision to people
+ * immediately; none of the outcomes ever commands equipment.
+ */
+export const RECOMMENDATION_OUTCOMES = [
+  'CONTINUE_MONITORING',
+  'MANUAL_INSPECTION',
+  'PLANNED_MAINTENANCE',
+  'URGENT_MAINTENANCE',
+  'ENGINEERING_REVIEW',
+  'CRITICAL_ESCALATION',
+] as const;
+export type RecommendationOutcome = (typeof RECOMMENDATION_OUTCOMES)[number];
+
+/** Who wrote the recommendation: an approved rule's outcome, a person, or a person helped by a cited knowledge answer. */
+export const RECOMMENDATION_SOURCES = ['RULE', 'MANUAL', 'AI_ASSISTED'] as const;
+export type RecommendationSource = (typeof RECOMMENDATION_SOURCES)[number];
+
+/**
+ * What the recommended work is about. INSTRUMENTATION: the sensor or its communication, never
+ * the equipment (a sensor fault says nothing about the equipment's condition).
+ */
+export const RECOMMENDATION_PATHS = ['EQUIPMENT_MAINTENANCE', 'INSPECTION', 'INSTRUMENTATION', 'MONITORING'] as const;
+export type RecommendationPath = (typeof RECOMMENDATION_PATHS)[number];
+
+/** Maintenance priority (brief §11). Separate from anomaly severity by design. */
+export const MAINTENANCE_PRIORITIES = ['ROUTINE', 'LOW', 'MEDIUM', 'HIGH', 'EMERGENCY'] as const;
+export type MaintenancePriority = (typeof MAINTENANCE_PRIORITIES)[number];
+
+export const RECOMMENDATION_STATUSES = ['PROPOSED', 'INSPECTION_REQUESTED', 'APPROVED', 'REJECTED', 'WORK_ORDER_CREATED', 'SUPERSEDED', 'EXPIRED'] as const;
+export type RecommendationStatus = (typeof RECOMMENDATION_STATUSES)[number];
+
+/** Who must decide a recommendation. */
+export type RecommendationApprover = 'MAINTENANCE_SUPERVISOR' | 'HVAC_ENGINEER';
+
+/**
+ * A tenant's recommendation policy (versioned, recommendation_policies). Organisational
+ * choices only: it holds no engineering value. Every field is optional; what is left out
+ * falls back to the defaults documented in maintenance-recommendation-engine.md.
+ */
+export interface RecommendationPolicyDocument {
+  /** Outcome for a rule anomaly by severity, before the adjustments below. */
+  outcomeBySeverity?: Partial<Record<Severity, RecommendationOutcome>>;
+  /** Outcome when the evidence confidence is LOW and the base outcome is maintenance. NONE keeps the base. */
+  lowConfidenceOutcome?: 'MANUAL_INSPECTION' | 'ENGINEERING_REVIEW' | 'NONE';
+  /** A CRITICAL anomaly on equipment (or served areas) assessed CRITICAL escalates. */
+  escalateCriticalOnCriticalEquipment?: boolean;
+  /** A recurring condition (occurrence > 1) is inspected rather than only monitored. */
+  inspectRecurringConditions?: boolean;
+  /** Propose an instrumentation check for sensor and communication anomalies. */
+  instrumentation?: 'PROPOSE' | 'NONE';
+  priority?: {
+    raiseOnDeterioration?: boolean;
+    raiseOnRecurrence?: boolean;
+    /** Lowering is opt-in: a verified-available standby may lower a non-critical priority one level. */
+    redundancyLowersPriority?: boolean;
+  };
+  /** Execution timeframe in seconds by priority. No default: without it no due date is set. */
+  timeframes?: Partial<Record<MaintenancePriority, number>>;
+  /** Outcomes approved without a person when the basis has no gaps. Only CRITICAL_ESCALATION is accepted. */
+  autoApprove?: RecommendationOutcome[];
+}
+
+// ------------------------------------------------------------------ FSM integration (Phase 4 M5)
+
+/**
+ * How an approved recommendation becomes an FSM work order (brief §12.2).
+ * AUTOMATIC: created as soon as the recommendation is approved.
+ * APPROVAL: a creation request waits for a maintenance supervisor or facility manager.
+ * MANUAL: a person starts the creation from the recommendation.
+ */
+export const WORK_ORDER_WORKFLOWS = ['AUTOMATIC', 'APPROVAL', 'MANUAL'] as const;
+export type WorkOrderWorkflow = (typeof WORK_ORDER_WORKFLOWS)[number];
+
+/** A work-order creation request. The FSM job's own status lives on the link, never here. */
+export const WORK_ORDER_REQUEST_STATUSES = ['PENDING_APPROVAL', 'QUEUED', 'CREATED', 'LINKED', 'FAILED', 'REJECTED', 'CANCELLED'] as const;
+export type WorkOrderRequestStatus = (typeof WORK_ORDER_REQUEST_STATUSES)[number];
+
+/** The HVACtor FSM job statuses, unchanged (job-service JobStatus on origin/main). */
+export const FSM_JOB_STATUSES = ['PENDING', 'SCHEDULED', 'EN_ROUTE', 'ON_SITE', 'COMPLETED', 'INVOICED', 'PAID', 'CANCELLED', 'ON_HOLD'] as const;
+export type FsmJobStatus = (typeof FSM_JOB_STATUSES)[number];
+/** The HVACtor FSM job priorities (job-service JobPriority). */
+export const FSM_JOB_PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'EMERGENCY'] as const;
+export type FsmJobPriority = (typeof FSM_JOB_PRIORITIES)[number];
+
+/** What a person decided after the FSM cancelled (or lost) a work order. */
+export const WORK_ORDER_FOLLOW_UPS = ['NEW_WORK_ORDER', 'NO_FURTHER_WORK'] as const;
+export type WorkOrderFollowUp = (typeof WORK_ORDER_FOLLOW_UPS)[number];
+
+/**
+ * A tenant's FSM integration settings (versioned, fsm_integration_settings). Organisational
+ * choices only. Where the FSM is and its service secret are deployment configuration, never here.
+ */
+export interface FsmIntegrationSettingsDocument {
+  /** false: no work order is created or synchronised; recommendations stay as they are. */
+  enabled: boolean;
+  /** The tenant's company id in the FSM (the company_id claim of the FSM service token). */
+  fsmCompanyId: string;
+  creation: {
+    /** Workflow for outcomes not listed in byOutcome. */
+    default: WorkOrderWorkflow;
+    byOutcome?: Partial<Record<RecommendationOutcome, WorkOrderWorkflow>>;
+  };
+  /** FSM job type for the jobs created (job-service jobTypeId). Optional. */
+  jobTypeId?: string;
+}
+
+/** Operating state, coarser than the template's operating modes; UNKNOWN is never treated as stopped. */
+export type OperatingState = 'RUNNING' | 'STARTING' | 'STOPPING' | 'STOPPED' | 'STANDBY' | 'MAINTENANCE' | 'UNKNOWN';
+
 export type ContextAttribute =
   | 'asset.criticality' | 'area.criticality' | 'area.profileType' | 'facility.facilityType' | 'schedule.occupancyState';
 
 export interface RuleInput {
   alias: string;
   parameterKey: string;
-  aggregation: 'LATEST' | 'AVG' | 'MIN' | 'MAX';
+  aggregation: 'LATEST' | 'AVG' | 'MIN' | 'MAX' | 'EWMA';
   windowSeconds?: number;
   maxAgeSeconds: number;
   minSamples?: number;
   acceptUncertainQuality?: boolean;
+  /** EWMA only: span in samples; smoothing factor 2 / (span + 1). */
+  ewmaSpanSamples?: number;
 }
 
 export interface EngineeringRule {
@@ -188,6 +387,10 @@ export interface EngineeringRule {
   persistence?: { forSeconds: number };
   clearCondition?: Condition;
   severity: Severity;
+  /** Graded severity within one rule; the highest TRUE level applies (Phase 4). */
+  escalation?: { severity: Exclude<Severity, 'INFO'>; condition: Condition; label?: string }[];
+  /** Explicit classification; derived from the rule when absent (assurance-core detection.ts). */
+  classification?: { category?: RuleAnomalyCategory; detectionMethod?: RuleDetectionMethod };
   outcome: {
     anomalyType: string;
     recommendedAction: string;
@@ -469,4 +672,52 @@ export interface KnowledgeItemDoc {
   parameterKeys?: string[];
   sourcesNeeded?: string[];
   links?: KnowledgeLinkDoc[];
+}
+
+// ---------------------------------------------------------------- Phase 4 M6: post-maintenance monitoring
+
+/**
+ * What monitoring after maintenance observed about the original condition (brief §15). Never a
+ * maintenance outcome: Phase 3 verification and (Phase 5) outcome assurance judge success.
+ */
+export const POST_MAINTENANCE_OUTCOMES = [
+  /** Evaluated often enough, and the original condition was not seen again in the window. */
+  'APPARENTLY_RECOVERED',
+  /** The original condition was still observed after the maintenance was completed. */
+  'PERSISTS',
+  /** The condition cleared and a new occurrence was raised within the window. */
+  'RECURRING',
+  /** Too few evaluable evaluations in the window (data missing, unit off, sensor faults). */
+  'INSUFFICIENT_DATA',
+  /** Not measured by telemetry (maintenance due, recorded events): the inspection judges it. */
+  'NOT_OBSERVABLE',
+] as const;
+export type PostMaintenanceOutcome = (typeof POST_MAINTENANCE_OUTCOMES)[number];
+
+export const POST_MAINTENANCE_SESSION_STATUSES = ['AWAITING_POLICY', 'OBSERVING', 'CONCLUDED'] as const;
+export type PostMaintenanceSessionStatus = (typeof POST_MAINTENANCE_SESSION_STATUSES)[number];
+
+/** What started the observation: the FSM job reported completed, or the inspection submitted. */
+export const POST_MAINTENANCE_TRIGGERS = ['FSM_COMPLETED', 'INSPECTION_SUBMITTED'] as const;
+export type PostMaintenanceTrigger = (typeof POST_MAINTENANCE_TRIGGERS)[number];
+
+export interface PostMaintenanceWindow {
+  /** How long after the maintenance the condition is observed. At least 60 s. */
+  observationWindowSeconds: number;
+  /** Fewest evaluable evaluations (TRIGGERED or NOT_TRIGGERED) needed for a conclusion. At least 1. */
+  minEvaluations: number;
+  /** Fewest evaluable evaluations as a share of all evaluations in the window (0 to 1). */
+  minEvaluableShare: number;
+  /** A new occurrence within this time after the maintenance is a recurrence after maintenance. 0 = none. */
+  recurrenceWindowSeconds: number;
+}
+
+/**
+ * A tenant's post-maintenance monitoring policy (versioned, post_maintenance_policies). Proposed by
+ * an HVAC engineer and approved by a second one; nothing is observed against an unapproved policy.
+ * No default exists: these are engineering choices.
+ */
+export interface PostMaintenancePolicyDocument extends PostMaintenanceWindow {
+  /** Overrides per equipment type (e.g. AHU, CHW_PUMP). */
+  byEquipmentType?: Record<string, Partial<PostMaintenanceWindow>>;
 }

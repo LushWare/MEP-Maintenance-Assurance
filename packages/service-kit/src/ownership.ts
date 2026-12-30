@@ -28,8 +28,10 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     // raw SQL tables (not Prisma models): telemetry, telemetry_rollups
   ],
   'monitoring-service': [
-    'engineeringRule', 'engineeringRuleVersion', 'ruleEvaluation', 'ruleState', 'anomaly', 'alert',
-    'alertAcknowledgement',
+    'engineeringRule', 'engineeringRuleVersion', 'ruleEvaluation', 'ruleState', 'anomaly', 'anomalyEvent', 'assetConditionState', 'equipmentBaseline', 'alert',
+    'alertAcknowledgement', 'alertEvent', 'alertNotification', 'alertAssignment', 'alertPolicy', 'alertResponder',
+    // Phase 4 M6: post-maintenance monitoring
+    'postMaintenancePolicy', 'postMaintenanceSession', 'maintenanceRecurrence',
   ],
   'assurance-service': [
     'maintenanceRequirement', 'maintenanceRequirementVersion', 'maintenanceProcedure',
@@ -37,6 +39,10 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     'inspectionInstance', 'inspectionResponse', 'inspectionMeasurement', 'inspectionFinding', 'inspectionSyncBatch', 'clarificationRequest',
     'evidenceItem', 'verificationEvaluation', 'assuranceRecordEvent', 'assuranceReport',
     'measurementInstrument',
+    // Phase 4 M4: recommendation engine
+    'recommendationEvent', 'recommendationPolicy',
+    // Phase 4 M5: FSM integration
+    'workOrderRequest', 'workOrderEvent', 'fsmIntegrationSettings',
   ],
 };
 

@@ -29,9 +29,9 @@
 | IoT | gateways, devices, data_points, sensor_configurations, sensor_mappings, sensor_calibrations, measurement_instruments, telemetry_ingest_batches, device_status_events, **telemetry**, **telemetry_rollups** |
 | Context | context_profiles, environmental_requirements, operating_schedules, operating_schedule_rules, operating_schedule_exceptions, criticality_assessments |
 | Knowledge | knowledge_items, knowledge_item_sources, knowledge_links, engineering_document_versions (doc 22); failure_modes, failure_symptoms, failure_mode_symptoms, corrective_actions (unused, ADR-029) (+ optional knowledge_chunks) |
-| Rules and monitoring | engineering_rules, engineering_rule_versions, rule_evaluations, rule_states, anomalies, alerts, alert_acknowledgements |
-| Maintenance | maintenance_requirements, maintenance_requirement_versions, maintenance_procedures, maintenance_procedure_versions, maintenance_recommendations |
-| Assurance cycle | assurance_records, fsm_work_order_links, inspection_instances, inspection_responses, inspection_measurements, inspection_findings, evidence_items, verification_evaluations, assurance_record_events, assurance_reports |
+| Rules and monitoring | engineering_rules, engineering_rule_versions, rule_evaluations, rule_states, anomalies, anomaly_events, asset_condition_states, equipment_baselines, alerts, alert_acknowledgements, alert_events, alert_notifications, alert_assignments, alert_policies, alert_responders, post_maintenance_policies, post_maintenance_sessions, maintenance_recurrences (Phase 4 M6, [post-maintenance-monitoring.md](post-maintenance-monitoring.md)) |
+| Maintenance | maintenance_requirements, maintenance_requirement_versions, maintenance_procedures, maintenance_procedure_versions, maintenance_recommendations, recommendation_events, recommendation_policies |
+| Assurance cycle | assurance_records, fsm_work_order_links, work_order_requests, work_order_events, fsm_integration_settings, inspection_instances, inspection_responses, inspection_measurements, inspection_findings, evidence_items, verification_evaluations, assurance_record_events, assurance_reports |
 | Governance | approvals, configuration_changes, user_assurance_roles, outbox_events, idempotency_keys |
 
 ## 4. Integrity rules in the database (defence in depth)
@@ -48,7 +48,20 @@ The service enforces these too; the database makes them true even for a buggy cl
 | Approvals, record events, configuration changes, verification evaluations, inspection responses and measurements, calibrations, criticality history, evidence are append-only | Trigger `assurance_reject_mutation` |
 | Sealed assurance records cannot change; records are never deleted | Trigger `assurance_guard_sealed_record` |
 | Sealing only in a final status, with snapshot, SHA-256 and sealer | CHECK |
-| One open anomaly per (asset, rule) | Partial unique index |
+| One open anomaly per dedupe key: (asset, rule), or (asset, sensor subject) for instrumentation | Partial unique index |
+| An anomaly has a rule exactly when it is not a SENSOR_HEALTH anomaly; only those use SENSOR_FAULT, COMMUNICATION_FAULT, DATA_QUALITY | CHECK (Phase 4) |
+| Anomalies are never deleted; only state columns change; severity never decreases, detection count never decreases | Trigger `assurance_guard_anomaly` (Phase 4) |
+| Anomaly history is append-only and hash-chained (seq, genesis, SHA-256 format) | Trigger `assurance_reject_mutation` and CHECKs (Phase 4) |
+| A closed anomaly (CLEARED, RESOLVED_BY_MAINTENANCE, DISMISSED) never changes status; a review is never removed or back-dated; DISMISSED needs a FALSE_POSITIVE review; review notes required except for CONFIRMED | Trigger `assurance_guard_anomaly` and CHECKs (Phase 4, Milestone 2) |
+| Occurrence 1 exactly when there is no previous occurrence | CHECK and FK (Phase 4, Milestone 2) |
+| One alert per anomaly; alerts are never deleted; what an alert is about is fixed; status forward only (OPEN → ACKNOWLEDGED → RESOLVED → CLOSED); severity and escalation level never decrease; acknowledgement, resolution and closure are final; closure needs a note; a user or a role queue, not both | Unique index, trigger `assurance_guard_alert`, CHECKs (Phase 4, Milestone 3) |
+| Alert history (hash-chained), notifications, assignments and policy versions are append-only and in the alert's tenant | `assurance_reject_mutation`, `assurance_alert_child_tenant`, CHECKs (Phase 4, Milestone 3) |
+| Recommendations: maintenance outcomes name a requirement; path agrees with outcome; engineering review and AI-assisted content need an engineer; one rule recommendation per anomaly and requirement; what a recommendation is stays fixed; status forward only; decisions final (a requested inspection is decided once, later); closure only by superseding or expiring, with a reason; never deleted; everything referenced is in the tenant | CHECKs, partial unique index, triggers `assurance_guard_recommendation`, `assurance_recommendation_tenant` (Phase 4, Milestone 4) |
+| Recommendation history (hash-chained) and recommendation policy versions are append-only | `assurance_reject_mutation`, `assurance_recommendation_child_tenant`, CHECKs (Phase 4, Milestone 4) |
+| Work-order requests: at most one in flight per recommendation; four-eyes approval, only for the APPROVAL workflow, decided once; a rejection needs a comment; CREATED needs a record and frozen content, LINKED a cover; transitions guarded; identity, record and content fixed once set; attempts never decrease; never deleted; everything referenced in the tenant | Partial unique index, CHECKs, triggers `assurance_guard_work_order_request`, `assurance_work_order_request_tenant`, `assurance_reject_work_order_delete` (Phase 4, Milestone 5) |
+| FSM links: the FSM status is one of the FSM's nine job statuses; a follow-up is decided once, only when required, with who, when and a comment, and closes the link; a closed link stays closed; identity fixed; never deleted | CHECKs, triggers `assurance_guard_work_order_link`, `assurance_work_order_link_tenant` (Phase 4, Milestone 5) |
+| Work-order history (hash-chained) and FSM integration settings versions are append-only | `assurance_reject_mutation`, `assurance_work_order_event_tenant`, CHECKs (Phase 4, Milestone 5) |
+| Baselines are never deleted; only status, approval and supersession change, IN_REVIEW → APPROVED/REJECTED → (APPROVED) SUPERSEDED/RETIRED; the decider differs from the calculator; at most one APPROVED per asset, parameter and mode | Trigger `assurance_guard_baseline`, CHECKs, partial unique index (Phase 4, Milestone 2) |
 | One open sensor mapping per data point and per parameter | Partial unique indexes |
 | Specification "verified" requires verifier, time and source | CHECK |
 | Evidence hash is SHA-256 hex; record number format `MAR-YYYY-NNNNN` | CHECK |

@@ -50,7 +50,7 @@ export async function run({ actors, report: t, source }) {
   const flow = await recommendationToRecord(actors, assetId, REQ);
   t.must(!!flow.rec, 'the event-based rule proposed a bearing inspection');
   t.check(flow.rec.triggerKind === 'EVENT_BASED' && flow.detail.basis?.trigger?.events?.length > 0, 'the recommendation names the event that triggered it', flow.rec.explanation?.split('\n')[1]?.slice(0, 120));
-  t.check(flow.rec.priority !== 'NORMAL' || flow.detail.basis?.priority?.reasons?.length > 0, 'its priority is explained (criticality and severity)', `${flow.rec.priority}: ${flow.detail.basis?.priority?.reasons?.join('; ').slice(0, 120)}`);
+  t.check(flow.rec.priority !== 'MEDIUM' || flow.detail.basis?.priority?.reasons?.length > 0, 'its priority is explained (criticality and severity)', `${flow.rec.priority}: ${flow.detail.basis?.priority?.reasons?.join('; ').slice(0, 120)}`);
   t.must(flow.issued.status === 201, 'the supervisor approves it and issues the work order', `${flow.issued.status} ${ok(flow.issued) ? '' : msg(flow.issued)}`);
   const record = flow.issued.body.record;
 

@@ -1,7 +1,7 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { EngineeringRule } from '@tscrm/assurance-contracts';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { validate, type EngineeringRule } from '@tscrm/assurance-contracts';
 import type { Prisma as P } from '@tscrm/assurance-db';
-import { PrismaService, SERVICE_CONFIG, type Principal, type ServiceConfig } from '@tscrm/service-kit';
+import { documentSha256, PrismaService, SERVICE_CONFIG, type Principal, type ServiceConfig } from '@tscrm/service-kit';
 
 export interface EffectiveRule {
   rule: EngineeringRule;
@@ -30,7 +30,7 @@ export class RulesService {
   async catalogue(companyId: string) {
     const rules = await this.prisma.engineeringRule.findMany({
       where: { OR: [{ companyId: null }, { companyId }] },
-      include: { versions: { orderBy: { createdAt: 'desc' }, select: { id: true, version: true, status: true, effectiveFrom: true, effectiveTo: true, documentSha256: true, createdBy: true, createdAt: true } } },
+      include: { versions: { orderBy: { createdAt: 'desc' }, select: { id: true, version: true, status: true, effectiveFrom: true, effectiveTo: true, documentSha256: true, createdBy: true, createdAt: true, changeNote: true } } },
       orderBy: [{ ruleKey: 'asc' }],
     });
     return rules.map((r) => ({ id: r.id, ruleKey: r.ruleKey, name: r.name, ruleType: r.ruleType, scope: r.companyId ? 'TENANT' : 'PLATFORM', versions: r.versions }));
@@ -85,6 +85,32 @@ export class RulesService {
     return out.sort((a, b) => a.rule.ruleKey.localeCompare(b.rule.ruleKey));
   }
 
+  /**
+   * Every rule that could apply to an equipment type, for detection readiness: the tenant's
+   * approved, effective version when there is one (approved = true), otherwise the newest tenant
+   * or platform version (approved = false). Independent of ALLOW_DRAFT_SIMULATION.
+   */
+  async readinessRules(companyId: string, equipmentType: string, at: Date): Promise<{ rule: EngineeringRule; ruleKey: string; version: string; versionStatus: string; scope: 'TENANT' | 'PLATFORM'; approved: boolean }[]> {
+    const rules = await this.prisma.engineeringRule.findMany({
+      where: { OR: [{ companyId: null }, { companyId }] },
+      include: { versions: { orderBy: { createdAt: 'desc' } } },
+    });
+    const byKey = new Map<string, typeof rules>();
+    for (const r of rules) byKey.set(r.ruleKey, [...(byKey.get(r.ruleKey) ?? []), r]);
+    const out = [];
+    for (const [ruleKey, group] of byKey) {
+      const tenant = group.find((r) => r.companyId === companyId);
+      const platform = group.find((r) => r.companyId === null);
+      const approved = tenant?.versions.find((v) => v.status === 'APPROVED' && v.effectiveFrom && v.effectiveFrom <= at && (!v.effectiveTo || v.effectiveTo > at));
+      const pick = approved ? { r: tenant!, v: approved } : tenant?.versions[0] ? { r: tenant, v: tenant.versions[0] } : platform?.versions[0] ? { r: platform, v: platform.versions[0] } : null;
+      if (!pick) continue;
+      const doc = pick.v.document as unknown as EngineeringRule;
+      if (!doc.applicability.equipmentTypes.includes(equipmentType)) continue;
+      out.push({ rule: doc, ruleKey, version: pick.v.version, versionStatus: pick.v.status, scope: pick.r.companyId ? ('TENANT' as const) : ('PLATFORM' as const), approved: !!approved });
+    }
+    return out.sort((a, b) => a.ruleKey.localeCompare(b.ruleKey));
+  }
+
   /** Tenant copy of the latest platform version, IN_REVIEW, authored by the caller. */
   async adopt(p: Principal, ruleKey: string) {
     const platform = await this.prisma.engineeringRule.findFirst({ where: { companyId: null, ruleKey }, include: { versions: { orderBy: { createdAt: 'desc' }, take: 1 } } });
@@ -98,6 +124,38 @@ export class RulesService {
       if (exists) throw new ConflictException(`Version ${src.version} of ${ruleKey} already adopted (${exists.status})`);
       return tx.engineeringRuleVersion.create({
         data: { ruleId: tenant.id, version: src.version, status: 'IN_REVIEW', document: src.document as P.InputJsonValue, documentSha256: src.documentSha256, createdBy: p.id },
+      });
+    });
+  }
+
+  /**
+   * A tenant version written by an HVAC engineer: a platform rule adjusted for this site (for
+   * example its persistence or windows), or a rule of the tenant's own. The document must be a valid
+   * engineering rule for the same key and type, with a new version number and status DRAFT; the
+   * row is IN_REVIEW and runs only in simulation until a second engineer approves it. Limits and
+   * settings stay references: a rule never carries a number that only an approved value may give.
+   */
+  async propose(p: Principal, ruleKey: string, document: unknown, changeNote: string) {
+    if (!changeNote || changeNote.trim().length < 10) throw new BadRequestException('Say why (10 characters or more), with the engineering basis');
+    const r = validate('engineeringRule', document);
+    if (!r.valid) throw new UnprocessableEntityException({ message: 'Not a valid engineering rule', issues: r.errors.slice(0, 20) });
+    const doc = document as EngineeringRule;
+    if (doc.ruleKey !== ruleKey) throw new BadRequestException(`The document is for ${doc.ruleKey}, not ${ruleKey}`);
+    if (doc.status !== 'DRAFT') throw new BadRequestException('Write the document as DRAFT: approval is recorded on the version, not in the document');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`engineering_rules:${p.companyId}:${ruleKey}`}))`;
+      const platform = await tx.engineeringRule.findFirst({ where: { companyId: null, ruleKey } });
+      const existing = await tx.engineeringRule.findFirst({ where: { companyId: p.companyId, ruleKey } });
+      const known = existing ?? platform;
+      if (known && known.ruleType !== doc.ruleType) throw new BadRequestException(`${ruleKey} is a ${known.ruleType} rule; a ${doc.ruleType} rule needs its own key`);
+      const tenant = existing ?? (await tx.engineeringRule.create({ data: { companyId: p.companyId, ruleKey, name: doc.name, ruleType: doc.ruleType } }));
+      if (await tx.engineeringRuleVersion.findUnique({ where: { ruleId_version: { ruleId: tenant.id, version: doc.version } } })) {
+        throw new ConflictException(`Version ${doc.version} of ${ruleKey} already exists for this tenant`);
+      }
+      const open = await tx.engineeringRuleVersion.findFirst({ where: { ruleId: tenant.id, status: { in: ['IN_REVIEW', 'DRAFT'] } }, select: { version: true } });
+      if (open) throw new ConflictException(`Version ${open.version} of ${ruleKey} is still in review: decide it first`);
+      return tx.engineeringRuleVersion.create({
+        data: { ruleId: tenant.id, version: doc.version, status: 'IN_REVIEW', document: doc as unknown as P.InputJsonValue, documentSha256: documentSha256(doc), createdBy: p.id, changeNote: changeNote.trim() },
       });
     });
   }

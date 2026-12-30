@@ -267,10 +267,107 @@ enum Severity {
   CRITICAL
 }
 
+/// What kind of condition an anomaly describes (Phase 4). SENSOR_FAULT, COMMUNICATION_FAULT and
+/// DATA_QUALITY are instrumentation conditions, raised only by sensor-health detection.
+enum AnomalyCategory {
+  TEMPERATURE
+  HUMIDITY
+  PRESSURE
+  DIFFERENTIAL_PRESSURE
+  VIBRATION
+  ELECTRICAL
+  FLOW
+  PERFORMANCE_DEGRADATION
+  OPERATING_BEHAVIOUR
+  MAINTENANCE_DUE
+  EQUIPMENT_EVENT
+  SENSOR_FAULT
+  COMMUNICATION_FAULT
+  DATA_QUALITY
+  UNKNOWN_CONDITION
+}
+
+enum DetectionMethod {
+  THRESHOLD
+  TREND
+  BASELINE
+  MULTI_PARAMETER
+  STATISTICAL
+  CONDITION
+  MAINTENANCE_SCHEDULE
+  EVENT
+  SENSOR_HEALTH
+}
+
+/// Coarse operating state next to the template operating mode. UNKNOWN is never STOPPED.
+/// Phase 4 M2: what period a baseline describes.
+enum BaselineKind {
+  COMMISSIONING
+  POST_MAINTENANCE
+  HISTORICAL
+}
+
+/// Phase 4 M2: how far an anomaly can be relied on (assurance-core confidence.ts).
+enum ConfidenceLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+/// Phase 4 M2: a person's judgement of an anomaly.
+enum AnomalyReviewOutcome {
+  CONFIRMED
+  FALSE_POSITIVE
+  INCONCLUSIVE
+}
+
+enum OperatingState {
+  RUNNING
+  STARTING
+  STOPPING
+  STOPPED
+  STANDBY
+  MAINTENANCE
+  UNKNOWN
+}
+
 enum AlertStatus {
   OPEN
   ACKNOWLEDGED
   RESOLVED
+  /// Phase 4: a person closed the resolved alert.
+  CLOSED
+}
+
+/// What a condition alert is about (Phase 4, Milestone 3), from the anomaly's category and method.
+enum AlertKind {
+  EQUIPMENT
+  TREND
+  SENSOR
+  COMMUNICATION
+  MAINTENANCE_DUE
+}
+
+/// Why an alert was resolved. Only RESOLVED_BY_MAINTENANCE refers to verified maintenance.
+enum AlertResolution {
+  CONDITION_CLEARED
+  INSTRUMENTATION_RESTORED
+  DISMISSED_FALSE_POSITIVE
+  RESOLVED_BY_MAINTENANCE
+}
+
+enum AlertNotificationKind {
+  INITIAL
+  REMINDER
+  ESCALATION
+  SEVERITY_RAISED
+  ASSIGNMENT
+  RECOVERY
+}
+
+enum AlertNotificationStatus {
+  SENT
+  SUPPRESSED
 }
 
 enum TriggerKind {
@@ -299,15 +396,19 @@ enum AssetEventSource {
   SYSTEM
 }
 
+/// Maintenance priority (brief §11). Separate from anomaly severity. Phase 4 M4: ROUTINE added, NORMAL renamed MEDIUM.
 enum Priority {
+  ROUTINE
   LOW
-  NORMAL
+  MEDIUM
   HIGH
   EMERGENCY
 }
 
 enum RecommendationStatus {
   PROPOSED
+  /// Phase 4 M4: a further inspection was requested before deciding (a linked inspection recommendation carries it).
+  INSPECTION_REQUESTED
   APPROVED
   REJECTED
   WORK_ORDER_CREATED
@@ -315,9 +416,68 @@ enum RecommendationStatus {
   EXPIRED
 }
 
+/// Phase 4 M4: what the engine recommends doing (assurance-core recommendation-engine.ts).
+enum RecommendationOutcome {
+  CONTINUE_MONITORING
+  MANUAL_INSPECTION
+  PLANNED_MAINTENANCE
+  URGENT_MAINTENANCE
+  ENGINEERING_REVIEW
+  CRITICAL_ESCALATION
+}
+
+/// Phase 4 M4: who wrote the recommendation.
+enum RecommendationSource {
+  RULE
+  MANUAL
+  AI_ASSISTED
+}
+
+/// Phase 4 M4: what the recommended work is about. INSTRUMENTATION never means equipment maintenance.
+enum RecommendationPath {
+  EQUIPMENT_MAINTENANCE
+  INSPECTION
+  INSTRUMENTATION
+  MONITORING
+}
+
+/// Phase 4 M4: who must decide a recommendation.
+enum RecommendationApprover {
+  MAINTENANCE_SUPERVISOR
+  HVAC_ENGINEER
+}
+
 enum FsmKind {
   HVACTOR
   EXTERNAL
+}
+
+/// How an approved recommendation becomes an FSM work order (brief §12.2).
+enum WorkOrderWorkflow {
+  AUTOMATIC
+  APPROVAL
+  MANUAL
+}
+
+enum WorkOrderRequestStatus {
+  PENDING_APPROVAL
+  QUEUED
+  CREATED
+  LINKED
+  FAILED
+  REJECTED
+  CANCELLED
+}
+
+/// CREATED: assurance created the job. LINKED_EXISTING: a person linked a job made in the FSM.
+enum FsmLinkKind {
+  CREATED
+  LINKED_EXISTING
+}
+
+enum WorkOrderFollowUp {
+  NEW_WORK_ORDER
+  NO_FURTHER_WORK
 }
 
 enum ExecutionStatus {
@@ -418,6 +578,7 @@ enum ApprovalSubject {
   OUTCOME_RESOLUTION
   KNOWLEDGE_ITEM
   ENGINEERING_DOCUMENT
+  BASELINE
 }
 
 enum ApprovalDecision {
@@ -631,6 +792,8 @@ model Asset {
   records            AssuranceRecord[]
   criticalityHistory CriticalityAssessment[]
   events             AssetEvent[]
+  conditionState     AssetConditionState?
+  baselines          EquipmentBaseline[]
 
   @@unique([companyId, assetTag])
   @@unique([companyId, fsmEquipmentId])
@@ -1480,6 +1643,8 @@ model EngineeringRuleVersion {
   approvalId     String?        @map("approval_id")
   createdBy      String?        @map("created_by")
   createdAt      DateTime       @default(now()) @map("created_at")
+  /// Phase 4 M7: why an engineer wrote this tenant version (null for platform copies and adoptions).
+  changeNote     String?        @map("change_note")
 
   rule        EngineeringRule  @relation(fields: [ruleId], references: [id])
   evaluations RuleEvaluation[]
@@ -1531,56 +1696,306 @@ model RuleState {
 }
 
 model Anomaly {
-  id               String        @id @default(uuid())
-  companyId        String        @map("company_id")
-  assetId          String        @map("asset_id")
-  componentId      String?       @map("component_id")
-  ruleId           String        @map("rule_id")
-  ruleVersionId    String        @map("rule_version_id")
-  /// asset_id:rule_key. Unique while open (partial index in SQL migration).
-  dedupeKey        String        @map("dedupe_key")
-  status           AnomalyStatus @default(ACTIVE)
-  severity         Severity
-  anomalyType      String        @map("anomaly_type")
-  conditionSince   DateTime      @map("condition_since")
-  raisedAt         DateTime      @map("raised_at")
-  lastEvaluatedAt  DateTime      @map("last_evaluated_at")
-  dataUnknownSince DateTime?     @map("data_unknown_since")
-  clearedAt        DateTime?     @map("cleared_at")
-  clearedBy        String?       @map("cleared_by")
-  observed         Json
-  limitsUsed       Json          @map("limits_used")
-  explanation      String
-  createdAt        DateTime      @default(now()) @map("created_at")
-  updatedAt        DateTime      @updatedAt @map("updated_at")
+  id                   String                @id @default(uuid())
+  companyId            String                @map("company_id")
+  assetId              String                @map("asset_id")
+  componentId          String?               @map("component_id")
+  /// Null only for sensor-health (instrumentation) anomalies, which no engineering rule raises (CHECK).
+  ruleId               String?               @map("rule_id")
+  ruleVersionId        String?               @map("rule_version_id")
+  /// asset_id:rule_key, or asset_id:sensor:<subject> for instrumentation. Unique while open (partial index in SQL migration).
+  dedupeKey            String                @map("dedupe_key")
+  status               AnomalyStatus         @default(ACTIVE)
+  /// Current severity; escalation within a rule can raise it, never lower it automatically (trigger).
+  severity             Severity
+  anomalyType          String                @map("anomaly_type")
+  category             AnomalyCategory
+  detectionMethod      DetectionMethod       @map("detection_method")
+  /// Every parameter the detection read.
+  parameterKeys        String[]              @default([]) @map("parameter_keys")
+  /// Instrumentation subject, e.g. point:<dataPointId>:STALE or gateway:<id>:COMMUNICATION_LOST.
+  subjectKey           String?               @map("subject_key")
+  /// How category and method were reached (explicit on the rule, or derived).
+  classificationBasis  String?               @map("classification_basis")
+  operatingMode        String?               @map("operating_mode")
+  operatingState       OperatingState?       @map("operating_state")
+  /// Engineering interpretation and next action as stated by the rule (or the sensor-health policy) at detection.
+  interpretation       String?
+  recommendedAction    String?               @map("recommended_action")
+  conditionSince       DateTime              @map("condition_since")
+  raisedAt             DateTime              @map("raised_at")
+  lastEvaluatedAt      DateTime              @map("last_evaluated_at")
+  /// Evaluations that found the condition while the anomaly was open (1 = the raising one).
+  detectionCount       Int                   @default(1) @map("detection_count")
+  lastDetectedAt       DateTime?             @map("last_detected_at")
+  dataUnknownSince     DateTime?             @map("data_unknown_since")
+  clearedAt            DateTime?             @map("cleared_at")
+  clearedBy            String?               @map("cleared_by")
+  /// Confidence of the newest detection, with the factors behind it (Phase 4 M2).
+  confidence           ConfidenceLevel?
+  confidenceFactors    Json?                 @map("confidence_factors")
+  /// Review by an engineer or supervisor; FALSE_POSITIVE dismisses the anomaly (notes required, CHECK).
+  reviewOutcome        AnomalyReviewOutcome? @map("review_outcome")
+  reviewedBy           String?               @map("reviewed_by")
+  reviewedAt           DateTime?             @map("reviewed_at")
+  reviewNotes          String?               @map("review_notes")
+  /// Recurrence: the previous anomaly with the same dedupe key, and this one's occurrence number (fixed at detection).
+  previousOccurrenceId String?               @map("previous_occurrence_id")
+  occurrence           Int                   @default(1)
+  /// Evidence at detection: immutable (trigger). latest_observed is the newest evaluation's values.
+  observed             Json
+  limitsUsed           Json                  @map("limits_used")
+  latestObserved       Json?                 @map("latest_observed")
+  explanation          String
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
 
-  asset           Asset                       @relation(fields: [assetId], references: [id])
-  rule            EngineeringRule             @relation(fields: [ruleId], references: [id])
-  alerts          Alert[]
-  recommendations MaintenanceRecommendation[]
+  asset                   Asset                       @relation(fields: [assetId], references: [id])
+  rule                    EngineeringRule?            @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  alerts                  Alert[]
+  recommendations         MaintenanceRecommendation[]
+  events                  AnomalyEvent[]
+  /// Phase 4 M6: observation after the maintenance of this anomaly, and the occurrences that came back.
+  postMaintenanceSessions PostMaintenanceSession[]
+  recurrencesAfter        MaintenanceRecurrence[]     @relation("RecurrenceMaintained")
+  recurrenceOf            MaintenanceRecurrence[]     @relation("RecurrenceNew")
 
   @@index([companyId, status])
   @@index([assetId, status])
+  @@index([companyId, category, status])
   @@map("anomalies")
 }
 
+/// Append-only, hash-chained history of one anomaly (Phase 4): detection, escalation, data loss
+/// and return, acknowledgement, clearing. Evidence of what the system and people did, and when.
+model AnomalyEvent {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  anomalyId  String   @map("anomaly_id")
+  seq        Int
+  eventType  String   @map("event_type")
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  actorId    String   @map("actor_id")
+  payload    Json?
+  occurredAt DateTime @map("occurred_at")
+  prevHash   String?  @map("prev_hash")
+  entryHash  String   @map("entry_hash")
+
+  anomaly Anomaly @relation(fields: [anomalyId], references: [id])
+
+  @@unique([anomalyId, seq])
+  @@index([companyId, occurredAt])
+  @@map("anomaly_events")
+}
+
+/// Latest condition context per monitored asset (Phase 4): operating state and sensor health from
+/// the newest evaluation. Overwritten on every evaluation; the history lives in rule_evaluations and anomaly_events.
+/// Phase 4 M2: statistics of one parameter from the asset's own telemetry over a period an engineer
+/// chose, approved by a second engineer before any rule uses it. Statistics are immutable (trigger);
+/// a new calculation is a new version. One APPROVED baseline per (asset, parameter, operating mode).
+model EquipmentBaseline {
+  id                String         @id @default(uuid())
+  companyId         String         @map("company_id")
+  assetId           String         @map("asset_id")
+  parameterKey      String         @map("parameter_key")
+  /// null = all running periods (or all periods when running_only is false).
+  operatingMode     String?        @map("operating_mode")
+  kind              BaselineKind
+  version           Int
+  status            ApprovalStatus @default(IN_REVIEW)
+  periodFrom        DateTime       @map("period_from")
+  periodTo          DateTime       @map("period_to")
+  runningOnly       Boolean        @map("running_only")
+  unit              String?
+  /// {mean, stdDev, min, max, p05, p50, p95, sampleCount}
+  statistics        Json
+  /// Sample counts by quality and exclusions (assurance-core BaselineDataQuality).
+  dataQuality       Json           @map("data_quality")
+  /// Why this period represents normal operation.
+  rationale         String
+  /// The assurance record after which a POST_MAINTENANCE baseline was taken.
+  assuranceRecordId String?        @map("assurance_record_id")
+  calculatedBy      String         @map("calculated_by")
+  calculatedAt      DateTime       @default(now()) @map("calculated_at")
+  /// SHA-256 of the canonical calculation (period, filter, statistics, data quality).
+  contentSha256     String         @map("content_sha256")
+  approvalId        String?        @map("approval_id")
+  decidedBy         String?        @map("decided_by")
+  decidedAt         DateTime?      @map("decided_at")
+  supersededAt      DateTime?      @map("superseded_at")
+
+  asset Asset @relation(fields: [assetId], references: [id])
+
+  @@index([companyId, assetId, parameterKey])
+  @@map("equipment_baselines")
+}
+
+model AssetConditionState {
+  id             String         @id @default(uuid())
+  companyId      String         @map("company_id")
+  assetId        String         @unique @map("asset_id")
+  operatingMode  String         @map("operating_mode")
+  operatingState OperatingState @map("operating_state")
+  modeReason     String         @map("mode_reason")
+  evaluatedAt    DateTime       @map("evaluated_at")
+  rulesEvaluated Int            @map("rules_evaluated")
+  /// Per mapped parameter: status (OK, STALE, SENSOR_FAULT, ...), category, explanation.
+  sensorHealth   Json           @map("sensor_health")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  asset Asset @relation(fields: [assetId], references: [id])
+
+  @@index([companyId])
+  @@map("asset_condition_states")
+}
+
+/// A condition alert: the request for attention an anomaly causes (Phase 4, Milestone 3). One per
+/// anomaly; repeated notifications are alert_notifications, never new alerts.
 model Alert {
-  id         String      @id @default(uuid())
-  companyId  String      @map("company_id")
-  anomalyId  String?     @map("anomaly_id")
-  assetId    String      @map("asset_id")
-  severity   Severity
-  status     AlertStatus @default(OPEN)
-  title      String
-  message    String
-  createdAt  DateTime    @default(now()) @map("created_at")
-  resolvedAt DateTime?   @map("resolved_at")
+  id               String           @id @default(uuid())
+  companyId        String           @map("company_id")
+  anomalyId        String?          @unique @map("anomaly_id")
+  assetId          String           @map("asset_id")
+  componentId      String?          @map("component_id")
+  severity         Severity
+  status           AlertStatus      @default(OPEN)
+  kind             AlertKind        @default(EQUIPMENT)
+  title            String
+  message          String
+  /// asset:component, for grouping in the alert centre.
+  groupKey         String?          @map("group_key")
+  /// The previous occurrence's alert when this one repeats it within the policy's repeat window.
+  repeatOfAlertId  String?          @map("repeat_of_alert_id")
+  acknowledgedAt   DateTime?        @map("acknowledged_at")
+  acknowledgedBy   String?          @map("acknowledged_by")
+  /// Current assignee: a user, or a role queue (exactly one, or neither).
+  assignedTo       String?          @map("assigned_to")
+  assignedRole     AssuranceRole?   @map("assigned_role")
+  assignedAt       DateTime?        @map("assigned_at")
+  /// Steps reached, manual or automatic. Not the severity.
+  escalationLevel  Int              @default(0) @map("escalation_level")
+  escalatedAt      DateTime?        @map("escalated_at")
+  resolution       AlertResolution?
+  closedAt         DateTime?        @map("closed_at")
+  closedBy         String?          @map("closed_by")
+  closureNote      String?          @map("closure_note")
+  /// Policy version the schedule below was planned with.
+  policyId         String?          @map("policy_id")
+  lastNotifiedAt   DateTime?        @map("last_notified_at")
+  nextReminderAt   DateTime?        @map("next_reminder_at")
+  nextEscalationAt DateTime?        @map("next_escalation_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  resolvedAt       DateTime?        @map("resolved_at")
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at")
 
   anomaly          Anomaly?               @relation(fields: [anomalyId], references: [id])
+  repeatOf         Alert?                 @relation("AlertRepeat", fields: [repeatOfAlertId], references: [id])
+  repeats          Alert[]                @relation("AlertRepeat")
+  policy           AlertPolicy?           @relation(fields: [policyId], references: [id])
   acknowledgements AlertAcknowledgement[]
+  events           AlertEvent[]
+  notifications    AlertNotification[]
+  assignments      AlertAssignment[]
 
   @@index([companyId, status, createdAt])
+  @@index([companyId, assetId, status])
+  @@index([companyId, assignedTo, status])
+  @@index([nextReminderAt])
+  @@index([nextEscalationAt])
   @@map("alerts")
+}
+
+/// Append-only, hash-chained alert history (Phase 4, Milestone 3).
+model AlertEvent {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  alertId    String   @map("alert_id")
+  seq        Int
+  eventType  String   @map("event_type")
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  actorId    String   @map("actor_id")
+  payload    Json?
+  occurredAt DateTime @map("occurred_at")
+  prevHash   String?  @map("prev_hash")
+  entryHash  String   @map("entry_hash")
+
+  alert Alert @relation(fields: [alertId], references: [id])
+
+  @@unique([alertId, seq])
+  @@index([companyId, occurredAt])
+  @@map("alert_events")
+}
+
+/// Every notification an alert caused, including the ones suppressed and why (append-only).
+/// Delivered in the application; the outbox events let an external channel subscribe later.
+model AlertNotification {
+  id               String                  @id @default(uuid())
+  companyId        String                  @map("company_id")
+  alertId          String                  @map("alert_id")
+  kind             AlertNotificationKind
+  status           AlertNotificationStatus
+  channel          String                  @default("IN_APP")
+  recipientRoles   AssuranceRole[]         @map("recipient_roles")
+  recipientUserIds String[]                @map("recipient_user_ids")
+  message          String
+  reason           String?
+  createdAt        DateTime                @default(now()) @map("created_at")
+
+  alert Alert @relation(fields: [alertId], references: [id])
+
+  @@index([alertId, createdAt])
+  @@index([companyId, createdAt])
+  @@map("alert_notifications")
+}
+
+/// Assignment history (append-only); the alert row holds the current assignee.
+model AlertAssignment {
+  id           String         @id @default(uuid())
+  companyId    String         @map("company_id")
+  alertId      String         @map("alert_id")
+  assignedTo   String?        @map("assigned_to")
+  assignedRole AssuranceRole? @map("assigned_role")
+  assignedBy   String         @map("assigned_by")
+  note         String?
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  alert Alert @relation(fields: [alertId], references: [id])
+
+  @@index([alertId, createdAt])
+  @@map("alert_assignments")
+}
+
+/// A tenant's notification policy (who is told, reminders, repeat window, escalation steps), one
+/// version per change, append-only. The newest version applies. Operational, not engineering, values.
+model AlertPolicy {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  version    Int
+  document   Json
+  changeNote String   @map("change_note")
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  alerts Alert[]
+
+  @@unique([companyId, version])
+  @@map("alert_policies")
+}
+
+/// People who can be assigned alerts: identity facts copied from verified tokens when a user
+/// works in the alert centre. Supabase Auth stays the source of truth for roles.
+model AlertResponder {
+  id         String          @id @default(uuid())
+  companyId  String          @map("company_id")
+  userId     String          @map("user_id")
+  email      String?
+  roles      AssuranceRole[]
+  lastSeenAt DateTime        @map("last_seen_at")
+
+  @@unique([companyId, userId])
+  @@map("alert_responders")
 }
 
 model AlertAcknowledgement {
@@ -1680,34 +2095,105 @@ model MaintenanceProcedureVersion {
 
 /// Engine-proposed or user-raised need for maintenance. Never becomes a work order without a human decision.
 model MaintenanceRecommendation {
-  id                   String               @id @default(uuid())
-  companyId            String               @map("company_id")
-  assetId              String               @map("asset_id")
-  requirementVersionId String               @map("requirement_version_id")
-  anomalyId            String?              @map("anomaly_id")
-  triggerKind          TriggerKind          @map("trigger_kind")
-  priority             Priority
-  status               RecommendationStatus @default(PROPOSED)
-  explanation          String
-  dueBy                DateTime?            @map("due_by")
-  proposedBy           String               @map("proposed_by")
-  proposedAt           DateTime             @default(now()) @map("proposed_at")
-  decidedBy            String?              @map("decided_by")
-  decidedAt            DateTime?            @map("decided_at")
-  decisionComment      String?              @map("decision_comment")
+  id                     String                 @id @default(uuid())
+  companyId              String                 @map("company_id")
+  assetId                String                 @map("asset_id")
+  /// Phase 4 M4: optional. Monitoring, instrumentation and some inspections name no requirement;
+  /// maintenance outcomes always do (CHECK recommendations_requirement).
+  requirementVersionId   String?                @map("requirement_version_id")
+  anomalyId              String?                @map("anomaly_id")
+  triggerKind            TriggerKind            @map("trigger_kind")
+  priority               Priority
+  status                 RecommendationStatus   @default(PROPOSED)
+  explanation            String
+  dueBy                  DateTime?              @map("due_by")
+  proposedBy             String                 @map("proposed_by")
+  proposedAt             DateTime               @default(now()) @map("proposed_at")
+  decidedBy              String?                @map("decided_by")
+  decidedAt              DateTime?              @map("decided_at")
+  decisionComment        String?                @map("decision_comment")
   /// What the recommendation rests on (doc 23 §5): trigger, requirement, procedure output,
   /// sources, priority reasons and gaps. Written once with its SHA-256.
-  basis                Json?
-  basisSha256          String?              @map("basis_sha256")
+  basis                  Json?
+  basisSha256            String?                @map("basis_sha256")
+  // ---- Phase 4 M4: recommendation engine
+  outcome                RecommendationOutcome
+  source                 RecommendationSource   @default(RULE)
+  path                   RecommendationPath
+  approver               RecommendationApprover @default(MAINTENANCE_SUPERVISOR)
+  /// The identified condition, in a line.
+  title                  String
+  componentId            String?                @map("component_id")
+  confidence             ConfidenceLevel?
+  /// The inspection requested by a decision on this parent recommendation points back to it.
+  parentRecommendationId String?                @map("parent_recommendation_id")
+  supersededById         String?                @map("superseded_by_id")
+  /// Why it was superseded or expired.
+  closedReason           String?                @map("closed_reason")
+  closedAt               DateTime?              @map("closed_at")
+  /// Recommendation policy version the engine applied (null: defaults, or manual).
+  policyId               String?                @map("policy_id")
+  /// The cited knowledge answer an AI-assisted recommendation was written from.
+  knowledgeAnswerId      String?                @map("knowledge_answer_id")
+  updatedAt              DateTime               @default(now()) @updatedAt @map("updated_at")
 
-  asset              Asset                         @relation(fields: [assetId], references: [id])
-  requirementVersion MaintenanceRequirementVersion @relation(fields: [requirementVersionId], references: [id])
-  anomaly            Anomaly?                      @relation(fields: [anomalyId], references: [id])
+  asset              Asset                          @relation(fields: [assetId], references: [id])
+  requirementVersion MaintenanceRequirementVersion? @relation(fields: [requirementVersionId], references: [id])
+  anomaly            Anomaly?                       @relation(fields: [anomalyId], references: [id])
+  parent             MaintenanceRecommendation?     @relation("RecommendationInspection", fields: [parentRecommendationId], references: [id])
+  inspections        MaintenanceRecommendation[]    @relation("RecommendationInspection")
+  supersededBy       MaintenanceRecommendation?     @relation("RecommendationSupersession", fields: [supersededById], references: [id])
+  supersedes         MaintenanceRecommendation[]    @relation("RecommendationSupersession")
+  policy             RecommendationPolicy?          @relation(fields: [policyId], references: [id])
   records            AssuranceRecord[]
+  events             RecommendationEvent[]
+  workOrderRequests  WorkOrderRequest[]
+  workOrderLinks     FsmWorkOrderLink[]
 
   @@index([companyId, status])
   @@index([assetId, status])
+  @@index([anomalyId])
+  @@index([companyId, outcome, status])
   @@map("maintenance_recommendations")
+}
+
+/// Phase 4 M4: hash-chained history of a recommendation (append-only).
+model RecommendationEvent {
+  id               String   @id @default(uuid())
+  companyId        String   @map("company_id")
+  recommendationId String   @map("recommendation_id")
+  seq              Int
+  eventType        String   @map("event_type")
+  fromStatus       String?  @map("from_status")
+  toStatus         String?  @map("to_status")
+  actorId          String   @map("actor_id")
+  payload          Json?
+  occurredAt       DateTime @map("occurred_at")
+  prevHash         String?  @map("prev_hash")
+  entryHash        String   @map("entry_hash")
+
+  recommendation MaintenanceRecommendation @relation(fields: [recommendationId], references: [id])
+
+  @@unique([recommendationId, seq])
+  @@index([companyId, occurredAt])
+  @@map("recommendation_events")
+}
+
+/// Phase 4 M4: a tenant's recommendation policy, versioned (append-only; the newest version applies).
+/// Organisational choices only (assurance-contracts RecommendationPolicyDocument); no engineering value.
+model RecommendationPolicy {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  version    Int
+  document   Json
+  changeNote String   @map("change_note")
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  recommendations MaintenanceRecommendation[]
+
+  @@unique([companyId, version])
+  @@map("recommendation_policies")
 }
 
 // ============================================================ assurance cycle
@@ -1747,6 +2233,7 @@ model AssuranceRecord {
   requirementVersion MaintenanceRequirementVersion @relation(fields: [requirementVersionId], references: [id])
   procedureVersion   MaintenanceProcedureVersion   @relation(fields: [procedureVersionId], references: [id])
   workOrderLinks     FsmWorkOrderLink[]
+  workOrderRequests  WorkOrderRequest[]
   inspections        InspectionInstance[]
   evidence           EvidenceItem[]
   evaluations        VerificationEvaluation[]
@@ -1760,26 +2247,152 @@ model AssuranceRecord {
 }
 
 /// Link to the work order in the FSM (HVACtor jobs.jobs, or an external FSM). Soft reference.
+/// Phase 4 M5: a synchronised copy of what the FSM says about the job (status, assignment, schedule,
+/// priority). The FSM owns all of it; assurance never sets an FSM status of its own.
 model FsmWorkOrderLink {
-  id                String    @id @default(uuid())
-  companyId         String    @map("company_id")
-  assuranceRecordId String    @map("assurance_record_id")
+  id                String             @id @default(uuid())
+  companyId         String             @map("company_id")
+  assuranceRecordId String             @map("assurance_record_id")
   fsm               FsmKind
   /// jobs.jobs.id (HVACTOR) or external id
-  fsmJobId          String    @map("fsm_job_id")
-  fsmJobNumber      String?   @map("fsm_job_number")
+  fsmJobId          String             @map("fsm_job_id")
+  fsmJobNumber      String?            @map("fsm_job_number")
   /// jobs.work_orders.id when the job has a work order
-  fsmWorkOrderId    String?   @map("fsm_work_order_id")
-  fsmStatus         String?   @map("fsm_status")
-  lastSyncedAt      DateTime? @map("last_synced_at")
+  fsmWorkOrderId    String?            @map("fsm_work_order_id")
+  /// The FSM job status as last synchronised, unchanged (FSM_JOB_STATUSES).
+  fsmStatus         String?            @map("fsm_status")
+  lastSyncedAt      DateTime?          @map("last_synced_at")
   /// Idempotency-Key used to create the job, so a retry never creates a second job.
-  idempotencyKey    String    @unique @map("idempotency_key")
-  createdAt         DateTime  @default(now()) @map("created_at")
+  idempotencyKey    String             @unique @map("idempotency_key")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  // Phase 4 M5
+  /// The recommendation the work answers, and its anomaly (soft: monitoring owns anomalies).
+  recommendationId  String?            @map("recommendation_id")
+  anomalyId         String?            @map("anomaly_id")
+  /// The creation request that produced (or linked) this job.
+  requestId         String?            @unique @map("request_id")
+  kind              FsmLinkKind        @default(CREATED)
+  fsmPriority       String?            @map("fsm_priority")
+  assignedToId      String?            @map("assigned_to_id")
+  assignedToName    String?            @map("assigned_to_name")
+  crewUserIds       String[]           @default([]) @map("crew_user_ids")
+  scheduledStart    DateTime?          @map("scheduled_start")
+  scheduledEnd      DateTime?          @map("scheduled_end")
+  fsmCompletedAt    DateTime?          @map("fsm_completed_at")
+  /// Synchronisation stops once closed (the job is PAID, or a person decided the follow-up).
+  closedAt          DateTime?          @map("closed_at")
+  syncFailures      Int                @default(0) @map("sync_failures")
+  lastSyncError     String?            @map("last_sync_error")
+  nextSyncAt        DateTime?          @map("next_sync_at")
+  /// The FSM cancelled the job (or no longer has it): a person decides what follows.
+  followUpRequired  Boolean            @default(false) @map("follow_up_required")
+  followUpDecision  WorkOrderFollowUp? @map("follow_up_decision")
+  followUpBy        String?            @map("follow_up_by")
+  followUpAt        DateTime?          @map("follow_up_at")
+  followUpComment   String?            @map("follow_up_comment")
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at")
 
-  record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
+  record          AssuranceRecord            @relation(fields: [assuranceRecordId], references: [id])
+  recommendation  MaintenanceRecommendation? @relation(fields: [recommendationId], references: [id])
+  request         WorkOrderRequest?          @relation("RequestLink", fields: [requestId], references: [id])
+  coveredRequests WorkOrderRequest[]         @relation("CoveredBy")
 
   @@unique([companyId, fsm, fsmJobId])
+  @@index([companyId, closedAt])
+  @@index([anomalyId])
+  @@index([recommendationId])
   @@map("fsm_work_order_links")
+}
+
+/// Phase 4 M5: one attempt to get an FSM work order for an approved recommendation (brief §12).
+/// Holds the workflow, the approval of the creation, retries and the frozen job content. The FSM
+/// job's own status is on the link, never here.
+model WorkOrderRequest {
+  id                String                 @id @default(uuid())
+  companyId         String                 @map("company_id")
+  recommendationId  String                 @map("recommendation_id")
+  assetId           String                 @map("asset_id")
+  anomalyId         String?                @map("anomaly_id")
+  workflow          WorkOrderWorkflow
+  status            WorkOrderRequestStatus
+  /// The FSM integration settings version the workflow was chosen under.
+  settingsId        String?                @map("settings_id")
+  requestedBy       String                 @map("requested_by")
+  requestedAt       DateTime               @map("requested_at")
+  decidedBy         String?                @map("decided_by")
+  decidedAt         DateTime?              @map("decided_at")
+  decisionComment   String?                @map("decision_comment")
+  /// Sent as the job's mar:<key> tag; the adapter finds an earlier job with it before creating one.
+  idempotencyKey    String                 @unique @map("idempotency_key")
+  attempts          Int                    @default(0)
+  nextAttemptAt     DateTime?              @map("next_attempt_at")
+  lastError         String?                @map("last_error")
+  /// Issued at the first attempt; reused by every retry.
+  assuranceRecordId String?                @map("assurance_record_id")
+  /// LINKED: the open work order that already covers the condition, and why.
+  coveredByLinkId   String?                @map("covered_by_link_id")
+  coverReason       String?                @map("cover_reason")
+  /// Job content frozen at the first attempt (title, description, tags, priority) and its hash.
+  content           Json?
+  contentSha256     String?                @map("content_sha256")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+
+  recommendation MaintenanceRecommendation @relation(fields: [recommendationId], references: [id])
+  record         AssuranceRecord?          @relation(fields: [assuranceRecordId], references: [id])
+  settings       FsmIntegrationSettings?   @relation(fields: [settingsId], references: [id])
+  link           FsmWorkOrderLink?         @relation("RequestLink")
+  coveredBy      FsmWorkOrderLink?         @relation("CoveredBy", fields: [coveredByLinkId], references: [id])
+  events         WorkOrderEvent[]
+
+  @@index([companyId, status])
+  @@index([recommendationId])
+  @@index([status, nextAttemptAt])
+  @@map("work_order_requests")
+}
+
+/// Phase 4 M5: hash-chained history of a work-order request and its job: requested, approved,
+/// attempts, creation or linking, and every change synchronised from the FSM (append-only).
+model WorkOrderEvent {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  requestId  String   @map("request_id")
+  linkId     String?  @map("link_id")
+  seq        Int
+  eventType  String   @map("event_type")
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  actorId    String   @map("actor_id")
+  /// CREATE, POLL, PUSH, USER or SYSTEM: where the change came from.
+  source     String
+  payload    Json?
+  occurredAt DateTime @map("occurred_at")
+  prevHash   String?  @map("prev_hash")
+  entryHash  String   @map("entry_hash")
+
+  request WorkOrderRequest @relation(fields: [requestId], references: [id])
+
+  @@unique([requestId, seq])
+  @@index([companyId, occurredAt])
+  @@index([linkId])
+  @@map("work_order_events")
+}
+
+/// Phase 4 M5: a tenant's FSM integration settings, versioned and append-only. Organisational
+/// choices (workflow per outcome, FSM company, job type); the FSM's address and secret are deployment config.
+model FsmIntegrationSettings {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  version    Int
+  document   Json
+  changeNote String   @map("change_note")
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  requests WorkOrderRequest[]
+
+  @@unique([companyId, version])
+  @@map("fsm_integration_settings")
 }
 
 model InspectionInstance {
@@ -2154,4 +2767,126 @@ model KnowledgeAnswer {
 
   @@index([companyId, createdAt])
   @@map("knowledge_answers")
+}
+
+// ---------------------------------------------------------------- Phase 4 M6: post-maintenance monitoring
+
+enum PostMaintenancePolicyStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+}
+
+enum PostMaintenanceSessionStatus {
+  AWAITING_POLICY
+  OBSERVING
+  CONCLUDED
+}
+
+enum PostMaintenanceOutcome {
+  APPARENTLY_RECOVERED
+  PERSISTS
+  RECURRING
+  INSUFFICIENT_DATA
+  NOT_OBSERVABLE
+}
+
+enum PostMaintenanceTrigger {
+  FSM_COMPLETED
+  INSPECTION_SUBMITTED
+}
+
+/// Phase 4 M6: the tenant's post-maintenance monitoring policy (observation window, data-quality
+/// minimums, recurrence window). Engineering choices with no default: an HVAC engineer proposes a
+/// version and a second engineer approves it; only the newest APPROVED version is used.
+model PostMaintenancePolicy {
+  id              String                      @id @default(uuid())
+  companyId       String                      @map("company_id")
+  version         Int
+  /// PostMaintenancePolicyDocument (assurance-contracts)
+  document        Json
+  changeNote      String                      @map("change_note")
+  status          PostMaintenancePolicyStatus @default(PROPOSED)
+  proposedBy      String                      @map("proposed_by")
+  proposedAt      DateTime                    @default(now()) @map("proposed_at")
+  decidedBy       String?                     @map("decided_by")
+  decidedAt       DateTime?                   @map("decided_at")
+  decisionComment String?                     @map("decision_comment")
+
+  sessions PostMaintenanceSession[]
+
+  @@unique([companyId, version])
+  @@index([companyId, status])
+  @@map("post_maintenance_policies")
+}
+
+/// Phase 4 M6: monitoring of one anomaly after one maintenance (brief §15). Started when the FSM job
+/// is completed or the inspection is submitted, whichever is first. Records what monitoring
+/// observed about the original condition; it never resolves the anomaly or judges the maintenance.
+model PostMaintenanceSession {
+  id                     String                       @id @default(uuid())
+  companyId              String                       @map("company_id")
+  assetId                String                       @map("asset_id")
+  anomalyId              String                       @map("anomaly_id")
+  /// The assurance record of the maintenance (soft reference: assurance-service owns records).
+  assuranceRecordId      String                       @map("assurance_record_id")
+  recommendationId       String?                      @map("recommendation_id")
+  workOrderLinkId        String?                      @map("work_order_link_id")
+  fsmJobNumber           String?                      @map("fsm_job_number")
+  trigger                PostMaintenanceTrigger
+  maintenanceCompletedAt DateTime                     @map("maintenance_completed_at")
+  status                 PostMaintenanceSessionStatus @default(AWAITING_POLICY)
+  /// The approved policy version applied, and the window it gave (equipment-type overrides included).
+  policyId               String?                      @map("policy_id")
+  windowSeconds          Int?                         @map("window_seconds")
+  windowEndsAt           DateTime?                    @map("window_ends_at")
+  minEvaluations         Int?                         @map("min_evaluations")
+  minEvaluableShare      Float?                       @map("min_evaluable_share")
+  outcome                PostMaintenanceOutcome?
+  concludedAt            DateTime?                    @map("concluded_at")
+  reasons                String[]                     @default([])
+  /// Evaluation counts in the window: total, evaluable, triggered, last evaluable and triggered times.
+  counts                 Json?
+  recurrenceAnomalyId    String?                      @map("recurrence_anomaly_id")
+  /// The maintenance record's verification status, as last reported by assurance-service.
+  verificationStatus     String?                      @map("verification_status")
+  verificationAt         DateTime?                    @map("verification_at")
+  lastCheckedAt          DateTime?                    @map("last_checked_at")
+  createdAt              DateTime                     @default(now()) @map("created_at")
+  updatedAt              DateTime                     @updatedAt @map("updated_at")
+
+  anomaly     Anomaly                 @relation(fields: [anomalyId], references: [id])
+  policy      PostMaintenancePolicy?  @relation(fields: [policyId], references: [id])
+  recurrences MaintenanceRecurrence[]
+
+  @@unique([anomalyId, assuranceRecordId])
+  @@index([companyId, status])
+  @@index([assetId, maintenanceCompletedAt])
+  @@map("post_maintenance_sessions")
+}
+
+/// Phase 4 M6: a condition raised again after maintenance of an earlier occurrence (append-only).
+model MaintenanceRecurrence {
+  id                     String   @id @default(uuid())
+  companyId              String   @map("company_id")
+  assetId                String   @map("asset_id")
+  sessionId              String   @map("session_id")
+  maintainedAnomalyId    String   @map("maintained_anomaly_id")
+  anomalyId              String   @unique @map("anomaly_id")
+  assuranceRecordId      String   @map("assurance_record_id")
+  maintenanceCompletedAt DateTime @map("maintenance_completed_at")
+  detectedAt             DateTime @map("detected_at")
+  intervalSeconds        Int      @map("interval_seconds")
+  /// Within the approved policy's recurrence window; null when no window applies.
+  withinWindow           Boolean? @map("within_window")
+  policyId               String?  @map("policy_id")
+  createdAt              DateTime @default(now()) @map("created_at")
+
+  session    PostMaintenanceSession @relation(fields: [sessionId], references: [id])
+  maintained Anomaly                @relation("RecurrenceMaintained", fields: [maintainedAnomalyId], references: [id])
+  anomaly    Anomaly                @relation("RecurrenceNew", fields: [anomalyId], references: [id])
+
+  @@index([companyId, detectedAt])
+  @@index([assetId])
+  @@map("maintenance_recurrences")
 }

@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { chainAuditEntry, checkProcedureReadiness, verifyAuditChain, type EngineeringContext } from '@tscrm/assurance-core';
+import { chainAuditEntry, checkProcedureReadiness, verifyAuditChain, workAllowed, type EngineeringContext } from '@tscrm/assurance-core';
 import { Prisma, PrismaService, SERVICE_CONFIG, ServiceClient, type Principal, type ServiceConfig } from '@tscrm/service-kit';
 import { ContentResolver } from '../content-resolver';
 
@@ -80,35 +80,60 @@ export class RecordsService {
       include: { requirementVersion: true, records: { where: { assuranceStatus: { not: 'CANCELLED' } } } },
     });
     if (!rec) throw new NotFoundException('Recommendation not found');
-    if (rec.status !== 'APPROVED') throw new ConflictException(`Recommendation is ${rec.status}: a supervisor must approve it first`);
+    // Phase 4 M4: approved, not continue-monitoring, and with a requirement saying what the work is.
+    const allowed = workAllowed({ status: rec.status, outcome: rec.outcome, requirementVersionId: rec.requirementVersionId });
+    const requirementVersion = rec.requirementVersion;
+    if (!allowed.ok || !requirementVersion) throw new ConflictException(allowed.reason);
     if (rec.records.length) throw new ConflictException(`Record ${rec.records[0]!.recordNumber} already exists for this recommendation`);
 
+    const ready = await this.readiness(p.companyId, { assetId: rec.assetId, requirementVersion });
+    return this.prisma.$transaction(async (tx) => {
+      const record = await this.openRecord(tx, p, { id: rec.id, assetId: rec.assetId, triggerKind: rec.triggerKind, requirementVersionId: requirementVersion.id }, ready);
+      return { record, simulation: ready.simulation, gaps: ready.gaps };
+    });
+  }
+
+  /**
+   * Checks that the requirement's procedure can be issued for the asset now, and returns the
+   * procedure version to freeze. Throws 409 with the blocking gaps otherwise. Outside a transaction
+   * (it reads content and calls asset-service).
+   */
+  async readiness(companyId: string, rec: { assetId: string; requirementVersion: { document: unknown } }) {
     const procedureKey = (rec.requirementVersion.document as { procedureKey?: string }).procedureKey;
     if (!procedureKey) throw new ConflictException('Requirement names no procedure');
-    const proc = await this.content.procedure(p.companyId, procedureKey);
-    const ctx = await this.client.call<EngineeringContext>('asset-service', `/v1/internal/assets/${encodeURIComponent(rec.assetId)}/engineering-context`, { companyId: p.companyId });
+    const proc = await this.content.procedure(companyId, procedureKey);
+    const ctx = await this.client.call<EngineeringContext>('asset-service', `/v1/internal/assets/${encodeURIComponent(rec.assetId)}/engineering-context`, { companyId });
     const simulation = proc.status !== 'APPROVED';
     const readiness = checkProcedureReadiness(proc.document, ctx, new Date().toISOString(), { allowUnapprovedProcedure: simulation && this.cfg.allowDraftSimulation });
     if (!readiness.issuable) throw new ConflictException({ message: `Procedure ${procedureKey} v${proc.version} cannot be issued for this asset`, gaps: readiness.gaps.filter((g) => g.blocking) });
+    return { procedureKey, proc, simulation, gaps: readiness.gaps };
+  }
 
-    return this.prisma.$transaction(async (tx) => {
-      const record = await tx.assuranceRecord.create({
-        data: {
-          companyId: p.companyId,
-          recordNumber: await this.nextRecordNumber(tx, p.companyId),
-          assetId: rec.assetId,
-          recommendationId: rec.id,
-          requirementVersionId: rec.requirementVersionId,
-          procedureVersionId: proc.id,
-          triggerKind: rec.triggerKind,
-        },
-      });
-      await this.appendEvent(tx, p, record.id, {
-        eventType: 'RECORD_OPENED',
-        payload: { recommendationId: rec.id, procedureKey, procedureVersion: proc.version, procedureStatus: proc.status, procedureSha256: proc.documentSha256, simulation },
-      });
-      return { record, simulation, gaps: readiness.gaps };
+  /** Opens an assurance record with the procedure version frozen (inside the caller's transaction). */
+  async openRecord(
+    tx: Tx,
+    p: Principal,
+    rec: { id: string; assetId: string; triggerKind: Prisma.AssuranceRecordCreateInput['triggerKind']; requirementVersionId: string },
+    ready: Awaited<ReturnType<RecordsService['readiness']>>,
+    extra: Record<string, unknown> = {},
+  ) {
+    const { proc, procedureKey, simulation } = ready;
+    const record = await tx.assuranceRecord.create({
+      data: {
+        companyId: p.companyId,
+        recordNumber: await this.nextRecordNumber(tx, p.companyId),
+        assetId: rec.assetId,
+        recommendationId: rec.id,
+        requirementVersionId: rec.requirementVersionId,
+        procedureVersionId: proc.id,
+        triggerKind: rec.triggerKind,
+      },
     });
+    await this.appendEvent(tx, p, record.id, {
+      eventType: 'RECORD_OPENED',
+      payload: { recommendationId: rec.id, procedureKey, procedureVersion: proc.version, procedureStatus: proc.status, procedureSha256: proc.documentSha256, simulation, ...extra },
+    });
+    return record;
   }
 
   list(p: Principal, assetId?: string) {
@@ -118,6 +143,9 @@ export class RecordsService {
         id: true, recordNumber: true, assetId: true, triggerKind: true, executionStatus: true, verificationStatus: true,
         outcomeStatus: true, assuranceStatus: true, engineeringReviewRequired: true, createdAt: true, sealedAt: true,
         procedureVersion: { select: { version: true, status: true, procedure: { select: { procedureKey: true, title: true } } } },
+        // Phase 4: lets the alert centre follow anomaly -> recommendation -> record -> work order.
+        recommendationId: true,
+        workOrderLinks: { select: { fsm: true, fsmJobId: true, fsmJobNumber: true, fsmStatus: true, lastSyncedAt: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 200,

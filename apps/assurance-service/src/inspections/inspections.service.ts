@@ -7,6 +7,7 @@ import { canonicalJson } from '@tscrm/assurance-contracts';
 import { checkAnswer, formActivity, renderInspectionForm, scanIdentifiesAsset, sha256Hex, type RenderedSection, type Sample } from '@tscrm/assurance-core';
 import { Prisma, PrismaService, ServiceClient, type Principal } from '@tscrm/service-kit';
 import { RecordStatusService } from '../records/record-status';
+import { LifecycleEventsService } from '../records/lifecycle-events';
 import { RecordsService } from '../records/records.service';
 import { EvidenceStore } from './evidence.store';
 import { EvidenceUploadDto, MeasurementDto, StepResponseDto, type FindingDto, type ResolveFindingDto, type SignOffDto, type SyncBatchDto, type SyncItemDto, type TelemetryCaptureDto } from './inspections.dto';
@@ -72,6 +73,7 @@ export class InspectionsService {
     private readonly status: RecordStatusService,
     private readonly verification: VerificationService,
     private readonly store: EvidenceStore,
+    private readonly lifecycle: LifecycleEventsService,
   ) {}
 
   // ------------------------------------------------------------------ reading
@@ -658,6 +660,7 @@ export class InspectionsService {
       const verification = r.evaluation.suggestedVerificationStatus === 'INCOMPLETE' ? 'INCOMPLETE' : 'PENDING_REVIEW';
       const afterUser = await this.status.apply(tx, p, withWindow, { execution: 'COMPLETED', verification });
       const final = await this.verification.syncOutcome(tx, afterUser, r.evaluation);
+      await this.lifecycle.inspectionCompleted(tx, record, { inspectionId: inspection.id, procedureVersionId: inspection.procedureVersionId, submittedBy: p.id, submittedAt: now });
       return {
         verificationStatus: final.verificationStatus,
         outcomeStatus: final.outcomeStatus,

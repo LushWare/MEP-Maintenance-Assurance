@@ -1,6 +1,6 @@
 # 12. Overall system architecture
 
-**Status:** Schema-design completed. Components marked (built) exist in this repo and are tested; everything else is specified.
+**Status:** Schema-design completed. Components marked (built) exist in this repo and are tested; everything else is specified. Section 3.1 shows the end-to-end flow as built through Phase 4.
 
 ## 1. Context
 
@@ -100,6 +100,40 @@ sequenceDiagram
   end
   A->>A: seal snapshot (sha256) → ASSURED / PARTIALLY_ASSURED / NOT_ASSURED
 ```
+
+### 3.1 The flow as built in Phase 4
+
+The Phase 1 design above put every step in one assurance service. Phase 4 built it on the four services of [19](19-software-architecture.md) (ADR-019). Telemetry, detection, alerts and monitoring after maintenance are in monitoring-service. Recommendations, the FSM work order, the inspection and verification are in assurance-service. The FSM stays the system of record for the work. Details: [phase-4-architecture.md](phase-4-architecture.md), [event-architecture.md](event-architecture.md) and [work-order-synchronization.md](work-order-synchronization.md).
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant G as Gateway
+  participant TS as telemetry-service
+  participant M as monitoring-service
+  participant A as assurance-service
+  participant S as Supervisor
+  participant F as FSM job-service
+  participant T as Technician
+  G->>TS: telemetry batch (Gateway credential)
+  TS-->>M: TelemetryReceived
+  M->>M: operating mode → rules (threshold, trend, baseline, multi-parameter) → persistence; sensor health
+  M->>M: anomaly (classified, confidence) + alert, in one transaction
+  M-->>A: AnomalyDetected
+  A->>A: recommendation PROPOSED (outcome, path, priority, reasons)
+  S->>A: approve recommendation
+  A->>F: POST /jobs (tenant workflow: automatic, after a second approval, or manual)
+  F-->>A: job status, crew, schedule (poll; push as a hint)
+  A-->>M: WorkOrderCreated / WorkOrderStatusChanged (history only)
+  T->>A: inspection on the pinned procedure version, evidence, submit
+  A-->>M: InspectionCompleted (anomaly ids)
+  S->>A: verify
+  A-->>M: MaintenanceVerified
+  M->>M: observe the condition over the approved window → APPARENTLY_RECOVERED / PERSISTS / RECURRING / INSUFFICIENT_DATA
+  S->>M: resolve by maintenance (only after recovery observed AND work verified)
+```
+
+Each of these steps has its own status, and none is derived from another (database-schema.md, "Status columns kept apart").
 
 ## 4. Cross-cutting
 

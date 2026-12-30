@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, Injectable } from '@nestjs/commo
 import type { OutcomeStatus } from '@tscrm/assurance-contracts';
 import { PrismaService, type Principal } from '@tscrm/service-kit';
 import { RecordStatusService, systemPrincipal } from '../records/record-status';
+import { LifecycleEventsService } from '../records/lifecycle-events';
 import { RecordsService } from '../records/records.service';
 import { ClarificationsService } from './clarifications.service';
 import type { EngineeringReviewDto, ReviewDto } from './inspections.dto';
@@ -18,6 +19,7 @@ export class ReviewService {
     private readonly prisma: PrismaService,
     private readonly records: RecordsService,
     private readonly status: RecordStatusService,
+    private readonly lifecycle: LifecycleEventsService,
   ) {}
 
   /** Supervisor (or engineer) review of the procedure: VERIFY, REJECT, or RETURN for rework. */
@@ -33,10 +35,12 @@ export class ReviewService {
         if (open) throw new ConflictException(`${open} clarification request(s) are still unanswered; the procedure cannot be verified until they are answered`);
         const r = await this.status.apply(tx, p, record, { verification: 'VERIFIED' }, { justification: note, payload: { inspectionId: inspection.id } });
         await tx.inspectionInstance.update({ where: { id: inspection.id }, data: { status: 'LOCKED' } });
+        await this.lifecycle.maintenanceVerified(tx, record, { verificationStatus: 'VERIFIED', reviewedBy: p.id, reviewedAt: new Date(), comment: note ?? null });
         return r;
       }
       if (dto.decision === 'REJECT') {
         const r = await this.status.apply(tx, p, record, { verification: 'REJECTED' }, { justification: note, payload: { inspectionId: inspection.id } });
+        await this.lifecycle.maintenanceVerified(tx, record, { verificationStatus: 'REJECTED', reviewedBy: p.id, reviewedAt: new Date(), comment: note ?? null });
         return r;
       }
 

@@ -1,64 +1,77 @@
 import Link from 'next/link';
-import { ActionForm } from '@/components/action-form';
-import { ApiError, Badge, Card, Empty, fmtDate, ghostButtonCls, PageHeader } from '@/components/ui';
+import { ApiError, Badge, Card, Empty, fmtDate, PageHeader } from '@/components/ui';
+import { niceLabel, OutcomeChip, PathChip, PriorityChip, SourceChip, workStatus } from '@/components/recommendation-ui';
 import { api } from '@/lib/api';
-import { hasRole, requireSession } from '@/lib/session';
+import { requireSession } from '@/lib/session';
 import type { Recommendation } from '@/lib/types';
-import { decide, issue } from './actions';
 
-export const metadata = { title: 'Recommendations' };
+export const metadata = { title: 'Recommendation centre' };
 
-export default async function RecommendationsPage() {
-  const session = await requireSession();
-  const supervisor = hasRole(session, 'MAINTENANCE_SUPERVISOR');
-  const [proposed, approved] = await Promise.all([
-    api<Recommendation[]>('/api/assurance/v1/recommendations?status=PROPOSED'),
-    api<Recommendation[]>('/api/assurance/v1/recommendations?status=APPROVED'),
-  ]);
-  const Row = ({ r, children }: { r: Recommendation; children?: React.ReactNode }) => (
-    <li className="py-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge status={r.status} />
-        <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-soft">{r.priority}</span>
-        <span className="font-medium">{r.requirementVersion.requirement.title}</span>
-        <span className="text-xs text-muted">{r.requirementVersion.requirement.requirementKey} v{r.requirementVersion.version} · {r.triggerKind} · {fmtDate(r.proposedAt)}</span>
-        <Link href={`/assets/${r.assetId}`} className="text-xs text-brand hover:underline">asset</Link>
-        <Link href={`/recommendations/${r.id}`} className="text-xs text-brand hover:underline">basis</Link>
-      </div>
-      <p className="mt-1 whitespace-pre-line text-soft">{r.explanation}</p>
-      {children}
-    </li>
-  );
+const STATUS_TABS = [
+  ['OPEN', 'Awaiting decision'],
+  ['APPROVED', 'Approved'],
+  ['REJECTED', 'Rejected'],
+  ['SUPERSEDED', 'Superseded'],
+  ['EXPIRED', 'Expired'],
+  ['ALL', 'All'],
+] as const;
+const OUTCOMES = ['CONTINUE_MONITORING', 'MANUAL_INSPECTION', 'PLANNED_MAINTENANCE', 'URGENT_MAINTENANCE', 'ENGINEERING_REVIEW', 'CRITICAL_ESCALATION'];
+
+export default async function RecommendationsPage(props: PageProps<'/recommendations'>) {
+  await requireSession();
+  const sp = await props.searchParams;
+  const status = typeof sp.status === 'string' ? sp.status : 'OPEN';
+  const outcome = typeof sp.outcome === 'string' && OUTCOMES.includes(sp.outcome) ? sp.outcome : '';
+  const qs = new URLSearchParams({ status, ...(outcome ? { outcome } : {}) });
+  const r = await api<Recommendation[]>(`/api/assurance/v1/recommendations?${qs}`);
+  const href = (s: string, o: string) => `/recommendations?${new URLSearchParams({ status: s, ...(o ? { outcome: o } : {}) })}`;
+
   return (
     <>
-      <PageHeader hideTitle title="Recommendations" subtitle="The engine proposes; a maintenance supervisor decides. Nothing becomes work without that decision." />
-      <div className="space-y-6">
-        <Card title="Proposed">
-          {!proposed.ok ? <ApiError result={proposed} what="recommendations" /> : proposed.data.length === 0 ? <Empty>Nothing proposed.</Empty> : (
-            <ul className="divide-y divide-line">
-              {proposed.data.map((r) => (
-                <Row key={r.id} r={r}>
-                  {supervisor && (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <ActionForm action={decide.bind(null, r.id, 'APPROVED')} submitLabel="Approve" submitClassName={ghostButtonCls} className="flex gap-2"><input name="comment" placeholder="Comment" className="min-w-0 rounded-lg border border-line bg-inset px-2.5 py-1.5 text-sm text-ink placeholder:text-subtle focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" /></ActionForm>
-                      <ActionForm action={decide.bind(null, r.id, 'REJECTED')} submitLabel="Reject" submitClassName={ghostButtonCls} className="flex gap-2"><input name="comment" placeholder="Reason" className="min-w-0 rounded-lg border border-line bg-inset px-2.5 py-1.5 text-sm text-ink placeholder:text-subtle focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" /></ActionForm>
-                    </div>
-                  )}
-                </Row>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card title="Approved, waiting to be issued">
-          {!approved.ok ? <ApiError result={approved} what="recommendations" /> : approved.data.length === 0 ? <Empty>None.</Empty> : (
-            <ul className="divide-y divide-line">
-              {approved.data.map((r) => (
-                <Row key={r.id} r={r}>{supervisor && <div className="mt-2"><ActionForm action={issue.bind(null, r.id)} submitLabel="Open assurance record" submitClassName={ghostButtonCls} /></div>}</Row>
-              ))}
-            </ul>
-          )}
-        </Card>
+      <PageHeader
+        title="Recommendation centre"
+        subtitle="The engine proposes what to do about a condition, with its reasons; people decide. Sensor and communication faults are instrument checks, never equipment maintenance. Nothing becomes work without an approval."
+        action={<span className="flex gap-3 text-sm"><Link href="/recommendations/new" className="text-brand hover:underline">Raise a recommendation</Link><Link href="/recommendations/policy" className="text-brand hover:underline">Policy</Link></span>}
+      />
+      <div className="mb-4 flex flex-wrap gap-2 text-sm">
+        {STATUS_TABS.map(([s, label]) => (
+          <Link key={s} href={href(s, outcome)} className={`rounded-full px-3 py-1 ${s === status ? 'bg-brand text-white' : 'bg-raised text-soft hover:text-ink'}`}>{label}</Link>
+        ))}
+        <span className="mx-2 text-muted">|</span>
+        <Link href={href(status, '')} className={`rounded-full px-3 py-1 ${!outcome ? 'bg-brand text-white' : 'bg-raised text-soft hover:text-ink'}`}>any outcome</Link>
+        {OUTCOMES.map((o) => (
+          <Link key={o} href={href(status, o)} className={`rounded-full px-3 py-1 ${o === outcome ? 'bg-brand text-white' : 'bg-raised text-soft hover:text-ink'}`}>{niceLabel(o)}</Link>
+        ))}
       </div>
+      <Card>
+        {!r.ok ? <ApiError result={r} what="recommendations" /> : r.data.length === 0 ? <Empty>No recommendations here.</Empty> : (
+          <ul className="divide-y divide-line">
+            {r.data.map((rec) => (
+              <li key={rec.id} className="py-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge status={rec.status} />
+                  <OutcomeChip outcome={rec.outcome} />
+                  <PriorityChip priority={rec.priority} />
+                  <PathChip path={rec.path} />
+                  <SourceChip source={rec.source} />
+                  <Link href={`/recommendations/${rec.id}`} className="font-medium text-brand hover:underline">{rec.title}</Link>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted">
+                  <span>{rec.requirementVersion ? `${rec.requirementVersion.requirement.title} (${rec.requirementVersion.requirement.requirementKey} v${rec.requirementVersion.version})` : 'no requirement linked'}</span>
+                  <span>decided by {niceLabel(rec.approver)}</span>
+                  {rec.confidence && <span>confidence {niceLabel(rec.confidence)}</span>}
+                  {rec.dueBy && <span>due {fmtDate(rec.dueBy)}</span>}
+                  <span>proposed {fmtDate(rec.proposedAt)}</span>
+                  <Link href={`/assets/${rec.assetId}`} className="text-brand hover:underline">equipment</Link>
+                  {rec.anomalyId && <Link href={`/condition/anomalies/${rec.anomalyId}`} className="text-brand hover:underline">anomaly</Link>}
+                  {rec.parentRecommendationId && <Link href={`/recommendations/${rec.parentRecommendationId}`} className="text-brand hover:underline">requested by</Link>}
+                </div>
+                <div className="mt-1 text-xs text-soft">Work: {workStatus(rec.records)}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </>
   );
 }

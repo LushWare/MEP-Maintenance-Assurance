@@ -1,6 +1,6 @@
 # 10. FSM integration and API specification
 
-**Status:** Schema-design completed (boundaries, adapter port, endpoint contracts, event contracts). Event and payload schemas: Fully implemented (JSON Schema + tests). Service endpoints and adapter: Not started (Phase 2, weeks 3–11).
+**Status:** Schema-design completed (boundaries, adapter port, endpoint contracts, event contracts). Event and payload schemas: Fully implemented (JSON Schema + tests). Service endpoints and adapter: Not started (Phase 2, weeks 3–11). *Update, Phase 4 Milestone 5:* the work-order part of the adapter (create, find by tag, read, raise priority, customer location) and its endpoints are built; see [fsm-integration.md](fsm-integration.md). The paths there supersede E10 and E22 below: approval and creation are separate steps (`/v1/work-orders/requests`), and the push is `POST /v1/fsm/events`, which only triggers a read-back. Checklist templates, checklist completions and photos are still to come. *Update, Milestone 6:* the job description links to the record page when `ASSURANCE_WEB_URL` is set, and the link detail returns the pinned procedure version, its acceptance criteria and the inspections; see [procedure-integration.md](procedure-integration.md).
 
 ## 1. Boundary: what the assurance engine does and does not do
 
@@ -162,7 +162,7 @@ export interface FsmAdapter {
 | `getPhotos` | `jobs.job_photos` via job-service; imported as `evidence_items` with server-computed SHA-256 and `fsm_job_photo_id` |
 | `listJobsForEquipment` | `GET /jobs?equipmentId=` |
 
-Verified on `origin/main` (`apps/job-service/src/jobs/jobs.controller.ts`): `GET /jobs` (with `equipmentId` filter), `GET /jobs/:id`, `POST /jobs`, `PUT /jobs/:id`, `PATCH /jobs/:id`, `PATCH /jobs/:id/status`. Payload details to be confirmed when the adapter is built. **job-service has no `Idempotency-Key` handling today**, so the adapter first searches `GET /jobs` for a job tagged `mar:<recordNumber>` before creating one (best effort; a narrow race remains). The preferred fix is an additive idempotency change in job-service (roadmap weeks 9–11).
+Verified on `origin/main` (`apps/job-service/src/jobs/jobs.controller.ts`): `GET /jobs` (with `equipmentId` filter), `GET /jobs/:id`, `POST /jobs`, `PUT /jobs/:id`, `PATCH /jobs/:id`, `PATCH /jobs/:id/status`. Payload details to be confirmed when the adapter is built. **job-service has no `Idempotency-Key` handling today**, so the adapter first lists `GET /jobs?equipmentId=` and looks for a job tagged `mar:<idempotency key>` before creating one (as built in Milestone 5; `search` does not cover tags) (best effort; a narrow race remains). The preferred fix is an additive idempotency change in job-service (roadmap weeks 9–11).
 
 ### External FSM (overlay mode): Deferred
 
