@@ -21,6 +21,7 @@ export const SCHEMA_FILES = {
   telemetryAck: 'telemetry-ack.schema.json',
   domainEvent: 'domain-event.schema.json',
   assuranceRecord: 'assurance-record.schema.json',
+  acceptanceCriteriaSet: 'acceptance-criteria-set.schema.json',
 } as const;
 
 export type SchemaName = Exclude<keyof typeof SCHEMA_FILES, 'common'>;

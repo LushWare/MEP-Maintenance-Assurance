@@ -70,6 +70,7 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
                       <li key={a.id} className="py-3 text-sm">
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge status={a.severity} />
+                          {a.contextPriority && <Chip tone={a.contextPriority === 'EMERGENCY' || a.contextPriority === 'CRITICAL' ? 'bad' : a.contextPriority === 'HIGH' ? 'warn' : 'neutral'}>context {a.contextPriority.toLowerCase()}</Chip>}
                           <StageBadge stage={a.stage} />
                           <Link href={`/alerts/${a.id}`} className="font-medium hover:underline">{a.title}</Link>
                           <KindChip kind={a.kind} />

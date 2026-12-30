@@ -101,3 +101,33 @@ The figures come from scenarios 6 to 11 on the isolated stack (see [testing-and-
 - Rate limiting at the gateway: none in the MVP, which relies on the hosting edge.
 - Rotation procedure for `FSM_SERVICE_TOKEN_SECRET`, coordinated with the FSM's `JWT_SECRET`.
 - A dead-letter view for FAILED outbox rows.
+
+
+---
+
+# Phase 5: permissions and safeguards
+
+| Action | Roles | Second person? |
+|---|---|---|
+| Write acceptance criteria set versions | HVAC engineer | yes: another engineer approves (DB) |
+| Approve / reject an outcome | supervisor, engineer (ENGINEER/DUAL as required) | DUAL needs two different people |
+| Override an automated outcome | HVAC engineer | yes: a second approval; the automated result is kept |
+| Request measurements, amend | supervisor, engineer | — |
+| Finalize | supervisor, engineer; system only for AUTO | — |
+| Reopen | supervisor, engineer, facility manager | — (a decision; follow-up raised) |
+| Close an exception | the assigned role, supervisor, engineer; waive a blocking one: engineer | — |
+| Review policy | facility manager, maintenance supervisor | — (versioned, audited) |
+| Facility / area profile | system admin, facility manager, supervisor, engineer | — (configuration audit) |
+| Area criticality | HVAC engineer, facility manager | — (append-only assessment with rationale) |
+| Environmental requirement | HVAC engineer | yes: another engineer approves (DB) |
+| Links, dependencies | facility manager, supervisor, engineer | — |
+| Schedules | system admin, facility manager, supervisor | — |
+| Context priority policy | facility manager, supervisor, engineer | yes: another person decides (DB) |
+
+**Segregation of duties:** people who performed the work cannot approve, reject or override its outcome.
+
+**Immutability:** sealed records, decisions, assessments, area readings and approved versions are protected by DB triggers, not only by the service.
+
+**Explainability:** every automated classification, review requirement and contextual priority carries its reasons.
+
+**No AI in decisions:** classification and priority are deterministic code (ADR-085).

@@ -6,7 +6,7 @@ import { ApiError, Badge, Card, Chip, Empty, fmtDate, ghostButtonCls, inputCls, 
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import type { AlertDetail, AlertResponder, Recommendation, RecordRow } from '@/lib/types';
-import { acknowledgeAlert, assignAlert, closeAlert, commentAlert, escalateAlert, resolveAlert, takeAlert } from '../actions';
+import { acknowledgeAlert, assessAlertContext, assignAlert, closeAlert, commentAlert, escalateAlert, resolveAlert, takeAlert } from '../actions';
 
 export const metadata = { title: 'Alert' };
 
@@ -46,11 +46,21 @@ export default async function AlertPage(props: PageProps<'/alerts/[id]'>) {
     <>
       <PageHeader
         title={a.title}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge status={a.severity} /><StageBadge stage={a.stage} /><Badge status={a.status} /><KindChip kind={a.kind} />{a.escalationLevel > 0 && <Chip tone="bad">escalation level {a.escalationLevel}</Chip>}<span className="text-xs text-muted">raised {fmtDate(a.createdAt)}</span></span>}
+        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge status={a.severity} />{a.contextPriority && <Chip tone={a.contextPriority === 'EMERGENCY' || a.contextPriority === 'CRITICAL' ? 'bad' : a.contextPriority === 'HIGH' ? 'warn' : 'neutral'}>context priority {a.contextPriority.toLowerCase()}</Chip>}<StageBadge stage={a.stage} /><Badge status={a.status} /><KindChip kind={a.kind} />{a.escalationLevel > 0 && <Chip tone="bad">escalation level {a.escalationLevel}</Chip>}<span className="text-xs text-muted">raised {fmtDate(a.createdAt)}</span></span>}
         action={<Link href="/alerts" className="text-sm text-brand hover:underline">All alerts</Link>}
       />
       {a.resolutionMeaning && <p className="mb-4 rounded-lg border border-line bg-inset p-3 text-sm"><Badge status={a.resolution === 'RESOLVED_BY_MAINTENANCE' ? 'VERIFIED' : 'COMPLETED'} label={nice(a.resolution ?? '')} /> {a.resolutionMeaning}</p>}
       <div className="grid gap-6 xl:grid-cols-2">
+        <Card title="Operating context" className="xl:col-span-2" action={unresolved && <ActionForm action={assessAlertContext.bind(null, a.id)} submitLabel="Assess now" submitClassName={smallGhostCls} />}>
+          {!a.contextPriority ? <p className="text-sm text-muted">Not assessed yet: the alert keeps its technical severity. Assessment uses the areas the equipment affects, whether they are in use, and the approved context priority policy.</p> : (
+            <div className="text-sm">
+              <p>Contextual priority <b>{a.contextPriority}</b> · operational impact {nice(a.operationalImpact ?? 'UNKNOWN')} · technical severity {a.severity} (unchanged){a.context?.policyApplied ? ` · policy v${a.context.policyVersion}` : ' · no approved policy'} <span className="text-xs text-muted">assessed {fmtDate(a.contextEvaluatedAt ?? null)}</span></p>
+              {a.context && a.context.areas.length > 0 && <p className="mt-1 text-xs text-soft">Areas: {a.context.areas.map((x) => `${x.code} (${x.relation.toLowerCase()}${x.occupancy ? `, ${x.occupancy.toLowerCase()}` : ''})`).join(', ')}</p>}
+              {a.context && <ul className="mt-2 list-disc pl-5 text-xs text-muted">{a.context.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
+              <Link href={`/assets/${a.assetId}/context`} className="mt-2 inline-block text-xs text-brand hover:underline">Equipment context</Link>
+            </div>
+          )}
+        </Card>
         <Card title="What needs attention">
           <p className="text-sm">{a.message}</p>
           {an ? (

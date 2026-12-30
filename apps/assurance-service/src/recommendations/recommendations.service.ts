@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import {
+  MAINTENANCE_PRIORITIES,
   RECOMMENDATION_OUTCOMES,
   RECOMMENDATION_PATHS,
   RECOMMENDATION_SOURCES,
   canonicalJson,
+  type ContextPriority,
   type EngineeringRule,
   type MaintenancePriority,
   type RecommendationOutcome,
@@ -24,6 +26,7 @@ import {
   executionTimeframe,
   interpretAnomaly,
   isInstrumentationAnomaly,
+  maintenanceFloor,
   matchRequirements,
   pathFor,
   procedureOutput,
@@ -178,6 +181,29 @@ export class RecommendationsService {
     });
   }
 
+  // ------------------------------------------------------------------ context (Phase 5)
+
+  /**
+   * Raises the work priority to the floor implied by the condition's contextual priority, when the
+   * tenant has an approved context priority policy (ADR-090). The priority is never lowered here,
+   * and without a policy or when the context cannot be read, the assessed priority stands.
+   */
+  private async withContextFloor(companyId: string, assetId: string, severity: Severity, assessed: { priority: MaintenancePriority; reasons: string[] }) {
+    try {
+      const ev = await this.client.call<{ priority: { priority: ContextPriority; policyApplied: boolean; reasons: string[] } | null; policy: { version: number } | null }>(
+        'asset-service', `/v1/internal/assets/${encodeURIComponent(assetId)}/context-evaluation`, { companyId, query: { severity } },
+      );
+      if (!ev.priority?.policyApplied) return assessed;
+      const floor = maintenanceFloor(ev.priority.priority);
+      const rank = (x: string) => MAINTENANCE_PRIORITIES.indexOf(x as MaintenancePriority);
+      if (rank(floor) <= rank(assessed.priority)) return { ...assessed, reasons: [...assessed.reasons, `Contextual priority ${ev.priority.priority} (policy v${ev.policy?.version}): floor ${floor}, not above the assessed priority`] };
+      return { priority: floor, reasons: [...assessed.reasons, `Raised ${assessed.priority} → ${floor}: contextual priority ${ev.priority.priority} (policy v${ev.policy?.version}; ${ev.priority.reasons.slice(-1)[0] ?? ''})`] };
+    } catch (e) {
+      this.log.warn(`context floor for ${assetId}: ${(e as Error).message}`);
+      return { ...assessed, reasons: [...assessed.reasons, 'Context could not be read: priority from the equipment condition only'] };
+    }
+  }
+
   // ------------------------------------------------------------------ engine: anomaly -> recommendation
 
   /**
@@ -222,10 +248,10 @@ export class RecommendationsService {
       const dedupe = { anomalyId: d.anomalyId, requirementVersionId: req?.id ?? null, source: 'RULE' as const, parentRecommendationId: null };
       if (await this.prisma.maintenanceRecommendation.findFirst({ where: dedupe, select: { id: true } })) continue;
       const history = req ? await this.history(d.assetId, req.id) : null;
-      const priority = assessPriority(
+      const priority = await this.withContextFloor(companyId, d.assetId, d.severity, assessPriority(
         { outcome: decision.outcome, severity: d.severity, assetCriticality, areaCriticality, deterioration, occurrence: d.occurrence, redundancy, history },
         policy?.document ?? null,
-      );
+      ));
       const now = new Date();
       const timeframe = executionTimeframe(priority.priority, policy?.document ?? null, now);
       const approval = approvalRequirement({ outcome: decision.outcome, source: 'RULE' });
@@ -344,7 +370,7 @@ export class RecommendationsService {
     );
     const priority = input.priority
       ? { priority: input.priority, reasons: [`Set by the author: ${input.priorityReason!.trim()}`, `Assessed: ${assessed.priority}`, ...assessed.reasons] }
-      : assessed;
+      : anomaly ? await this.withContextFloor(companyId, input.assetId, anomaly.severity as Severity, assessed) : assessed;
     const now = new Date();
     const timeframe = executionTimeframe(priority.priority, policy?.document ?? null, now);
     const approval = approvalRequirement({ outcome: input.outcome, source });

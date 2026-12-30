@@ -8,6 +8,8 @@ import { TemplatesController } from './catalogue/templates.controller';
 import { EngineeringController } from './engineering/engineering.controller';
 import { AssetEventsController, AssetEventsService } from './events/asset-events';
 import { EngineeringService } from './engineering/engineering.service';
+import { ContextController, ContextInternalController } from './context/context.controller';
+import { ContextService } from './context/context.service';
 import { FacilitiesController } from './facilities/facilities.controller';
 import { InternalController } from './internal/internal.controller';
 import { DocumentsController } from './knowledge/documents.controller';
@@ -22,7 +24,7 @@ import { VocabularyService } from './knowledge/vocabulary.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'asset-service' })],
-  controllers: [TemplatesController, FacilitiesController, AssetsController, AssetEventsController, EngineeringController, KnowledgeController, DocumentsController, InternalController],
-  providers: [CatalogueSync, KnowledgeCatalogueSync, AssetsService, AssetEventsService, EngineeringService, AuditService, VocabularyService, KnowledgeService, DocumentsService, RetrievalService, AnswerModel, AnswerService],
+  controllers: [TemplatesController, FacilitiesController, AssetsController, AssetEventsController, EngineeringController, KnowledgeController, DocumentsController, InternalController, ContextController, ContextInternalController],
+  providers: [CatalogueSync, KnowledgeCatalogueSync, AssetsService, AssetEventsService, EngineeringService, AuditService, VocabularyService, KnowledgeService, DocumentsService, RetrievalService, AnswerModel, AnswerService, ContextService],
 })
 export class AppModule {}

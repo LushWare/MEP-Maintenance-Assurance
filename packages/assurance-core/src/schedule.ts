@@ -10,13 +10,19 @@
  * - Nothing matching means UNOCCUPIED.
  * For several schedules (an AHU serving several areas) the most demanding state wins:
  * OCCUPIED > SETBACK > HOLIDAY > UNOCCUPIED. No schedule at all gives null (unknown).
+ * Phase 5: a schedule may apply between local dates only (seasonal, temporary; inclusive), and
+ * an exception may cover several days (date .. endDate, inclusive). A schedule out of its dates
+ * does not count; if none is in effect the occupancy is unknown (null).
  */
 export type Occupancy = 'OCCUPIED' | 'UNOCCUPIED' | 'SETBACK' | 'HOLIDAY';
 
 export interface ScheduleInput {
   timezone: string;
   rules: { daysOfWeek: number[]; startTime: string; endTime: string; occupancyState: Occupancy }[];
-  exceptions: { date: string; startTime?: string | null; endTime?: string | null; occupancyState: Occupancy }[];
+  exceptions: { date: string; endDate?: string | null; startTime?: string | null; endTime?: string | null; occupancyState: Occupancy }[];
+  /** Local dates (YYYY-MM-DD, inclusive) the schedule applies between; null = open. */
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
 }
 
 const RANK: Record<Occupancy, number> = { OCCUPIED: 3, SETBACK: 2, HOLIDAY: 1, UNOCCUPIED: 0 };
@@ -40,7 +46,7 @@ export function localTime(at: string, timezone: string): { date: string; weekday
 
 export function scheduleStateAt(s: ScheduleInput, at: string): Occupancy {
   const { date, weekday, minute } = localTime(at, s.timezone);
-  const exceptions = s.exceptions.filter((e) => e.date.slice(0, 10) === date);
+  const exceptions = s.exceptions.filter((e) => e.date.slice(0, 10) <= date && date <= (e.endDate ?? e.date).slice(0, 10));
   for (const e of exceptions) {
     if (!e.startTime || !e.endTime) return e.occupancyState;
     if (minute >= minutes(e.startTime) && minute < minutes(e.endTime)) return e.occupancyState;
@@ -58,7 +64,15 @@ export function scheduleStateAt(s: ScheduleInput, at: string): Occupancy {
   return best;
 }
 
+/** Whether a schedule applies on the local date of an instant (its own time zone). */
+export function scheduleInEffect(s: ScheduleInput, at: string): boolean {
+  if (!s.effectiveFrom && !s.effectiveTo) return true;
+  const { date } = localTime(at, s.timezone);
+  return (!s.effectiveFrom || s.effectiveFrom.slice(0, 10) <= date) && (!s.effectiveTo || date <= s.effectiveTo.slice(0, 10));
+}
+
 export function occupancyAt(schedules: ScheduleInput[], at: string): Occupancy | null {
-  if (!schedules.length) return null;
-  return schedules.map((s) => scheduleStateAt(s, at)).reduce((x, y) => (RANK[y] > RANK[x] ? y : x));
+  const inEffect = schedules.filter((s) => scheduleInEffect(s, at));
+  if (!inEffect.length) return null;
+  return inEffect.map((s) => scheduleStateAt(s, at)).reduce((x, y) => (RANK[y] > RANK[x] ? y : x));
 }

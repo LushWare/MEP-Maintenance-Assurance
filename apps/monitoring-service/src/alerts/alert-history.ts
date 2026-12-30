@@ -12,6 +12,8 @@ export type AlertEventType =
   | 'COMMENTED'
   | 'ESCALATED'
   | 'SEVERITY_RAISED'
+  /** Phase 5: contextual priority assessed or changed (severity unchanged). */
+  | 'CONTEXT_ASSESSED'
   | 'RESOLVED'
   | 'CLOSED'
   // Phase 4, Milestone 5: the FSM work order for the alert's anomaly (history only)

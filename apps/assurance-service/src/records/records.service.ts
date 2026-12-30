@@ -1,7 +1,8 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { chainAuditEntry, checkProcedureReadiness, verifyAuditChain, workAllowed, type EngineeringContext } from '@tscrm/assurance-core';
+import { chainAuditEntry, checkProcedureReadiness, selectCriteriaVersions, verifyAuditChain, workAllowed, type EngineeringContext } from '@tscrm/assurance-core';
 import { Prisma, PrismaService, SERVICE_CONFIG, ServiceClient, type Principal, type ServiceConfig } from '@tscrm/service-kit';
 import { ContentResolver } from '../content-resolver';
+import { asVersion } from '../outcome/criteria-sets.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -106,7 +107,7 @@ export class RecordsService {
     const simulation = proc.status !== 'APPROVED';
     const readiness = checkProcedureReadiness(proc.document, ctx, new Date().toISOString(), { allowUnapprovedProcedure: simulation && this.cfg.allowDraftSimulation });
     if (!readiness.issuable) throw new ConflictException({ message: `Procedure ${procedureKey} v${proc.version} cannot be issued for this asset`, gaps: readiness.gaps.filter((g) => g.blocking) });
-    return { procedureKey, proc, simulation, gaps: readiness.gaps };
+    return { procedureKey, proc, simulation, gaps: readiness.gaps, equipmentType: ctx.equipmentType };
   }
 
   /** Opens an assurance record with the procedure version frozen (inside the caller's transaction). */
@@ -118,6 +119,17 @@ export class RecordsService {
     extra: Record<string, unknown> = {},
   ) {
     const { proc, procedureKey, simulation } = ready;
+    // Phase 5: the acceptance criteria sets in force at issue are pinned on the record (ADR-086).
+    const requirement = await tx.maintenanceRequirementVersion.findUnique({ where: { id: rec.requirementVersionId }, select: { requirement: { select: { requirementKey: true } } } });
+    const candidates = ready.equipmentType
+      ? await tx.acceptanceCriteriaSetVersion.findMany({ where: { companyId: p.companyId, status: 'APPROVED', equipmentTypes: { has: ready.equipmentType } }, include: { set: { select: { setKey: true } } } })
+      : [];
+    const criteria = selectCriteriaVersions(candidates.map(asVersion), { equipmentType: ready.equipmentType ?? '', procedureKey, requirementKey: requirement?.requirement.requirementKey ?? null }, new Date().toISOString());
+    // A follow-up of a shortfall or a reopened record (FOLLOW_UP_RAISED names the recommendation).
+    const origin = await tx.assuranceRecordEvent.findFirst({
+      where: { companyId: p.companyId, eventType: 'FOLLOW_UP_RAISED', payload: { path: ['recommendationId'], equals: rec.id } },
+      select: { assuranceRecordId: true },
+    });
     const record = await tx.assuranceRecord.create({
       data: {
         companyId: p.companyId,
@@ -127,11 +139,17 @@ export class RecordsService {
         requirementVersionId: rec.requirementVersionId,
         procedureVersionId: proc.id,
         triggerKind: rec.triggerKind,
+        acceptanceCriteriaVersionIds: criteria.pinned.map((v) => v.id).sort(),
+        followUpOfRecordId: origin?.assuranceRecordId ?? null,
       },
     });
     await this.appendEvent(tx, p, record.id, {
       eventType: 'RECORD_OPENED',
-      payload: { recommendationId: rec.id, procedureKey, procedureVersion: proc.version, procedureStatus: proc.status, procedureSha256: proc.documentSha256, simulation, ...extra },
+      payload: {
+        recommendationId: rec.id, procedureKey, procedureVersion: proc.version, procedureStatus: proc.status, procedureSha256: proc.documentSha256, simulation,
+        acceptanceCriteria: criteria.pinned.map((v) => ({ versionId: v.id, setKey: v.setKey, version: v.version })), acceptanceCriteriaSkipped: criteria.skipped,
+        ...(origin ? { followUpOfRecordId: origin.assuranceRecordId } : {}), ...extra,
+      },
     });
     return record;
   }

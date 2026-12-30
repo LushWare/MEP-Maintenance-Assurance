@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentPrincipal, Roles, type Principal } from '@tscrm/service-kit';
 import {
-  AnswerClarificationDto, ClarificationDto, EngineeringReviewDto, EvidenceUploadDto, FindingDto, MeasurementDto, ResolveFindingDto, ReviewDto, SignOffDto, StepResponseDto, SyncBatchDto, TelemetryCaptureDto,
+  AnswerClarificationDto, ClarificationDto, EngineeringReviewDto, EvidenceUploadDto, FindingDto, FollowUpMeasurementDto, MeasurementDto, ResolveFindingDto, ReviewDto, SignOffDto, StepResponseDto, SyncBatchDto, TelemetryCaptureDto, WorkMarkDto,
 } from './inspections.dto';
 import { ClarificationsService } from './clarifications.service';
 import { InspectionsService } from './inspections.service';
@@ -52,6 +52,21 @@ export class InspectionsController {
   @Roles(...FIELD)
   captureTelemetry(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: TelemetryCaptureDto) {
     return this.inspections.captureTelemetry(p, id, dto);
+  }
+
+  /** Phase 5: when the maintenance work itself started / was completed (pre before, post after). */
+  @Post('inspection/work')
+  @HttpCode(200)
+  @Roles(...FIELD)
+  markWork(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: WorkMarkDto) {
+    return this.inspections.markWork(p, id, dto);
+  }
+
+  /** Phase 5: a follow-up observation of a post-maintenance measurement, after submission. */
+  @Post('inspection/follow-up-measurements')
+  @Roles('TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER')
+  followUp(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: FollowUpMeasurementDto) {
+    return this.inspections.followUp(p, id, dto);
   }
 
   @Post('inspection/findings')

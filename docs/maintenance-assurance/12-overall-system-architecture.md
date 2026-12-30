@@ -135,6 +135,24 @@ sequenceDiagram
 
 Each of these steps has its own status, and none is derived from another (database-schema.md, "Status columns kept apart").
 
+### 3.2 Phase 5: outcome assurance and context
+
+Phase 5 adds no service. It extends three of them ([phase-5-architecture.md](phase-5-architecture.md)):
+
+- **assurance-service.** The inspection now captures pre, post and follow-up measurements with provenance. The record pins the approved acceptance criteria set versions when it opens. Pure `assurance-core` functions decide comparability, compare and classify the outcome (SUCCESSFUL, PARTIALLY_SUCCESSFUL, UNSUCCESSFUL, INCONCLUSIVE, PENDING_VERIFICATION). The review policy sets who approves it (AUTO, SUPERVISOR, ENGINEER, DUAL). Overrides keep the automated result, finalization seals a snapshot, and reopening is a decision that raises a follow-up. Exceptions and effectiveness analytics feed `/assurance`.
+- **asset-service.** It holds the facility and area profiles, approved environmental requirements, equipment–area links, dependencies, schedules, area readings and the context priority policy. It answers "what does this equipment affect, now?" (`context-evaluation`, `area-compliance`).
+- **monitoring-service.** After commit, it gives each open alert a contextual priority and operational impact with reasons. Severity is never changed, and a CRITICAL condition is never below HIGH.
+
+```mermaid
+flowchart LR
+  T[Technician: pre / post / follow-up measurements] --> A[assurance-service: comparability → comparison → criteria → classification]
+  A --> R[Review policy → decisions → finalize / reopen]
+  A -- area-compliance --> S[asset-service: context graph]
+  M[monitoring-service: alert] -- context-evaluation --> S
+  M --> P[contextual priority beside severity]
+  A -- context floor --> Rec[recommendation priority]
+```
+
 ## 4. Cross-cutting
 
 | Concern | Approach |

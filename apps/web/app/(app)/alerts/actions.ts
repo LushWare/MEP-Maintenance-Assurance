@@ -66,3 +66,11 @@ export async function savePolicy(_: ActionState, form: FormData): Promise<Action
   revalidatePath('/alerts/policy');
   return { ok: true, message: `Policy version ${r.data.version} saved; ${r.data.rescheduled} unresolved alert(s) rescheduled` };
 }
+
+/** Phase 5: assess the contextual priority now. */
+export async function assessAlertContext(id: string, _: ActionState): Promise<ActionState> {
+  const r = await api<{ contextPriority?: string; reason?: string }>(`/api/monitoring/v1/alerts/${encodeURIComponent(id)}/context`, { method: 'POST' });
+  if (!r.ok) return { ok: false, message: r.message };
+  revalidatePath(`/alerts/${id}`);
+  return { ok: true, message: r.data.contextPriority ? `Contextual priority ${r.data.contextPriority}` : r.data.reason ?? 'Not assessed' };
+}

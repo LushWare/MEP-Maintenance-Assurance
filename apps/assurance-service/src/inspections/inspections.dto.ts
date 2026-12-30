@@ -18,7 +18,21 @@ export class StepResponseDto {
 
 export const MANUAL_METHODS = ['MANUAL_INSTRUMENT', 'BMS_READING', 'VFD_READING'] as const;
 
-export class MeasurementDto {
+export const OPERATING_STATES = ['RUNNING', 'STARTING', 'STOPPING', 'STOPPED', 'STANDBY', 'MAINTENANCE', 'UNKNOWN'] as const;
+export const DATA_QUALITIES = ['GOOD', 'UNCERTAIN', 'BAD'] as const;
+
+/** Phase 5 provenance of a measurement (brief §10.1). Every field is optional and stated, never guessed. */
+export class MeasurementProvenanceDto {
+  @ApiPropertyOptional({ description: 'Asset component measured (asset_components.id)' }) @IsOptional() @IsUUID() componentId?: string;
+  @ApiPropertyOptional({ description: 'Where exactly it was measured, e.g. "filter bank inlet/outlet taps"' }) @IsOptional() @IsString() @Length(1, 200) measurementLocation?: string;
+  @ApiPropertyOptional({ enum: OPERATING_STATES }) @IsOptional() @IsIn(OPERATING_STATES) operatingState?: (typeof OPERATING_STATES)[number];
+  @ApiPropertyOptional({ description: 'Other operating conditions (speed, load, mode, outdoor conditions)' }) @IsOptional() @IsObject() operatingConditions?: Record<string, unknown>;
+  @ApiPropertyOptional({ enum: DATA_QUALITIES, description: 'Quality of the reading as the technician judges it' }) @IsOptional() @IsIn(DATA_QUALITIES) dataQuality?: (typeof DATA_QUALITIES)[number];
+  @ApiPropertyOptional({ description: 'Measurement instrument (its calibration is recorded with the value)' }) @IsOptional() @IsUUID() instrumentId?: string;
+  @ApiPropertyOptional({ description: 'Evidence item (photo of the display) supporting the value' }) @IsOptional() @IsUUID() evidenceItemId?: string;
+}
+
+export class MeasurementDto extends MeasurementProvenanceDto {
   @ApiProperty() @IsString() @Length(1, 120) stepKey!: string;
   @ApiProperty() @IsNumber({ allowNaN: false, allowInfinity: false }) value!: number;
   @ApiProperty({ description: 'Must equal the unit the procedure step specifies' }) @IsString() unit!: string;
@@ -29,7 +43,7 @@ export class MeasurementDto {
   @ApiProperty() @IsUUID() clientMutationId!: string;
 }
 
-export class TelemetryCaptureDto {
+export class TelemetryCaptureDto extends MeasurementProvenanceDto {
   @ApiProperty() @IsString() @Length(1, 120) stepKey!: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() operatingConditionConfirmed?: boolean;
   @ApiProperty() @IsUUID() clientMutationId!: string;
@@ -109,4 +123,22 @@ export class EngineeringReviewDto {
   /** CONFIRM accepts the engine's outcome; the others resolve an INCONCLUSIVE outcome. */
   @ApiProperty({ enum: ENGINEERING_RESOLUTIONS }) @IsIn(ENGINEERING_RESOLUTIONS) resolution!: (typeof ENGINEERING_RESOLUTIONS)[number];
   @ApiProperty() @IsString() @Length(20, 4000) justification!: string;
+}
+
+/** Phase 5: a follow-up observation of a post-maintenance measurement, after the visit. */
+export class FollowUpMeasurementDto extends MeasurementProvenanceDto {
+  @ApiProperty({ description: 'The POST measurement step this observation follows up' }) @IsString() @Length(1, 120) stepKey!: string;
+  @ApiPropertyOptional({ description: 'Read the value from telemetry (mean of GOOD samples over the step window) instead of entering it' }) @IsOptional() @IsBoolean() fromTelemetry?: boolean;
+  @ApiPropertyOptional() @ValidateIf((o: FollowUpMeasurementDto) => !o.fromTelemetry) @IsNumber({ allowNaN: false, allowInfinity: false }) value?: number;
+  @ApiPropertyOptional() @ValidateIf((o: FollowUpMeasurementDto) => !o.fromTelemetry) @IsString() unit?: string;
+  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) uncertainty?: number;
+  @ApiPropertyOptional({ enum: MANUAL_METHODS }) @ValidateIf((o: FollowUpMeasurementDto) => !o.fromTelemetry) @IsIn(MANUAL_METHODS) method?: (typeof MANUAL_METHODS)[number];
+  @ApiPropertyOptional() @IsOptional() @IsDateString() measuredAt?: string;
+  @ApiPropertyOptional({ description: 'The measurement request (assurance decision) this answers' }) @IsOptional() @IsUUID() requestDecisionId?: string;
+  @ApiProperty() @IsUUID() clientMutationId!: string;
+}
+
+export class WorkMarkDto {
+  @ApiProperty({ enum: ['STARTED', 'COMPLETED'] }) @IsIn(['STARTED', 'COMPLETED']) mark!: 'STARTED' | 'COMPLETED';
+  @ApiPropertyOptional({ description: 'Device time; defaults to now' }) @IsOptional() @IsDateString() at?: string;
 }

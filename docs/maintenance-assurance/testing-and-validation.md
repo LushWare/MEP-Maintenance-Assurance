@@ -104,3 +104,20 @@ To be walked through with the pilot's roles on a staging tenant, with their own 
 - [ ] **Supervisor:** reads an anomaly's evidence and confidence; approves a recommendation; sees the FSM job, its crew and status; verifies an inspection; reads the lifecycle; resolves by maintenance only after recovery is observed.
 - [ ] **Facility manager:** sets the FSM workflow; approves a work order under the APPROVAL workflow; reads "needs attention".
 - [ ] **Everyone:** the statuses (anomaly, alert, recommendation, work order, inspection and verification, observation) are understood as separate. A completed job is not read as "fixed".
+
+
+---
+
+# Phase 5 testing
+
+Run on 2026-12-30, branch `phase5-assurance-context`.
+
+| Suite | Result |
+|---|---|
+| `packages/assurance-core` (jest) | 18 suites, 384 tests pass: `outcome-assurance.test.ts` (units, comparison incl. the zero guard and trend, comparability, classification incl. partial/unsuccessful/inconclusive/pending and follow-up, criteria sets, review requirement, approval state incl. performers and DUAL, override, finalize, reopen, stage); `context-awareness.test.ts` (affected areas direct/indirect, alternatives, cycles, impact, contextual priority safeguards, policy check, requirements, compliance with unit conversion, restoration, analytics, seasonal and multi-day schedules); `verification-phase5-kinds.test.ts` (WITHIN_RANGE, TARGET_TOLERANCE, TREND_STABLE, operating-state guard) |
+| `node db/scripts/verify-migrations.mjs` (PGlite) | 500 checks pass, including section 19 (outcome verification) and section 20 (context awareness) |
+| service tests (`pnpm test`) | all pass; assurance-service verification fixture updated for pinned criteria |
+| `pnpm type-check` (all apps incl. web) | clean |
+| `pnpm db:validate`, `pnpm check:ownership` | valid; OK (97 models) |
+
+**Not yet run:** the demo scenarios against a live stack (s12–s18), browser testing of the new pages, and a load test of the per-tenant context graph. See the Phase 5 limitations in the completion report.

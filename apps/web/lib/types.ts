@@ -60,6 +60,9 @@ export interface AlertRow {
   assignedTo: string | null; assignedRole: string | null; assignedAt: string | null; escalationLevel: number; escalatedAt: string | null;
   resolution: string | null; resolvedAt: string | null; closedAt: string | null; closedBy: string | null; closureNote: string | null;
   lastNotifiedAt: string | null; nextReminderAt: string | null; nextEscalationAt: string | null; createdAt: string;
+  /** Phase 5: contextual priority beside technical severity (null until assessed). */
+  contextPriority?: string | null; operationalImpact?: string | null; contextEvaluatedAt?: string | null;
+  context?: { reasons: string[]; policyApplied: boolean; policyVersion: number | null; areas: { areaId: string; code: string; relation: string; occupancy: string | null; impact: string | null }[] } | null;
   anomaly: { id: string; status: string; severity: string; category: string; detectionMethod: string; parameterKeys: string[]; confidence: string | null; occurrence: number; reviewOutcome: string | null; raisedAt: string; clearedAt: string | null; clearedBy: string | null } | null;
 }
 export interface AlertGroup {

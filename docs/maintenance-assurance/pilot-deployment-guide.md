@@ -113,3 +113,17 @@ In this order. Every item is proposed by one person and approved by another wher
 - [ ] Technicians trained on the inspection form (and the offline mode).
 - [ ] A rehearsal of scenarios 6 and 8 on a staging tenant with the pilot's real values (not the test fixtures).
 - [ ] Rollback: the previous release tag can be redeployed. Migrations are additive, so the older services run on the newer schema.
+
+
+---
+
+# Phase 5 additions to the pilot checklist
+
+1. **Migrations:** `pnpm db:migrate` applies `20270110000000_outcome_verification` and `20270111000000_context_awareness`. Run it before restarting the services.
+2. **Context first:** record the facility profile, buildings, areas (type, purpose, compliance-critical), area criticality assessments with rationale, equipment–area links (role, coverage) and dependencies. Then add schedules at the facility or building level, plus area exceptions.
+3. **Environmental requirements:** the pilot's engineers enter each from a cited source and a second engineer approves it. No value is pre-loaded.
+4. **Acceptance criteria sets** (optional): engineers write and approve them. Without one, records use their procedure's criteria.
+5. **Review policy:** decide who approves outcomes (for example `{"byCriticality":{"CRITICAL":"DUAL","HIGH":"ENGINEER"}}`). Leave `autoFinalizeSuccessful` off for the pilot.
+6. **Context priority policy** (optional): propose it and have a second person decide. Without one, alert priority follows severity.
+7. **Settings:** `ALERT_CONTEXT_REASSESS_SECONDS` (monitoring, default 900) and `VERIFICATION_WINDOW_CHECK_SECONDS` (assurance, default 300; it also drives auto-finalization).
+8. **Check:** `/assurance` loads, a record's outcome page shows before/after values after pre and post measurements, an alert shows a contextual priority within one alert tick, and `/assets/:id/context` lists the affected areas.

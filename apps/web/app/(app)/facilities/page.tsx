@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { ApiError, Card, Empty, Field, inputCls, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -19,7 +20,7 @@ export default async function FacilitiesPage() {
             <Table head={['Code', 'Name', 'Type', 'Time zone', 'Assets']}>
               {facilities.data.map((f) => (
                 <tr key={f.id}>
-                  <Td className="font-medium">{f.code}</Td>
+                  <Td className="font-medium"><Link href={`/facilities/${f.id}`} className="text-brand hover:underline">{f.code}</Link></Td>
                   <Td>{f.name}</Td>
                   <Td>{f.facilityType ?? '—'}</Td>
                   <Td>{f.timezone}</Td>

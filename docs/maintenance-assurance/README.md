@@ -1,6 +1,6 @@
-# Maintenance Assurance documentation (Phases 1 to 4)
+# Maintenance Assurance documentation (Phases 1 to 5)
 
-Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink). Phase 3 starts with the [assessment](21-phase-3-assessment.md) and ends with the [completion report](28-phase-3-completion-report.md). Phase 4 (anomaly detection and FSM integration) starts with the [assessment](phase-4-assessment.md) and the [architecture](phase-4-architecture.md).
+Start with the [completion report](18-phase-1-completion-report.md). To run the software, see [19](19-software-architecture.md). Phase 2 work starts with [20](20-iot-foundation-mqtt.md) (MQTT uplink). Phase 3 starts with the [assessment](21-phase-3-assessment.md) and ends with the [completion report](28-phase-3-completion-report.md). Phase 4 (anomaly detection and FSM integration) starts with the [assessment](phase-4-assessment.md) and the [architecture](phase-4-architecture.md). Phase 5 (assurance and context awareness) starts with the [assessment](phase-5-assessment.md) and the [architecture](phase-5-architecture.md).
 
 | # | Document |
 |---|---|
@@ -57,5 +57,30 @@ Phase 4 documents use the names given in the Phase 4 brief, without numbers:
 | [Security and permissions (Phase 4)](security-and-permissions.md) | 7 |
 | [Testing and validation (Phase 4)](testing-and-validation.md) | 7 |
 | [Pilot deployment guide](pilot-deployment-guide.md) | 7 |
+
+
+Phase 5 documents (the shared database, API, event, security, testing and pilot documents above gained a Phase 5 section):
+
+| Document | Engine |
+|---|---|
+| [Phase 5 assessment](phase-5-assessment.md) | — |
+| [Phase 5 architecture](phase-5-architecture.md) | both |
+| [Maintenance measurement capture](maintenance-measurement-capture.md) | A |
+| [Measurement validation and comparability](measurement-validation-and-comparability.md) | A |
+| [Maintenance outcome comparison engine](maintenance-outcome-comparison-engine.md) | A |
+| [Acceptance criteria engine](acceptance-criteria-engine.md) | A |
+| [Maintenance outcome classification](maintenance-outcome-classification.md) | A |
+| [Assurance record management](assurance-record-management.md) | A |
+| [Assurance review workflow](assurance-review-workflow.md) | A |
+| [Assurance exception management](assurance-exception-management.md) | A |
+| [Maintenance effectiveness analytics](maintenance-effectiveness-analytics.md) | A |
+| [Facility profile management](facility-profile-management.md) | B |
+| [Area profile management](area-profile-management.md) | B |
+| [Equipment–area relationships](equipment-area-relationships.md) | B |
+| [Equipment dependency model](equipment-dependency-model.md) | B |
+| [Operating schedule management](operating-schedule-management.md) | B |
+| [Context awareness engine](context-awareness-engine.md) | B |
+| [Contextual priority management](contextual-priority-management.md) | B |
+| [Maintenance assurance dashboard](maintenance-assurance-dashboard.md) | both |
 
 Every limit, interval, tolerance and OEM value is unconfigured until an HVAC engineer approves it. All content and examples in this repository are illustrative drafts.
