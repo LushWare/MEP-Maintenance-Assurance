@@ -1,0 +1,149 @@
+{
+  "schema": "hvactor.assurance.acceptance-criteria/v1",
+  "setKey": "ILLUSTRATIVE_CHWP_BEARING_OUTCOME",
+  "title": "CHW pump bearing work: outcome criteria (illustrative)",
+  "description": "Illustrative sample data for local development, restating the acceptance criteria of the DRAFT procedure CHWP.PROC.PUMP_BEARING_INSPECT v0.1.0 as a tenant criteria set. Every criterion refers to the asset's approved limits and settings; no value is stored here.",
+  "applicability": {
+    "equipmentTypes": [
+      "CHW_PUMP"
+    ],
+    "procedureKeys": [
+      "CHWP.PROC.PUMP_BEARING_INSPECT"
+    ]
+  },
+  "criteria": [
+    {
+      "criterionKey": "pump_vib_within_limit",
+      "label": "Pump bearing vibration below approved warning limit",
+      "mandatory": true,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "chwp.vibration.pump_bearing",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "chwp.vibration.pump_bearing",
+        "level": "warning_high",
+        "op": "lt"
+      }
+    },
+    {
+      "criterionKey": "pump_vib_not_worse",
+      "label": "Pump vibration not worse than before (routine work)",
+      "mandatory": false,
+      "kind": "IMPROVEMENT",
+      "preMeasurement": {
+        "parameterKey": "chwp.vibration.pump_bearing",
+        "phase": "PRE"
+      },
+      "postMeasurement": {
+        "parameterKey": "chwp.vibration.pump_bearing",
+        "phase": "POST"
+      },
+      "improvement": {
+        "direction": "NOT_INCREASE"
+      }
+    },
+    {
+      "criterionKey": "motor_vib_within_limit",
+      "label": "Motor vibration below approved warning limit",
+      "mandatory": false,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "chwp.vibration.motor_de",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "chwp.vibration.motor_de",
+        "level": "warning_high",
+        "op": "lt"
+      }
+    },
+    {
+      "criterionKey": "brg_temp_within_limit",
+      "label": "Pump bearing temperature below approved warning limit",
+      "mandatory": true,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "chwp.bearing_temperature.pump",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "chwp.bearing_temperature.pump",
+        "level": "warning_high",
+        "op": "lt"
+      }
+    },
+    {
+      "criterionKey": "current_not_above_max",
+      "label": "Motor current not above approved expected maximum",
+      "mandatory": false,
+      "kind": "WITHIN_LIMIT",
+      "measurement": {
+        "parameterKey": "chwp.motor.current",
+        "phase": "POST"
+      },
+      "limit": {
+        "parameterKey": "chwp.motor.current",
+        "level": "expected_max",
+        "op": "lte"
+      }
+    },
+    {
+      "criterionKey": "vib_stable",
+      "label": "Vibration stays below warning limit through the observation window",
+      "mandatory": false,
+      "kind": "TELEMETRY_STABLE",
+      "telemetry": {
+        "parameterKey": "chwp.vibration.pump_bearing",
+        "limitLevelHigh": "warning_high"
+      }
+    },
+    {
+      "criterionKey": "required_steps",
+      "label": "Safety gates and inspection steps completed",
+      "mandatory": true,
+      "kind": "STEPS_COMPLETED",
+      "stepKeys": [
+        "prep.standby",
+        "pre.noise",
+        "pre.seal",
+        "pre.mounting",
+        "iso.loto",
+        "insp.coupling",
+        "insp.rotation",
+        "insp.alignment",
+        "insp.alignment_values",
+        "insp.lubrication",
+        "insp.guard",
+        "restore.unlock",
+        "post.seal",
+        "close.signoff"
+      ]
+    },
+    {
+      "criterionKey": "required_evidence",
+      "label": "Required photos and signature present",
+      "mandatory": true,
+      "kind": "EVIDENCE_PRESENT",
+      "stepKeys": [
+        "pre.seal",
+        "insp.coupling",
+        "insp.guard",
+        "close.signoff"
+      ]
+    },
+    {
+      "criterionKey": "no_open_major_defect",
+      "label": "No unresolved MAJOR or CRITICAL finding",
+      "mandatory": true,
+      "kind": "NO_OPEN_DEFECT"
+    }
+  ],
+  "sourceReferenceKeys": [
+    "PENDING.OEM.PUMP_MANUAL",
+    "PENDING.STANDARD.ISO_10816_7",
+    "PENDING.FACILITY.LOTO_PROCEDURE"
+  ],
+  "notes": "DRAFT and illustrative: not engineering advice. Criteria the procedure applies only under a condition (pump_vib_reduced) are left out, because a set cannot carry that condition. Only an approved version is ever pinned to a record."
+}

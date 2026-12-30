@@ -67,7 +67,6 @@ export default async function AssuranceDashboard(props: PageProps<'/assurance'>)
         hideTitle
         title="Maintenance Assurance"
         subtitle="Was the maintenance done, done properly, and did it work? Live records, outcomes and exceptions, and how effective maintenance has been. Figures are counts of final records with their sample size, never predictions."
-        action={<div className="flex gap-3 text-sm"><Link href="/acceptance-criteria" className="text-brand hover:underline">Acceptance criteria</Link></div>}
       />
       <form className="mb-6 flex flex-wrap items-end gap-3 text-sm" method="get">
         <label className="flex flex-col gap-1"><span className="text-xs text-muted">Facility</span>
