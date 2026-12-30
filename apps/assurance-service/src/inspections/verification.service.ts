@@ -1,12 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { MaintenanceProcedure, OutcomeStatus } from '@tscrm/assurance-contracts';
+import type { AcceptanceCriteriaSetDocument, MaintenanceProcedure, OutcomeStatus } from '@tscrm/assurance-contracts';
 import { canonicalJson } from '@tscrm/assurance-contracts';
 import {
+  assessOutcome,
   evaluateVerification,
+  resolveSetCriteria,
   resolveSetting,
   sha256Hex,
+  type CriteriaSetVersion,
+  type MeasurementSnapshot,
+  type OutcomeAssessment,
+  type ResolvedSetCriteria,
   type EngineeringContext,
   type Finding,
   type MeasurementValue,
@@ -32,12 +38,51 @@ function engineVersion(): string {
     return '@tscrm/assurance-core@unknown';
   }
 }
+export const AREA_CATEGORY = 'AREA_REQUIREMENT_NOT_MET';
 export const ENGINE_VERSION = engineVersion();
 
 export interface InspectionInputs {
   responses: Record<string, StepResponse & { notes?: string | null; revision: number; respondedBy: string; respondedAt: string }>;
   measurements: Record<string, MeasurementValue & { revision: number; phase: string; measuredAt: string; recordedBy: string; sampleCount: number | null; telemetryWindowStart: string | null; telemetryWindowEnd: string | null; operatingConditionConfirmed: boolean | null }>;
   findings: (Finding & { id: string; resolvedBy: string | null; resolutionNote: string | null; createdAt: string })[];
+  /** Phase 5: latest revision of each measurement with its provenance, and the superseded revisions. */
+  snapshots: MeasurementSnapshot[];
+  superseded: MeasurementSnapshot[];
+}
+
+/** Phase 5: what monitoring says about the asset's instrumentation (null when it could not be asked). */
+export interface MeasurementHealth {
+  operatingState: string | null;
+  sensorFaults: { anomalyId: string; parameterKeys: string[]; detail: string }[];
+}
+
+type MeasurementRow = Prisma.InspectionMeasurementGetPayload<object>;
+
+/** A stored measurement as the outcome engine sees it (provenance included). */
+export function snapshotOf(m: MeasurementRow, assetId: string, parameterKey: string | null): MeasurementSnapshot {
+  const cal = (m.instrumentCalibration ?? null) as { status?: string; validUntil?: string | null } | null;
+  return {
+    measurementId: m.id,
+    measurementKey: m.measurementKey,
+    revision: m.revision,
+    assetId,
+    componentId: m.componentId,
+    parameterKey,
+    location: m.measurementLocation,
+    phase: m.phase,
+    value: m.value,
+    unit: m.unit,
+    uncertainty: m.uncertainty,
+    method: m.method,
+    instrumentId: m.instrumentId,
+    dataPointIds: m.dataPointIds,
+    measuredAt: m.measuredAt.toISOString(),
+    operatingState: m.operatingState,
+    operatingConditionConfirmed: m.operatingConditionConfirmed,
+    dataQuality: m.dataQuality,
+    calibration: cal?.status ? { status: cal.status as 'VALID' | 'EXPIRED' | 'UNKNOWN' | 'NOT_REQUIRED', dueAt: cal.validUntil ?? null } : null,
+    sampleCount: m.sampleCount,
+  };
 }
 
 export interface WindowState {
@@ -46,6 +91,22 @@ export interface WindowState {
   status: 'NOT_STARTED' | 'PENDING' | 'COMPLETE' | 'UNAVAILABLE';
   detail: string;
 }
+
+export interface RunResult {
+  evaluation: VerificationEvaluation;
+  /** Phase 5: the outcome classification of this run (what the record's outcome follows). */
+  assessment: OutcomeAssessment;
+  criteriaVersionIds: string[];
+  inputs: InspectionInputs;
+  window: WindowState;
+  proc: MaintenanceProcedure;
+  ctx: EngineeringContext;
+  inputsSha256: string;
+  at: string;
+}
+
+/** The record outcome a Phase 5 assessment implies (PENDING_VERIFICATION = PENDING_MEASUREMENT). */
+export const outcomeOf = (a: OutcomeAssessment) => ({ outcome: a.outcome, outcomeExplanation: a.explanation, engineeringReviewRequired: a.engineeringReviewRequired });
 
 /**
  * Runs the deterministic verification engine (@tscrm/assurance-core evaluateVerification) on what
@@ -72,14 +133,18 @@ export class VerificationService {
   }
 
   /** Current (latest revision) responses, measurements and all findings of an inspection. */
-  async inputs(db: Db, inspectionId: string): Promise<InspectionInputs> {
+  async inputs(db: Db, inspectionId: string, opts: { assetId?: string; proc?: MaintenanceProcedure } = {}): Promise<InspectionInputs> {
     const [responses, measurements, findings, evidence] = await Promise.all([
       db.inspectionResponse.findMany({ where: { inspectionId }, orderBy: [{ stepKey: 'asc' }, { revision: 'desc' }] }),
       db.inspectionMeasurement.findMany({ where: { inspectionId }, orderBy: [{ measurementKey: 'asc' }, { revision: 'desc' }] }),
       db.inspectionFinding.findMany({ where: { inspectionId }, orderBy: { createdAt: 'asc' } }),
       db.evidenceItem.groupBy({ by: ['stepKey', 'kind'], where: { inspectionId }, _count: { _all: true } }),
     ]);
-    const out: InspectionInputs = { responses: {}, measurements: {}, findings: [] };
+    const out: InspectionInputs = { responses: {}, measurements: {}, findings: [], snapshots: [], superseded: [] };
+    const paramOf = new Map<string, string | null>();
+    for (const st of (opts.proc?.sections ?? []).flatMap((x) => x.steps)) {
+      if (st.measurement) { paramOf.set(st.measurement.measurementKey, st.measurement.parameterKey ?? null); paramOf.set(`followup.${st.measurement.measurementKey}`, st.measurement.parameterKey ?? null); }
+    }
     for (const r of responses) {
       if (out.responses[r.stepKey]) continue;
       const v = r.value as unknown;
@@ -99,8 +164,11 @@ export class VerificationService {
       r.evidence = { ...(r.evidence ?? {}), [e.kind]: e._count._all };
     }
     for (const m of measurements) {
-      if (out.measurements[m.measurementKey]) continue;
+      const snap = snapshotOf(m, opts.assetId ?? '', paramOf.get(m.measurementKey) ?? null);
+      if (out.measurements[m.measurementKey]) { out.superseded.push(snap); continue; }
+      out.snapshots.push(snap);
       out.measurements[m.measurementKey] = {
+        operatingState: m.operatingState,
         value: m.value,
         unit: m.unit,
         uncertainty: m.uncertainty,
@@ -156,15 +224,19 @@ export class VerificationService {
     db: Db,
     record: RecordRow,
     inspection: InspectionRow,
-    opts: { submitted: boolean; now?: Date; ctx?: EngineeringContext },
-  ): Promise<{ evaluation: VerificationEvaluation; inputs: InspectionInputs; window: WindowState; proc: MaintenanceProcedure; ctx: EngineeringContext; inputsSha256: string; at: string }> {
+    opts: { submitted: boolean; now?: Date; ctx?: EngineeringContext; health?: MeasurementHealth | null },
+  ): Promise<RunResult> {
     const now = opts.now ?? new Date();
-    const proc = await this.procedureOf(db, inspection.procedureVersionId);
+    const base = await this.procedureOf(db, inspection.procedureVersionId);
     const ctx = opts.ctx ?? (await this.context(record.companyId, record.assetId));
-    const inputs = await this.inputs(db, inspection.id);
-    const window = this.windowState(record, inspection, proc, ctx, now);
+    // Phase 5: acceptance criteria set versions pinned at issue, merged with the procedure's own.
+    const sets = await this.pinnedCriteria(db, record, base, inspection.configuration as Record<string, string>);
+    const proc: MaintenanceProcedure = { ...base, acceptanceCriteria: [...base.acceptanceCriteria, ...sets.criteria] };
+    const inputs = await this.inputs(db, inspection.id, { assetId: record.assetId, proc: base });
+    const window = this.windowState(record, inspection, base, ctx, now);
+    const health = opts.health !== undefined ? opts.health : await this.measurementHealth(record);
 
-    const telemetryKeys = [...new Set(proc.acceptanceCriteria.filter((c) => c.kind === 'TELEMETRY_STABLE' && c.telemetry).map((c) => c.telemetry!.parameterKey))];
+    const telemetryKeys = [...new Set(proc.acceptanceCriteria.flatMap((c) => (c.kind === 'TELEMETRY_STABLE' && c.telemetry ? [c.telemetry.parameterKey] : c.kind === 'TREND_STABLE' && c.trend ? [c.trend.parameterKey] : [])))];
     let telemetryWindow: VerificationInput['telemetryWindow'] = null;
     if (window.status === 'PENDING') telemetryWindow = { status: 'PENDING', samples: {} };
     else if (window.status === 'COMPLETE' && telemetryKeys.length && inspection.submittedAt) {
@@ -183,7 +255,7 @@ export class VerificationService {
       at,
       triggerRuleKey: record.triggerRuleKey,
       responses: Object.fromEntries(Object.entries(inputs.responses).map(([k, r]) => [k, { completed: r.completed, value: r.value, evidence: r.evidence }])),
-      measurements: Object.fromEntries(Object.entries(inputs.measurements).map(([k, m]) => [k, { value: m.value, unit: m.unit, uncertainty: m.uncertainty, method: m.method }])),
+      measurements: Object.fromEntries(Object.entries(inputs.measurements).map(([k, m]) => [k, { value: m.value, unit: m.unit, uncertainty: m.uncertainty, method: m.method, operatingState: m.operatingState ?? null }])),
       findings: inputs.findings.map((f) => ({ stepKey: f.stepKey, defect: f.defect, resolved: f.resolved, description: f.description })),
       telemetryWindow,
       submitted: opts.submitted,
@@ -218,13 +290,97 @@ export class VerificationService {
         limitSets: ctx.limitSets,
         settings: ctx.settings,
         configuration: ctx.configuration,
+        criteriaVersionIds: sets.versionIds,
+        provenance: inputs.snapshots,
+        health,
+        work: { startedAt: inspection.workStartedAt?.toISOString() ?? null, completedAt: inspection.workCompletedAt?.toISOString() ?? null },
       } as unknown as Record<string, unknown>),
     );
-    return { evaluation, inputs, window, proc, ctx, inputsSha256, at };
+
+    // Phase 5: the deterministic outcome classification on top of the criterion results.
+    const assessment = assessOutcome({
+      evaluation,
+      criteria: proc.acceptanceCriteria,
+      meta: sets.meta,
+      unresolved: sets.unresolved,
+      measurements: inputs.snapshots,
+      superseded: inputs.superseded,
+      submitted: opts.submitted,
+      engineeringReview: base.verification.engineeringReview,
+      comparability: { maintenanceStartedAt: inspection.workStartedAt?.toISOString() ?? null, maintenanceCompletedAt: inspection.workCompletedAt?.toISOString() ?? null },
+      sensorFaults: health?.sensorFaults ?? [],
+    });
+    if (health === null) assessment.caveats.push('Instrumentation health could not be read from condition monitoring; open sensor faults were not checked');
+    return { evaluation, assessment, criteriaVersionIds: sets.versionIds, inputs, window, proc, ctx, inputsSha256, at };
   }
 
-  /** Stores one engine run against the record. */
-  async record(tx: Prisma.TransactionClient, record: RecordRow, procedureVersionId: string, trigger: Trigger, r: { evaluation: VerificationEvaluation; inputsSha256: string; at: string }) {
+  /** The criteria set versions pinned on the record, resolved against this procedure. */
+  async pinnedCriteria(db: Db, record: RecordRow, proc: MaintenanceProcedure, configuration: Record<string, string>): Promise<ResolvedSetCriteria & { versionIds: string[] }> {
+    const out: ResolvedSetCriteria & { versionIds: string[] } = { criteria: [], meta: {}, unresolved: [], versionIds: [...record.acceptanceCriteriaVersionIds] };
+    if (!record.acceptanceCriteriaVersionIds.length) return out;
+    const rows = await db.acceptanceCriteriaSetVersion.findMany({ where: { id: { in: record.acceptanceCriteriaVersionIds } }, include: { set: { select: { setKey: true } } }, orderBy: { id: 'asc' } });
+    for (const v of rows) {
+      const version: CriteriaSetVersion = { id: v.id, setKey: v.set.setKey, version: v.version, status: v.status, effectiveFrom: v.effectiveFrom?.toISOString() ?? null, effectiveTo: v.effectiveTo?.toISOString() ?? null, document: v.document as unknown as AcceptanceCriteriaSetDocument };
+      const r = resolveSetCriteria(version, proc, configuration ?? {}, null);
+      out.criteria.push(...r.criteria);
+      Object.assign(out.meta, r.meta);
+      out.unresolved.push(...r.unresolved);
+    }
+    return out;
+  }
+
+  /** Open sensor faults and the operating state from condition monitoring; null if it cannot be asked. */
+  async measurementHealth(record: RecordRow): Promise<MeasurementHealth | null> {
+    try {
+      return await this.client.call<MeasurementHealth>('monitoring-service', `/v1/internal/assets/${encodeURIComponent(record.assetId)}/measurement-health`, { companyId: record.companyId });
+    } catch (e) {
+      this.log.warn(`measurement health of ${record.assetId}: ${(e as Error).message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Stores one engine run against the record, with its outcome assessment (Phase 5), and brings the
+   * record's exceptions in line: new ones are raised, ones the assessment no longer raises are
+   * CLEARED. Exceptions people resolved or waived stay as they are.
+   */
+  async record(tx: Prisma.TransactionClient, record: RecordRow, procedureVersionId: string, trigger: Trigger, r: Pick<RunResult, 'evaluation' | 'assessment' | 'criteriaVersionIds' | 'inputsSha256' | 'at'>) {
+    const evaluation = await this.storeEvaluation(tx, record, procedureVersionId, trigger, r);
+    const a = r.assessment;
+    const assessment = await tx.outcomeAssessment.create({
+      data: {
+        companyId: record.companyId,
+        assuranceRecordId: record.id,
+        evaluationId: evaluation.id,
+        classification: a.classification,
+        explanation: a.explanation,
+        assessment: a as unknown as Prisma.InputJsonValue,
+        criteriaVersionIds: r.criteriaVersionIds,
+        engineeringReviewRequired: a.engineeringReviewRequired,
+        inputsSha256: r.inputsSha256,
+        engineVersion: ENGINE_VERSION,
+      },
+    });
+    // Area conditions are checked separately (OutcomeAssuranceService.areaCheck), not by the engine run.
+    const open = await tx.assuranceException.findMany({ where: { assuranceRecordId: record.id, status: 'OPEN', category: { not: AREA_CATEGORY } } });
+    const key = (x: { category: string; subjectKey: string }) => `${x.category}|${x.subjectKey}`;
+    const raised = new Map(a.exceptions.map((x) => [key(x), x]));
+    for (const o of open) {
+      if (!raised.has(key(o))) await tx.assuranceException.update({ where: { id: o.id }, data: { status: 'CLEARED', closedByAssessmentId: assessment.id, closedAt: new Date(r.at) } });
+    }
+    const closedByPeople = new Set((await tx.assuranceException.findMany({ where: { assuranceRecordId: record.id, status: { in: ['RESOLVED', 'WAIVED'] } }, select: { category: true, subjectKey: true } })).map(key));
+    for (const x of a.exceptions) {
+      if (open.some((o) => key(o) === key(x))) continue;
+      // A person accepted this exception; the same finding is not raised again by re-evaluation.
+      if (closedByPeople.has(key(x))) continue;
+      await tx.assuranceException.create({
+        data: { companyId: record.companyId, assuranceRecordId: record.id, category: x.category, subjectKey: x.subjectKey, detail: x.detail.slice(0, 2000), blocking: x.blocking, followUp: x.followUp, assignedRole: x.assignedRole, raisedByAssessmentId: assessment.id, raisedAt: new Date(r.at) },
+      });
+    }
+    return Object.assign(evaluation, { assessmentId: assessment.id });
+  }
+
+  private storeEvaluation(tx: Prisma.TransactionClient, record: RecordRow, procedureVersionId: string, trigger: Trigger, r: { evaluation: VerificationEvaluation; inputsSha256: string; at: string }) {
     return tx.verificationEvaluation.create({
       data: {
         companyId: record.companyId,
@@ -249,8 +405,8 @@ export class VerificationService {
    * through PENDING_MEASUREMENT (the status model allows no direct result-to-result change).
    * After an engineer has reviewed the record, the engine no longer changes its outcome.
    */
-  async syncOutcome(tx: Prisma.TransactionClient, record: RecordRow, evaluation: VerificationEvaluation) {
-    if (record.engineeringReviewedBy) return record;
+  async syncOutcome(tx: Prisma.TransactionClient, record: RecordRow, evaluation: Pick<VerificationEvaluation, 'outcome' | 'outcomeExplanation' | 'engineeringReviewRequired'>) {
+    if (record.engineeringReviewedBy || record.sealedAt) return record;
     const target: OutcomeStatus = evaluation.outcome;
     const cur = record.outcomeStatus;
     const steps: OutcomeStatus[] = cur === target ? [] : cur === 'PENDING_MEASUREMENT' || target === 'PENDING_MEASUREMENT' ? [target] : ['PENDING_MEASUREMENT', target];
@@ -268,8 +424,8 @@ export class VerificationService {
       if (!inspection?.submittedAt || inspection.status === 'RETURNED' || inspection.status === 'IN_PROGRESS') return { record, evaluated: false as const, reason: 'No submitted inspection' };
       const r = await this.run(tx, record, inspection, { submitted: true });
       const stored = await this.record(tx, record, inspection.procedureVersionId, trigger, r);
-      const updated = await this.syncOutcome(tx, record, r.evaluation);
-      return { record: updated, evaluated: true as const, evaluationId: stored.id, outcome: r.evaluation.outcome };
+      const updated = await this.syncOutcome(tx, record, outcomeOf(r.assessment));
+      return { record: updated, evaluated: true as const, evaluationId: stored.id, assessmentId: stored.assessmentId, outcome: r.assessment.outcome, classification: r.assessment.classification };
     }, { timeout: 20_000 });
   }
 

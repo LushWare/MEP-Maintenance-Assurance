@@ -242,7 +242,7 @@
           "enum": ["PRIMARY", "SECONDARY"]
         },
         "kind": {
-          "enum": ["WITHIN_LIMIT", "IMPROVEMENT", "BASELINE_TOLERANCE", "STEPS_COMPLETED", "EVIDENCE_PRESENT", "NO_OPEN_DEFECT", "TELEMETRY_STABLE"]
+          "enum": ["WITHIN_LIMIT", "WITHIN_RANGE", "TARGET_TOLERANCE", "IMPROVEMENT", "BASELINE_TOLERANCE", "STEPS_COMPLETED", "EVIDENCE_PRESENT", "NO_OPEN_DEFECT", "TELEMETRY_STABLE", "TREND_STABLE"]
         },
         "measurementKey": { "$ref": "common.schema.json#/$defs/key" },
         "preMeasurementKey": { "$ref": "common.schema.json#/$defs/key" },
@@ -276,6 +276,37 @@
             "toleranceSetting": { "$ref": "common.schema.json#/$defs/key" },
             "toleranceMode": { "enum": ["ABSOLUTE", "PERCENT"] }
           }
+        },
+        "range": {
+          "description": "Phase 5: the measurement must lie between two levels of the parameter's APPROVED limit set (inclusive).",
+          "type": "object", "required": ["parameterKey", "lowLevel", "highLevel"], "additionalProperties": false,
+          "properties": {
+            "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
+            "lowLevel": { "$ref": "common.schema.json#/$defs/limitLevel" },
+            "highLevel": { "$ref": "common.schema.json#/$defs/limitLevel" }
+          }
+        },
+        "target": {
+          "description": "Phase 5: the measurement must be within an APPROVED tolerance of an APPROVED target setting of the asset.",
+          "type": "object", "required": ["targetSetting", "toleranceSetting"], "additionalProperties": false,
+          "properties": {
+            "targetSetting": { "$ref": "common.schema.json#/$defs/key" },
+            "toleranceSetting": { "$ref": "common.schema.json#/$defs/key" },
+            "toleranceMode": { "enum": ["ABSOLUTE", "PERCENT"] }
+          }
+        },
+        "trend": {
+          "description": "Phase 5: after maintenance the parameter must no longer change faster than an APPROVED rate (per hour) over the observation window. direction INCREASE counts only rises, DECREASE only falls, ANY both.",
+          "type": "object", "required": ["parameterKey", "maxRateSetting"], "additionalProperties": false,
+          "properties": {
+            "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
+            "maxRateSetting": { "$ref": "common.schema.json#/$defs/key" },
+            "direction": { "enum": ["ANY", "INCREASE", "DECREASE"] }
+          }
+        },
+        "requiredOperatingState": {
+          "description": "Phase 5: the measurement counts only when it was taken in one of these operating states; otherwise the criterion is NOT_EVALUABLE.",
+          "type": "array", "minItems": 1, "items": { "enum": ["RUNNING", "STARTING", "STOPPING", "STOPPED", "STANDBY"] }
         },
         "stepKeys": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/key" } },
         "telemetry": {
@@ -315,7 +346,10 @@
         { "if": { "properties": { "kind": { "const": "IMPROVEMENT" } } }, "then": { "required": ["preMeasurementKey", "postMeasurementKey", "improvement"] } },
         { "if": { "properties": { "kind": { "const": "BASELINE_TOLERANCE" } } }, "then": { "required": ["measurementKey", "baseline"] } },
         { "if": { "properties": { "kind": { "enum": ["STEPS_COMPLETED", "EVIDENCE_PRESENT"] } } }, "then": { "required": ["stepKeys"] } },
-        { "if": { "properties": { "kind": { "const": "TELEMETRY_STABLE" } } }, "then": { "required": ["telemetry"] } }
+        { "if": { "properties": { "kind": { "const": "TELEMETRY_STABLE" } } }, "then": { "required": ["telemetry"] } },
+        { "if": { "properties": { "kind": { "const": "WITHIN_RANGE" } } }, "then": { "required": ["measurementKey", "range"] } },
+        { "if": { "properties": { "kind": { "const": "TARGET_TOLERANCE" } } }, "then": { "required": ["measurementKey", "target"] } },
+        { "if": { "properties": { "kind": { "const": "TREND_STABLE" } } }, "then": { "required": ["trend"] } }
       ]
     }
   }

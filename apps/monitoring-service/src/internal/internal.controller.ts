@@ -37,6 +37,28 @@ export class InternalController {
     });
   }
 
+  /**
+   * Phase 5 (outcome verification): open instrumentation anomalies of an asset (a sensor fault
+   * makes the readings it affects unusable for the outcome) and its current operating state.
+   */
+  @Get('assets/:id/measurement-health')
+  async measurementHealth(@CurrentPrincipal() p: Principal, @Param('id') assetId: string) {
+    const [state, faults] = await Promise.all([
+      this.prisma.assetConditionState.findFirst({ where: { companyId: p.companyId, assetId }, select: { operatingState: true, updatedAt: true } }),
+      this.prisma.anomaly.findMany({
+        where: { companyId: p.companyId, assetId, status: { in: [...OPEN] }, detectionMethod: 'SENSOR_HEALTH' },
+        select: { id: true, parameterKeys: true, anomalyType: true, explanation: true, raisedAt: true },
+        orderBy: { raisedAt: 'asc' },
+      }),
+    ]);
+    return {
+      assetId,
+      operatingState: state?.operatingState ?? null,
+      operatingStateAt: state?.updatedAt ?? null,
+      sensorFaults: faults.map((f) => ({ anomalyId: f.id, parameterKeys: f.parameterKeys, detail: `${f.anomalyType}: ${f.explanation ?? 'instrumentation anomaly'} (open since ${f.raisedAt.toISOString()})` })),
+    };
+  }
+
   /** An anomaly as the recommendation engine needs it (manual recommendations, inspection requests). */
   @Get('anomalies/:id')
   async anomaly(@CurrentPrincipal() p: Principal, @Param('id') id: string) {

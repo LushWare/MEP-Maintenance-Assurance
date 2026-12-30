@@ -411,7 +411,7 @@ export type ProcedurePhase = 'PREPARATION' | 'PRE_MEASUREMENT' | 'INSPECTION' | 
 export type StepType =
   | 'SAFETY_GATE' | 'INSTRUCTION' | 'CHECK' | 'SELECTION' | 'MULTI_SELECT' | 'MEASUREMENT' | 'TEXT' | 'DATE' | 'SCAN' | 'PHOTO' | 'FILE' | 'SIGNOFF';
 export type DefectLevel = 'NONE' | 'MINOR' | 'MAJOR' | 'CRITICAL';
-export type MeasurementPhase = 'PRE' | 'DURING' | 'POST';
+export type MeasurementPhase = 'PRE' | 'DURING' | 'POST' | 'FOLLOW_UP';
 export type MeasurementMethod = 'MANUAL_INSTRUMENT' | 'TELEMETRY_WINDOW' | 'BMS_READING' | 'VFD_READING';
 
 export interface ProcedureStep {
@@ -448,7 +448,9 @@ export interface ProcedureStep {
 }
 
 export type CriterionKind =
-  | 'WITHIN_LIMIT' | 'IMPROVEMENT' | 'BASELINE_TOLERANCE' | 'STEPS_COMPLETED' | 'EVIDENCE_PRESENT' | 'NO_OPEN_DEFECT' | 'TELEMETRY_STABLE';
+  | 'WITHIN_LIMIT' | 'IMPROVEMENT' | 'BASELINE_TOLERANCE' | 'STEPS_COMPLETED' | 'EVIDENCE_PRESENT' | 'NO_OPEN_DEFECT' | 'TELEMETRY_STABLE'
+  // Phase 5
+  | 'WITHIN_RANGE' | 'TARGET_TOLERANCE' | 'TREND_STABLE';
 
 /** Procedural criteria decide procedure verification status; measurement criteria decide the outcome. */
 export const PROCEDURAL_CRITERION_KINDS: readonly CriterionKind[] = ['STEPS_COMPLETED', 'EVIDENCE_PRESENT', 'NO_OPEN_DEFECT'];
@@ -470,6 +472,14 @@ export interface AcceptanceCriterion {
   baseline?: { parameterKey: string; toleranceSetting: string; toleranceMode?: 'ABSOLUTE' | 'PERCENT' };
   stepKeys?: string[];
   telemetry?: { parameterKey: string; limitLevelHigh?: LimitLevel; limitLevelLow?: LimitLevel };
+  /** Phase 5: between two levels of the approved limit set (inclusive). */
+  range?: { parameterKey: string; lowLevel: LimitLevel; highLevel: LimitLevel };
+  /** Phase 5: within an approved tolerance of an approved target setting. */
+  target?: { targetSetting: string; toleranceSetting: string; toleranceMode?: 'ABSOLUTE' | 'PERCENT' };
+  /** Phase 5: post-maintenance rate of change (per hour) no faster than an approved setting. */
+  trend?: { parameterKey: string; maxRateSetting: string; direction?: 'ANY' | 'INCREASE' | 'DECREASE' };
+  /** Phase 5: the measurement counts only when taken in one of these operating states. */
+  requiredOperatingState?: ('RUNNING' | 'STARTING' | 'STOPPING' | 'STOPPED' | 'STANDBY')[];
   condition?: ConfigurationCondition;
   appliesWhen?: { stepKey?: string; in?: string[]; triggerRuleKeys?: string[] };
   operatingPointCheck?: {
@@ -720,4 +730,106 @@ export interface PostMaintenanceWindow {
 export interface PostMaintenancePolicyDocument extends PostMaintenanceWindow {
   /** Overrides per equipment type (e.g. AHU, CHW_PUMP). */
   byEquipmentType?: Record<string, Partial<PostMaintenanceWindow>>;
+}
+
+// ---------------------------------------------------------------- Phase 5: assurance and context awareness
+
+/** Selects a measurement by parameter and stage, whichever procedure step captured it. */
+export interface MeasurementSelector {
+  parameterKey: string;
+  phase: MeasurementPhase;
+}
+
+export interface SetCriterion {
+  criterionKey: string;
+  label: string;
+  description?: string;
+  /** Mandatory criteria decide the outcome (PRIMARY); optional ones support it (SECONDARY). */
+  mandatory: boolean;
+  kind: CriterionKind;
+  componentTypes?: string[];
+  measurement?: MeasurementSelector;
+  preMeasurement?: MeasurementSelector;
+  postMeasurement?: MeasurementSelector;
+  limit?: AcceptanceCriterion['limit'];
+  range?: AcceptanceCriterion['range'];
+  target?: AcceptanceCriterion['target'];
+  improvement?: AcceptanceCriterion['improvement'];
+  baseline?: AcceptanceCriterion['baseline'];
+  telemetry?: AcceptanceCriterion['telemetry'];
+  trend?: AcceptanceCriterion['trend'];
+  requiredOperatingState?: AcceptanceCriterion['requiredOperatingState'];
+  stepKeys?: string[];
+  evidenceRequired?: boolean;
+  explanation?: string;
+}
+
+/**
+ * hvactor.assurance.acceptance-criteria/v1. Tenant-governed outcome criteria. They carry references
+ * to approved values, never numbers (schemas/acceptance-criteria-set.schema.json).
+ */
+export interface AcceptanceCriteriaSetDocument {
+  schema: 'hvactor.assurance.acceptance-criteria/v1';
+  setKey: string;
+  title: string;
+  description?: string;
+  applicability: { equipmentTypes: string[]; componentTypes?: string[]; procedureKeys?: string[]; requirementKeys?: string[]; triggerRuleKeys?: string[] };
+  criteria: SetCriterion[];
+  sourceReferenceKeys: string[];
+  notes?: string;
+}
+
+/** Formal maintenance outcome classes (brief §10). PENDING_VERIFICATION is never final. */
+export const OUTCOME_CLASSIFICATIONS = ['SUCCESSFUL', 'PARTIALLY_SUCCESSFUL', 'UNSUCCESSFUL', 'INCONCLUSIVE', 'PENDING_VERIFICATION'] as const;
+export type OutcomeClassification = (typeof OUTCOME_CLASSIFICATIONS)[number];
+
+export const COMPARABILITY_STATUSES = ['COMPARABLE', 'COMPARABLE_WITH_LIMITATIONS', 'NOT_COMPARABLE', 'INSUFFICIENT_DATA', 'REQUIRES_ENGINEERING_REVIEW'] as const;
+export type ComparabilityStatus = (typeof COMPARABILITY_STATUSES)[number];
+
+export const ASSURANCE_EXCEPTION_CATEGORIES = [
+  'MISSING_MEASUREMENT', 'INVALID_MEASUREMENT', 'MISSING_BASELINE', 'MISSING_ACCEPTANCE_CRITERIA', 'INCOMPATIBLE_OPERATING_CONDITION',
+  'MISSING_EVIDENCE', 'FAILED_ACCEPTANCE_CRITERION', 'SENSOR_FAULT', 'ENGINEERING_REVIEW_REQUIRED', 'AREA_REQUIREMENT_NOT_MET',
+] as const;
+export type AssuranceExceptionCategory = (typeof ASSURANCE_EXCEPTION_CATEGORIES)[number];
+
+export type ReviewRequirement = 'AUTO' | 'SUPERVISOR' | 'ENGINEER' | 'DUAL';
+
+/**
+ * A tenant's assurance review policy (organisational choice, no engineering value). The strictest
+ * applicable requirement wins. Without a policy every result needs a supervisor, and every result
+ * other than SUCCESSFUL needs an engineer.
+ */
+export interface AssuranceReviewPolicyDocument {
+  /** Requirement for any record the rules below do not raise. Default SUPERVISOR. */
+  default?: Exclude<ReviewRequirement, 'AUTO'>;
+  /** By the highest criticality of the asset and the areas it serves. */
+  byCriticality?: Partial<Record<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL', Exclude<ReviewRequirement, 'AUTO'>>>;
+  /** By automated classification. Results other than SUCCESSFUL never go below ENGINEER. */
+  byOutcome?: Partial<Record<Exclude<OutcomeClassification, 'PENDING_VERIFICATION'>, Exclude<ReviewRequirement, 'AUTO'>>>;
+  /** Let a SUCCESSFUL result on LOW or MEDIUM criticality equipment finalize without a person. Default false. */
+  autoFinalizeSuccessful?: boolean;
+  /** Raise a follow-up recommendation when a PARTIALLY_SUCCESSFUL or UNSUCCESSFUL result is finalized. Default true. */
+  followUpOnShortfall?: boolean;
+}
+
+export const CONTEXT_PRIORITIES = ['ROUTINE', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL', 'EMERGENCY'] as const;
+export type ContextPriority = (typeof CONTEXT_PRIORITIES)[number];
+export const OPERATIONAL_IMPACTS = ['NONE', 'LOW', 'MODERATE', 'HIGH', 'SEVERE', 'UNKNOWN'] as const;
+export type OperationalImpact = (typeof OPERATIONAL_IMPACTS)[number];
+
+/**
+ * A tenant's context priority policy (four-eyes approved). How operational impact adjusts alert and
+ * maintenance priority. Without an approved policy, priority comes from technical severity alone.
+ */
+export interface ContextPriorityPolicyDocument {
+  /** Priority per technical severity and operational impact. A missing cell keeps the severity baseline. */
+  matrix?: Partial<Record<Severity, Partial<Record<Exclude<OperationalImpact, 'UNKNOWN'>, ContextPriority>>>>;
+  /** Raise one level when impact is HIGH or SEVERE and no backup is available. Default false. */
+  raiseWhenNoBackup?: boolean;
+  /** Lower one level when every affected area is outside its schedule. Never for CRITICAL severity, safety or compliance areas. Default false. */
+  lowerWhenInactive?: boolean;
+  /** Minimum priority for an area flagged as safety or compliance critical. */
+  complianceMinimum?: ContextPriority;
+  /** Treat unknown occupancy as operational (the conservative reading). Default true. */
+  unknownScheduleIsOperational?: boolean;
 }

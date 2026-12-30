@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { EVENT_HANDLERS, EVENT_TYPES, EventConsumer, ServiceKitModule, type DomainEvent, type EventHandlerMap } from '@tscrm/service-kit';
+import { AlertContextService } from './alerts/alert-context.service';
 import { AlertScheduler } from './alerts/alert.scheduler';
 import { AlertCentreController, AlertsController } from './alerts/alerts.controller';
 import { AlertsService } from './alerts/alerts.service';
@@ -35,6 +36,7 @@ import { RulesService } from './rules/rules.service';
     ConditionService,
     EvaluationScheduler,
     AlertsService,
+    AlertContextService,
     AlertScheduler,
     PostMaintenanceService,
     PostMaintenanceScheduler,

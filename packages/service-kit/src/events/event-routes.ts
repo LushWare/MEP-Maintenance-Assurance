@@ -29,6 +29,10 @@ export const EVENT_TYPES = {
   PostMaintenanceMonitoringStarted: 'hvactor.assurance.PostMaintenanceMonitoringStarted.v1',
   PostMaintenanceObservationCompleted: 'hvactor.assurance.PostMaintenanceObservationCompleted.v1',
   AnomalyRecurrenceDetected: 'hvactor.assurance.AnomalyRecurrenceDetected.v1',
+  // Phase 5: outcome assurance and context awareness. No subscriber yet (an external channel can subscribe).
+  AssuranceRecordReopened: 'hvactor.assurance.AssuranceRecordReopened.v1',
+  AcceptanceCriteriaSetApproved: 'hvactor.assurance.AcceptanceCriteriaSetApproved.v1',
+  ConditionAlertContextAssessed: 'hvactor.assurance.ConditionAlertContextAssessed.v1',
 } as const;
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 

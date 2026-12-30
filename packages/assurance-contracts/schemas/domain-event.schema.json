@@ -34,7 +34,10 @@
         "hvactor.assurance.WorkOrderStatusChanged.v1",
         "hvactor.assurance.PostMaintenanceMonitoringStarted.v1",
         "hvactor.assurance.PostMaintenanceObservationCompleted.v1",
-        "hvactor.assurance.AnomalyRecurrenceDetected.v1"
+        "hvactor.assurance.AnomalyRecurrenceDetected.v1",
+        "hvactor.assurance.AssuranceRecordReopened.v1",
+        "hvactor.assurance.AcceptanceCriteriaSetApproved.v1",
+        "hvactor.assurance.ConditionAlertContextAssessed.v1"
       ]
     },
     "source": { "description": "Emitting module, e.g. assurance-service/condition-monitoring", "type": "string" },
@@ -70,7 +73,10 @@
     { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommendationWithdrawn" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.PostMaintenanceMonitoringStarted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/PostMaintenanceMonitoringStarted" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.PostMaintenanceObservationCompleted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/PostMaintenanceObservationCompleted" } } } },
-    { "if": { "properties": { "type": { "const": "hvactor.assurance.AnomalyRecurrenceDetected.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AnomalyRecurrenceDetected" } } } }
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AnomalyRecurrenceDetected.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AnomalyRecurrenceDetected" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AssuranceRecordReopened.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AssuranceRecordReopened" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AcceptanceCriteriaSetApproved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AcceptanceCriteriaSetApproved" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertContextAssessed.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertContextAssessed" } } } }
   ],
   "$defs": {
     "ConditionAlertCreated": {
@@ -360,7 +366,15 @@
             "properties": { "criterionKey": { "type": "string" }, "result": { "enum": ["PASS", "FAIL", "NOT_EVALUABLE", "PENDING", "NOT_APPLICABLE"] } }
           }
         },
-        "snapshotSha256": { "type": ["string", "null"] }
+        "snapshotSha256": { "type": ["string", "null"] },
+        "recordNumber": { "type": "string" },
+        "classification": { "enum": ["SUCCESSFUL", "PARTIALLY_SUCCESSFUL", "UNSUCCESSFUL", "INCONCLUSIVE"] },
+        "finalOutcome": { "enum": ["SUCCESSFUL", "PARTIALLY_SUCCESSFUL", "UNSUCCESSFUL"] },
+        "overridden": { "type": "boolean" },
+        "reviewRequirement": { "enum": ["AUTO", "SUPERVISOR", "ENGINEER", "DUAL"] },
+        "assessmentId": { "type": "string" },
+        "finalizedBy": { "type": "string" },
+        "followUpRecommendationId": { "type": ["string", "null"] }
       }
     },
     "PostMaintenanceOutcome": { "enum": ["APPARENTLY_RECOVERED", "PERSISTS", "RECURRING", "INSUFFICIENT_DATA", "NOT_OBSERVABLE"] },
@@ -396,6 +410,36 @@
         "assuranceRecordId": { "type": "string" }, "sessionId": { "type": "string" },
         "maintenanceCompletedAt": { "type": "string", "format": "date-time" }, "detectedAt": { "type": "string", "format": "date-time" },
         "intervalSeconds": { "type": "integer", "minimum": 0 }, "withinWindow": { "type": ["boolean", "null"] }, "occurrence": { "type": "integer" }
+      }
+    },
+    "AssuranceRecordReopened": {
+      "description": "Phase 5: a final assurance record was reopened (a decision; the sealed record is unchanged). A follow-up recommendation carries the work on.",
+      "type": "object", "required": ["assuranceRecordId", "assetId", "recordNumber", "finalOutcome", "reason", "reopenedBy"], "additionalProperties": false,
+      "properties": {
+        "assuranceRecordId": { "type": "string" }, "assetId": { "type": "string" }, "recordNumber": { "type": "string" },
+        "finalOutcome": { "type": "string" }, "reason": { "type": "string" }, "reopenedBy": { "type": "string" },
+        "followUpRecommendationId": { "type": ["string", "null"] }
+      }
+    },
+    "AcceptanceCriteriaSetApproved": {
+      "description": "Phase 5: a version of a tenant acceptance criteria set was approved (four eyes); records issued from now on pin it.",
+      "type": "object", "required": ["setId", "setKey", "versionId", "version", "equipmentTypes", "approvedBy"], "additionalProperties": false,
+      "properties": {
+        "setId": { "type": "string" }, "setKey": { "type": "string" }, "versionId": { "type": "string" }, "version": { "type": "integer", "minimum": 1 },
+        "equipmentTypes": { "type": "array", "items": { "type": "string" } }, "approvedBy": { "type": "string" }, "supersededVersionId": { "type": ["string", "null"] }
+      }
+    },
+    "ConditionAlertContextAssessed": {
+      "description": "Phase 5: the contextual priority of a condition alert was assessed from the areas its asset affects. Severity is unchanged.",
+      "type": "object", "required": ["alertId", "assetId", "severity", "contextPriority", "operationalImpact", "policyApplied"], "additionalProperties": false,
+      "properties": {
+        "alertId": { "type": "string" }, "assetId": { "type": "string" }, "anomalyId": { "type": ["string", "null"] },
+        "severity": { "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "contextPriority": { "enum": ["ROUTINE", "LOW", "MEDIUM", "HIGH", "CRITICAL", "EMERGENCY"] },
+        "previousContextPriority": { "enum": ["ROUTINE", "LOW", "MEDIUM", "HIGH", "CRITICAL", "EMERGENCY", null] },
+        "operationalImpact": { "enum": ["NONE", "LOW", "MODERATE", "HIGH", "SEVERE", "UNKNOWN"] },
+        "policyApplied": { "type": "boolean" }, "policyVersion": { "type": ["integer", "null"] },
+        "affectedAreaIds": { "type": "array", "items": { "type": "string" } }
       }
     }
   }

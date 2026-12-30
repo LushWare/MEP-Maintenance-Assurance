@@ -37,7 +37,7 @@ function fakeDb(findings: { defect: string; resolved: boolean }[] = []) {
   };
 }
 
-const record = { id: 'rec-1', companyId: 'co-1', assetId: 'asset-1', triggerRuleKey: null, telemetryWindowEndsAt: null } as never;
+const record = { id: 'rec-1', companyId: 'co-1', assetId: 'asset-1', triggerRuleKey: null, telemetryWindowEndsAt: null, acceptanceCriteriaVersionIds: [] } as never;
 const inspection = { id: 'ins-1', procedureVersionId: 'pv-1', submittedAt: at, status: 'SUBMITTED' } as never;
 const service = () => new VerificationService({} as never, { call: jest.fn() } as never, {} as never);
 

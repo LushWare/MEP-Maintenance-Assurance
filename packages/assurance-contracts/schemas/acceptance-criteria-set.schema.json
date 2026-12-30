@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.hvactor.ai/assurance/acceptance-criteria-set.schema.json",
+  "title": "Acceptance criteria set (one version)",
+  "description": "Phase 5. Tenant-governed acceptance criteria for maintenance outcomes, in addition to the criteria of the procedure version. A set uses the procedure criterion contract, so its thresholds are REFERENCES to the asset's approved limit sets and settings. A set never holds an engineering number. Measurements are selected by parameter and stage, so one set applies to every procedure that measures the parameter. A version is immutable once approved, and each assurance record pins the versions that applied when it was issued.",
+  "type": "object",
+  "required": ["schema", "setKey", "title", "applicability", "criteria", "sourceReferenceKeys"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hvactor.assurance.acceptance-criteria/v1" },
+    "setKey": { "$ref": "common.schema.json#/$defs/upperKey" },
+    "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+    "description": { "type": "string", "maxLength": 4000 },
+    "applicability": {
+      "description": "The set applies to a record when every given list matches (an absent list matches everything).",
+      "type": "object", "required": ["equipmentTypes"], "additionalProperties": false,
+      "properties": {
+        "equipmentTypes": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+        "componentTypes": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+        "procedureKeys": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+        "requirementKeys": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+        "triggerRuleKeys": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/upperKey" } }
+      }
+    },
+    "criteria": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/setCriterion" } },
+    "sourceReferenceKeys": {
+      "description": "Engineering references (manufacturer specification, commissioning record, facility requirement) the criteria rest on. Checked against the reference catalogue at submission.",
+      "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }
+    },
+    "notes": { "type": "string", "maxLength": 4000 }
+  },
+  "$defs": {
+    "selector": {
+      "description": "A measurement of this parameter at this stage, as captured by whichever procedure step measures it.",
+      "type": "object", "required": ["parameterKey", "phase"], "additionalProperties": false,
+      "properties": {
+        "parameterKey": { "$ref": "common.schema.json#/$defs/key" },
+        "phase": { "enum": ["PRE", "DURING", "POST", "FOLLOW_UP"] }
+      }
+    },
+    "setCriterion": {
+      "type": "object",
+      "required": ["criterionKey", "label", "kind", "mandatory"],
+      "additionalProperties": false,
+      "properties": {
+        "criterionKey": { "$ref": "common.schema.json#/$defs/key" },
+        "label": { "type": "string", "minLength": 3 },
+        "description": { "type": "string" },
+        "mandatory": { "description": "Mandatory criteria decide the outcome (PRIMARY); optional ones support it (SECONDARY).", "type": "boolean" },
+        "kind": { "enum": ["WITHIN_LIMIT", "WITHIN_RANGE", "TARGET_TOLERANCE", "IMPROVEMENT", "BASELINE_TOLERANCE", "TELEMETRY_STABLE", "TREND_STABLE", "STEPS_COMPLETED", "EVIDENCE_PRESENT", "NO_OPEN_DEFECT"] },
+        "componentTypes": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/upperKey" } },
+        "measurement": { "$ref": "#/$defs/selector" },
+        "preMeasurement": { "$ref": "#/$defs/selector" },
+        "postMeasurement": { "$ref": "#/$defs/selector" },
+        "limit": { "$ref": "maintenance-procedure.schema.json#/$defs/criterion/properties/limit" },
+        "range": { "$ref": "maintenance-procedure.schema.json#/$defs/criterion/properties/range" },
+        "target": { "$ref": "maintenance-procedure.schema.json#/$defs/criterion/properties/target" },
+        "improvement": { "$ref": "maintenance-procedure.schema.json#/$defs/criterion/properties/improvement" },
+        "baseline": { "$ref": "maintenance-procedure.schema.json#/$defs/criterion/properties/baseline" },
+        "telemetry": { "$ref": "maintenance-procedure.schema.json#/$defs/criterion/properties/telemetry" },
+        "trend": { "$ref": "maintenance-procedure.schema.json#/$defs/criterion/properties/trend" },
+        "requiredOperatingState": { "$ref": "maintenance-procedure.schema.json#/$defs/criterion/properties/requiredOperatingState" },
+        "stepKeys": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/key" } },
+        "evidenceRequired": { "description": "Mandatory evidence: the criterion is evaluated as EVIDENCE_PRESENT on these step keys.", "type": "boolean" },
+        "explanation": { "type": "string" }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "enum": ["WITHIN_LIMIT", "WITHIN_RANGE", "TARGET_TOLERANCE", "BASELINE_TOLERANCE"] } } }, "then": { "required": ["measurement"] } },
+        { "if": { "properties": { "kind": { "const": "WITHIN_LIMIT" } } }, "then": { "required": ["limit"] } },
+        { "if": { "properties": { "kind": { "const": "WITHIN_RANGE" } } }, "then": { "required": ["range"] } },
+        { "if": { "properties": { "kind": { "const": "TARGET_TOLERANCE" } } }, "then": { "required": ["target"] } },
+        { "if": { "properties": { "kind": { "const": "BASELINE_TOLERANCE" } } }, "then": { "required": ["baseline"] } },
+        { "if": { "properties": { "kind": { "const": "IMPROVEMENT" } } }, "then": { "required": ["preMeasurement", "postMeasurement", "improvement"] } },
+        { "if": { "properties": { "kind": { "const": "TELEMETRY_STABLE" } } }, "then": { "required": ["telemetry"] } },
+        { "if": { "properties": { "kind": { "const": "TREND_STABLE" } } }, "then": { "required": ["trend"] } },
+        { "if": { "properties": { "kind": { "enum": ["STEPS_COMPLETED", "EVIDENCE_PRESENT"] } } }, "then": { "required": ["stepKeys"] } }
+      ]
+    }
+  }
+}

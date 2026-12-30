@@ -67,3 +67,17 @@ On the isolated stack, every Phase 4 event emitted during the probes and scenari
 - A notification channel (e-mail, SMS, push) subscribing to `ConditionAlert*`. In-app notifications exist (`alert_notifications`).
 - An FSM-side event stream: job-service has no status events, so synchronisation polls (see [work-order-synchronization.md](work-order-synchronization.md)).
 - A dead-letter view for FAILED outbox rows. They are visible in the database only.
+
+
+---
+
+# Phase 5 events
+
+| Event | Emitter | When | Consumers |
+|---|---|---|---|
+| `AssuranceOutcomeGenerated.v1` (extended) | assurance-service | a record is finalized; now carries `recordNumber`, `classification`, `finalOutcome`, `overridden`, `reviewRequirement`, `assessmentId`, `finalizedBy` | none subscribed yet (FSM write-back and reporting later) |
+| `AssuranceRecordReopened.v1` | assurance-service | a final record is reopened | none subscribed yet |
+| `AcceptanceCriteriaSetApproved.v1` | assurance-service | a criteria set version is approved | none subscribed yet |
+| `ConditionAlertContextAssessed.v1` | monitoring-service | an alert's contextual priority is assessed and changed | none subscribed yet |
+
+All four go through the transactional outbox and are validated against `domain-event.schema.json`. Calls between services stay synchronous and read-only: assurance → monitoring (measurement health), assurance → asset (context, area compliance, asset summaries), monitoring → asset (context evaluation). Each call is made after commit or outside the transaction. A failure degrades the result with a stated caveat and never blocks the original action.

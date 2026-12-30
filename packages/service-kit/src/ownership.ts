@@ -21,6 +21,8 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     // engineering knowledge (ADR-028; moved from monitoring-service, which never used it)
     'knowledgeItem', 'knowledgeItemSource', 'knowledgeLink', 'engineeringDocumentVersion',
     'failureMode', 'failureSymptom', 'failureModeSymptom', 'correctiveAction', 'knowledgeAnswer',
+    // Phase 5: context awareness (Engine B)
+    'areaMeasurement', 'contextPriorityPolicy',
   ],
   'telemetry-service': [
     'gateway', 'device', 'dataPoint', 'sensorConfiguration', 'sensorMapping', 'sensorCalibration',
@@ -43,6 +45,9 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     'recommendationEvent', 'recommendationPolicy',
     // Phase 4 M5: FSM integration
     'workOrderRequest', 'workOrderEvent', 'fsmIntegrationSettings',
+    // Phase 5: outcome verification (Engine A)
+    'acceptanceCriteriaSet', 'acceptanceCriteriaSetVersion', 'outcomeAssessment', 'assuranceException',
+    'assuranceDecision', 'assuranceReviewPolicy',
   ],
 };
 

@@ -83,3 +83,36 @@ No trigger or job copies one of these into another. A completed FSM job, a verif
 - `rule_evaluations` stores only change points and an hourly heartbeat per rule and asset (ADR-079). Evaluation volume therefore grows with condition changes, not with the sampling rate.
 - Telemetry samples are partitioned by month (`partition-maintenance.ts`, Phase 2).
 - The history tables (anomaly, alert, recommendation, work-order and record events) are append-only by design. A pilot needs no purge. A retention policy is a post-pilot decision (see [pilot-deployment-guide.md](pilot-deployment-guide.md)).
+
+
+---
+
+# Phase 5 additions (assurance and context awareness)
+
+| Migration | Adds |
+|---|---|
+| `20270110000000_outcome_verification` | `acceptance_criteria_sets`, `acceptance_criteria_set_versions`, `outcome_assessments`, `assurance_exceptions`, `assurance_decisions`, `assurance_review_policies`; measurement provenance on `inspection_measurements` (component, location, operating state and conditions, data quality, data points, calibration snapshot, evidence, request decision; phase `FOLLOW_UP`); work window on `inspection_instances`; `acceptance_criteria_version_ids`, `final_outcome`, `review_requirement`, `follow_up_of_record_id` on `assurance_records`; enums `OutcomeClassification`, `AssuranceExceptionStatus`, `AssuranceDecisionKind`, `MeasurementQuality`; approval subject `ACCEPTANCE_CRITERIA` |
+| `20270111000000_context_awareness` | facility profile (industry, description, operating model, criticality, profile); area profile (activities, products, materials, occupancy, responsibility, compliance-critical, status); link role, coverage, status and effective dates; dependency status and effective dates; requirement tolerance, rationale, effective dates, monitoring source, four-eyes columns; schedule owners (facility, building, area, asset), kind, effective dates, status; multi-day exceptions with kind; `area_measurements`; `context_priority_policies`; alert `context_priority`, `operational_impact`, `context`, `context_evaluated_at`; enums `ContextPriority`, `ContextPolicyStatus` |
+
+Both are additive. Earlier data is not rewritten.
+
+## Ownership
+
+| Service | Phase 5 tables |
+|---|---|
+| assurance-service | acceptance_criteria_sets, acceptance_criteria_set_versions, outcome_assessments, assurance_exceptions, assurance_decisions, assurance_review_policies |
+| asset-service | area_measurements, context_priority_policies (and the extended facility, area, link, dependency, requirement and schedule tables it already owned) |
+| monitoring-service | the new alert context columns (alerts were already its own) |
+
+`pnpm check:ownership` passes (97 models).
+
+## Integrity enforced by the database (selection)
+
+- Criteria set versions: one APPROVED per set; approved content immutable; `approved_by <> created_by`; tenant check.
+- Outcome assessments, decisions, review policies: append-only. Decisions are hash-chained. An override keeps the automated outcome and differs from it, with a reason and an explanation of 20 or more characters. One FINALIZE and one REOPEN per record.
+- Exceptions: closed once, facts immutable, never deleted; one open per (record, category, subject); a closed state needs its closer, time and resolution.
+- Records: sealed and not cancelled ⇒ `final_outcome` set and not PENDING/INCONCLUSIVE; a follow-up cannot point at itself.
+- Measurements: the `followup.` key matches phase FOLLOW_UP; the operating state comes from the platform list; completed work is not before started.
+- Context: link and dependency tenant checks and a recursive cycle check for ACTIVE dependencies; dependency not self; requirement tolerance, value presence, effective dates, monitoring pair and four eyes; one schedule owner (new rows); seasonal schedules have dates; area readings append-only, finite, not future; context policies decided once by another person and never deleted; alerts: context set together with its explanation, and a CRITICAL alert never has a contextual priority below HIGH.
+
+Verified by `node db/scripts/verify-migrations.mjs` (sections 19 and 20; 500 checks pass).

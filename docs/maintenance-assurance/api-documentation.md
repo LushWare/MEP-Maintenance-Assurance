@@ -108,3 +108,55 @@ GET  /api/monitoring/v1/post-maintenance/sessions?anomalyId=<anomaly>  → after
 ```
 
 The Phase 4 scenario scripts (`scripts/scenarios/s6`–`s11`) use exactly these calls and are a working example of each flow.
+
+
+---
+
+# Phase 5 endpoints
+
+Through the gateway. Roles are in brackets. All other reads are open to any signed-in role of the tenant.
+
+## assurance-service (`/api/assurance`)
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /v1/records/:id/inspection/work` [field roles] | mark work STARTED / COMPLETED |
+| `POST /v1/records/:id/inspection/follow-up-measurements` [technician, supervisor, engineer] | follow-up observation (manual or telemetry); re-evaluates |
+| `GET /v1/acceptance-criteria-sets`, `GET /:id` | sets, versions, problems, records pinning them |
+| `POST /v1/acceptance-criteria-sets`, `POST /:id/versions`, `POST /versions/:vid` [engineer] | create set, next draft, edit draft |
+| `POST /versions/:vid/submit`, `/decision`, `/retire` [engineer] | workflow (four eyes) |
+| `POST /versions/:vid/preview` | criteria resolved for a procedure and configuration |
+| `GET /v1/outcome-assurance/dashboard` | dashboard and effectiveness |
+| `GET /v1/outcome-assurance/assets/:assetId` | an asset's assurance history |
+| `GET /v1/outcome-assurance/records/:id` | outcome view (stage, assessment, before/after pairs, review, decisions with chain check, exceptions, served areas) |
+| `POST /v1/outcome-assurance/records/:id/decisions` [supervisor, engineer] | APPROVE, REJECT, OVERRIDE (engineer), REQUEST_MEASUREMENTS, AMEND |
+| `POST …/records/:id/finalize` [supervisor, engineer] | seal |
+| `POST …/records/:id/reopen` [supervisor, engineer, facility manager] | reopen (decision + follow-up) |
+| `POST …/records/:id/area-check` [field roles, facility manager] | served-area compliance and AREA_REQUIREMENT_NOT_MET exceptions |
+| `GET …/exceptions`, `POST …/exceptions/:id/close` | exception queue; resolve or waive |
+| `GET/POST …/review-policy` [POST: facility manager, supervisor] | review policy versions |
+
+## asset-service (`/api/asset`)
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /v1/area-profile-templates` | area profile templates |
+| `GET /v1/facilities/:id/context`, `POST /v1/facilities/:id/profile` [admin, manager, supervisor, engineer] | facility context and profile |
+| `GET /v1/areas`, `POST /v1/buildings/:id/areas`, `GET/POST /v1/areas/:id` | areas |
+| `POST /v1/areas/:id/criticality` [engineer, facility manager] | criticality assessment with rationale |
+| `POST /v1/areas/:id/environmental-requirements`, `POST /v1/environmental-requirements/:id/{submit,decision,retire}` [engineer] | requirements (four eyes) |
+| `POST /v1/areas/:id/measurements` [technician, supervisor, engineer, manager] | area reading |
+| `GET /v1/assets/:id/context`, `GET /v1/assets/:id/context-evaluation?severity=&at=` | contextual equipment profile and evaluation |
+| `POST /v1/assets/:id/areas`, `POST /v1/area-links/:id/end` [manager, supervisor, engineer] | equipment–area links |
+| `POST /v1/assets/:id/dependencies`, `POST /v1/dependencies/:id/end` [manager, supervisor, engineer] | dependencies (no cycles) |
+| `GET/POST /v1/schedules`, `POST /v1/schedules/:id/exceptions`, `/status` [admin, manager, supervisor] | schedules at every level |
+| `GET/POST /v1/context-priority-policies`, `POST /:id/decision` [manager, supervisor, engineer] | context priority policy (four eyes) |
+
+Internal (service tokens only): `GET /v1/internal/assets/:id/context-evaluation`, `/v1/internal/assets/:id/area-compliance`, `/v1/internal/assets-summary`.
+
+## monitoring-service (`/api/monitoring`)
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /v1/alerts/:id/context` [field roles, manager] | assess contextual priority now |
+| internal `GET /v1/internal/assets/:id/measurement-health` | open sensor faults and operating state, for outcome verification |

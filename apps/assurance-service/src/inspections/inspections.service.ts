@@ -10,8 +10,8 @@ import { RecordStatusService } from '../records/record-status';
 import { LifecycleEventsService } from '../records/lifecycle-events';
 import { RecordsService } from '../records/records.service';
 import { EvidenceStore } from './evidence.store';
-import { EvidenceUploadDto, MeasurementDto, StepResponseDto, type FindingDto, type ResolveFindingDto, type SignOffDto, type SyncBatchDto, type SyncItemDto, type TelemetryCaptureDto } from './inspections.dto';
-import { VerificationService } from './verification.service';
+import { EvidenceUploadDto, MeasurementDto, StepResponseDto, type FollowUpMeasurementDto, type MeasurementProvenanceDto, type WorkMarkDto, type FindingDto, type ResolveFindingDto, type SignOffDto, type SyncBatchDto, type SyncItemDto, type TelemetryCaptureDto } from './inspections.dto';
+import { outcomeOf, VerificationService } from './verification.service';
 
 type Tx = Prisma.TransactionClient;
 type RecordRow = Prisma.AssuranceRecordGetPayload<object>;
@@ -117,6 +117,7 @@ export class InspectionsService {
       inspection: {
         id: inspection.id, status: inspection.status, configuration: inspection.configuration, sections: inspection.renderedForm,
         startedAt: inspection.startedAt, startedBy: inspection.startedBy, submittedAt: inspection.submittedAt, submittedBy: inspection.submittedBy,
+        workStartedAt: inspection.workStartedAt, workCompletedAt: inspection.workCompletedAt,
       },
       inputs: live.inputs,
       // Which steps apply given the answers so far (answer-based conditions).
@@ -125,10 +126,13 @@ export class InspectionsService {
       preview: {
         procedural: live.evaluation.procedural,
         criteria: live.evaluation.criteria,
-        outcome: live.evaluation.outcome,
-        outcomeExplanation: live.evaluation.outcomeExplanation,
-        caveats: live.evaluation.caveats,
-        engineeringReviewRequired: live.evaluation.engineeringReviewRequired,
+        outcome: live.assessment.outcome,
+        outcomeExplanation: live.assessment.explanation,
+        caveats: live.assessment.caveats,
+        engineeringReviewRequired: live.assessment.engineeringReviewRequired,
+        // Phase 5: the procedure engine's own result, and the outcome classification on top of it.
+        procedureOutcome: live.evaluation.outcome,
+        assessment: live.assessment,
       },
       window: live.window,
     };
@@ -352,6 +356,7 @@ export class InspectionsService {
         method: dto.method,
         measuredAt,
         operatingConditionConfirmed: dto.operatingConditionConfirmed ?? null,
+        ...(await this.provenance(tx, p, inspection, dto, measuredAt)),
         recordedBy: p.id,
         clientMutationId: dto.clientMutationId,
         syncBatchId: origin?.batchId ?? null,
@@ -407,6 +412,9 @@ export class InspectionsService {
           telemetryWindowEnd: end,
           sampleCount: good.length,
           operatingConditionConfirmed: dto.operatingConditionConfirmed ?? null,
+          ...(await this.provenance(tx, p, inspection, dto, end)),
+          // Telemetry quality: GOOD only if every sample in the window was GOOD.
+          dataQuality: dto.dataQuality ?? (good.length === all.length ? 'GOOD' : 'UNCERTAIN'),
           recordedBy: p.id,
           clientMutationId: dto.clientMutationId,
         },
@@ -414,6 +422,128 @@ export class InspectionsService {
       await this.writeResponse(tx, p, inspection, { stepKey: step.key, completed: true, value: null, clientMutationId: randomUUID() });
       return { measurement, replay: false, samples: { good: good.length, total: all.length } };
     }, TX);
+  }
+
+  /**
+   * Phase 5 provenance columns of a measurement. The instrument's calibration is recorded as it was
+   * at the measurement time; an evidence item must belong to this inspection.
+   */
+  private async provenance(tx: Tx, p: Principal, inspection: InspectionRow, dto: MeasurementProvenanceDto, measuredAt: Date) {
+    let instrumentCalibration: Prisma.InputJsonValue | undefined;
+    if (dto.instrumentId) {
+      const ins = await tx.measurementInstrument.findFirst({ where: { id: dto.instrumentId, companyId: p.companyId } });
+      if (!ins) throw new BadRequestException('Instrument not found');
+      if (ins.status !== 'IN_SERVICE') throw new BadRequestException(`Instrument ${ins.serialNumber} is ${ins.status}`);
+      const status = !ins.calibrationValidUntil ? 'UNKNOWN' : ins.calibrationValidUntil >= measuredAt ? 'VALID' : 'EXPIRED';
+      instrumentCalibration = { status, validUntil: ins.calibrationValidUntil?.toISOString() ?? null, certificateRef: ins.certificateRef, serialNumber: ins.serialNumber };
+    }
+    if (dto.evidenceItemId && !(await tx.evidenceItem.findFirst({ where: { id: dto.evidenceItemId, inspectionId: inspection.id } }))) {
+      throw new BadRequestException('Evidence item is not part of this inspection');
+    }
+    return {
+      componentId: dto.componentId ?? null,
+      measurementLocation: dto.measurementLocation ?? null,
+      operatingState: dto.operatingState ?? null,
+      operatingConditions: (dto.operatingConditions ?? undefined) as Prisma.InputJsonValue | undefined,
+      dataQuality: dto.dataQuality ?? null,
+      instrumentId: dto.instrumentId ?? null,
+      instrumentCalibration,
+      evidenceItemId: dto.evidenceItemId ?? null,
+    };
+  }
+
+  /**
+   * Phase 5: marks when the maintenance work itself started and ended, so pre-maintenance readings
+   * can be shown to precede it and post-maintenance readings to follow it.
+   */
+  async markWork(p: Principal, recordId: string, dto: WorkMarkDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const { record, inspection } = await this.editable(tx, p, recordId);
+      const at = dto.at ? new Date(dto.at) : new Date();
+      if (at.getTime() > Date.now() + SKEW_MS) throw new BadRequestException('The time is in the future');
+      if (inspection.startedAt && at < inspection.startedAt) throw new BadRequestException('The time is before the inspection started');
+      if (dto.mark === 'STARTED') {
+        if (inspection.workStartedAt) throw new ConflictException(`Work start was already recorded at ${inspection.workStartedAt.toISOString()}`);
+        const pre = await tx.inspectionMeasurement.findFirst({ where: { inspectionId: inspection.id, phase: 'PRE', measuredAt: { gt: at } }, select: { measurementKey: true } });
+        if (pre) throw new ConflictException(`Pre-maintenance measurement ${pre.measurementKey} was taken after that time`);
+      } else {
+        if (!inspection.workStartedAt) throw new ConflictException('Record when the work started first');
+        if (inspection.workCompletedAt) throw new ConflictException(`Work completion was already recorded at ${inspection.workCompletedAt.toISOString()}`);
+        if (at < inspection.workStartedAt) throw new BadRequestException('Completion is before the start');
+      }
+      const updated = await tx.inspectionInstance.update({ where: { id: inspection.id }, data: dto.mark === 'STARTED' ? { workStartedAt: at } : { workCompletedAt: at } });
+      await this.records.appendEvent(tx, p, record.id, { eventType: dto.mark === 'STARTED' ? 'WORK_STARTED' : 'WORK_COMPLETED', payload: { inspectionId: inspection.id, at: at.toISOString() } });
+      return { workStartedAt: updated.workStartedAt, workCompletedAt: updated.workCompletedAt };
+    }, TX);
+  }
+
+  /**
+   * Phase 5: a follow-up observation of a post-maintenance measurement, after the inspection was
+   * submitted (brief §10.1: follow-up verification). Stored as `followup.<measurementKey>` with
+   * phase FOLLOW_UP and the record is re-evaluated. Not possible once the record is final.
+   */
+  async followUp(p: Principal, recordId: string, dto: FollowUpMeasurementDto) {
+    if (p.kind !== 'user' || !p.roles.some((r) => r === 'TECHNICIAN' || r === 'MAINTENANCE_SUPERVISOR' || r === 'HVAC_ENGINEER')) {
+      throw new ForbiddenException('Only a technician, maintenance supervisor or HVAC engineer records a follow-up observation');
+    }
+    const dup = await this.prisma.inspectionMeasurement.findUnique({ where: { clientMutationId: dto.clientMutationId } });
+    if (dup) return { measurement: dup, replay: true };
+    const measurement = await this.prisma.$transaction(async (tx) => {
+      const record = await this.status.lock(tx, p.companyId, recordId);
+      if (record.sealedAt) throw new ConflictException('The record is final; reopen it to follow up');
+      const inspection = await this.current(tx, record.id);
+      if (!inspection?.submittedAt || EDITABLE.includes(inspection.status)) throw new ConflictException('A follow-up observation is taken after the inspection is submitted');
+      const step = this.measurementStep(inspection, dto.stepKey);
+      const m = step.measurement;
+      if (m.phase !== 'POST') throw new BadRequestException('Only a post-maintenance measurement is followed up');
+      if (dto.requestDecisionId && !(await tx.assuranceDecision.findFirst({ where: { id: dto.requestDecisionId, assuranceRecordId: record.id, kind: 'REQUEST_MEASUREMENTS' } }))) {
+        throw new BadRequestException('Measurement request not found on this record');
+      }
+      const key = `followup.${m.measurementKey}`;
+      let value: number;
+      let unit = m.unit;
+      let method: 'MANUAL_INSTRUMENT' | 'BMS_READING' | 'VFD_READING' | 'TELEMETRY_WINDOW';
+      let measuredAt = dto.measuredAt ? new Date(dto.measuredAt) : new Date();
+      let window: { start: Date; end: Date; count: number; quality: 'GOOD' | 'UNCERTAIN' } | null = null;
+      if (dto.fromTelemetry) {
+        if (!m.parameterKey || !m.telemetryWindowSeconds || !m.methods.includes('TELEMETRY_WINDOW')) throw new BadRequestException('This step is not measured from telemetry');
+        const end = new Date();
+        const samples = await this.client.call<Record<string, Sample[]>>('telemetry-service', `/v1/internal/assets/${encodeURIComponent(record.assetId)}/samples`, {
+          companyId: p.companyId, query: { keys: m.parameterKey, lookbackSeconds: m.telemetryWindowSeconds, at: end.toISOString() },
+        });
+        const all = samples[m.parameterKey] ?? [];
+        const good = all.filter((x) => x.quality === 'GOOD' && typeof x.value === 'number').map((x) => x.value as number);
+        if (!good.length) throw new ConflictException(`No GOOD telemetry for ${m.parameterKey} in the last ${m.telemetryWindowSeconds} s; record the value with an instrument instead`);
+        value = good.reduce((a, b) => a + b, 0) / good.length;
+        method = 'TELEMETRY_WINDOW';
+        measuredAt = end;
+        window = { start: new Date(end.getTime() - m.telemetryWindowSeconds * 1000), end, count: good.length, quality: good.length === all.length ? 'GOOD' : 'UNCERTAIN' };
+      } else {
+        if (dto.unit !== m.unit) throw new BadRequestException(`Unit must be ${m.unit} (the unit the procedure specifies), got ${dto.unit}`);
+        if (!dto.method || !m.methods.includes(dto.method)) throw new BadRequestException(`Method ${dto.method} is not allowed for this step; allowed: ${m.methods.join(', ')}`);
+        value = dto.value!;
+        unit = dto.unit!;
+        method = dto.method;
+        if (measuredAt.getTime() > Date.now() + SKEW_MS) throw new BadRequestException('The measurement time is in the future');
+      }
+      if (measuredAt < inspection.submittedAt) throw new BadRequestException('A follow-up observation is taken after the inspection was submitted');
+      const created = await tx.inspectionMeasurement.create({
+        data: {
+          companyId: p.companyId, inspectionId: inspection.id, measurementKey: key,
+          revision: await this.nextRevision(tx, 'measurement', inspection.id, key),
+          phase: 'FOLLOW_UP', value, unit, uncertainty: dto.uncertainty ?? null, method, measuredAt,
+          telemetryWindowStart: window?.start ?? null, telemetryWindowEnd: window?.end ?? null, sampleCount: window?.count ?? null,
+          ...(await this.provenance(tx, p, inspection, dto, measuredAt)),
+          ...(window && !dto.dataQuality ? { dataQuality: window.quality } : {}),
+          requestDecisionId: dto.requestDecisionId ?? null,
+          recordedBy: p.id, clientMutationId: dto.clientMutationId,
+        },
+      });
+      await this.records.appendEvent(tx, p, record.id, { eventType: 'FOLLOW_UP_MEASURED', payload: { measurementKey: key, value, unit, method, measuredAt: measuredAt.toISOString(), requestDecisionId: dto.requestDecisionId ?? null } });
+      return created;
+    }, TX);
+    const re = await this.verification.reevaluate(p.companyId, recordId, 'RE_EVALUATION');
+    return { measurement, replay: false, reevaluation: re.evaluated ? { classification: re.classification, outcome: re.outcome } : null };
   }
 
   // ------------------------------------------------------------------ findings
@@ -651,7 +781,7 @@ export class InspectionsService {
         eventType: 'INSPECTION_SUBMITTED',
         payload: {
           inspectionId: inspection.id, evaluationId: stored.id, inputsSha256: r.inputsSha256,
-          suggestedVerificationStatus: r.evaluation.suggestedVerificationStatus, outcome: r.evaluation.outcome,
+          suggestedVerificationStatus: r.evaluation.suggestedVerificationStatus, outcome: r.assessment.outcome, classification: r.assessment.classification, assessmentId: stored.assessmentId,
           observationWindowEndsAt: windowEndsAt?.toISOString() ?? null, observationWindow: w.ok ? `${w.key} = ${w.seconds} s` : w.detail,
         },
       });
@@ -659,7 +789,7 @@ export class InspectionsService {
       // People verify: an engine suggestion of VERIFIED still goes to review.
       const verification = r.evaluation.suggestedVerificationStatus === 'INCOMPLETE' ? 'INCOMPLETE' : 'PENDING_REVIEW';
       const afterUser = await this.status.apply(tx, p, withWindow, { execution: 'COMPLETED', verification });
-      const final = await this.verification.syncOutcome(tx, afterUser, r.evaluation);
+      const final = await this.verification.syncOutcome(tx, afterUser, outcomeOf(r.assessment));
       await this.lifecycle.inspectionCompleted(tx, record, { inspectionId: inspection.id, procedureVersionId: inspection.procedureVersionId, submittedBy: p.id, submittedAt: now });
       return {
         verificationStatus: final.verificationStatus,

@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { AlertContextService } from './alert-context.service';
 import { AlertsService } from './alerts.service';
 
 /**
@@ -14,7 +15,7 @@ export class AlertScheduler implements OnApplicationBootstrap, OnApplicationShut
   private running = false;
   private readonly intervalMs = Number(process.env.MONITORING_ALERT_TICK_SECONDS ?? 60) * 1000;
 
-  constructor(private readonly alerts: AlertsService) {}
+  constructor(private readonly alerts: AlertsService, private readonly context: AlertContextService) {}
 
   onApplicationBootstrap(): void {
     if (this.intervalMs <= 0) return;
@@ -31,6 +32,9 @@ export class AlertScheduler implements OnApplicationBootstrap, OnApplicationShut
     try {
       const n = await this.alerts.runDue(now);
       if (n) this.log.log(`${n} alert(s): reminder or escalation applied`);
+      // Phase 5: contextual priority of new and stale alerts (after commit; severity unchanged).
+      const c = await this.context.assessDue(now).catch((e: Error) => { this.log.warn(`alert context run failed: ${e.message}`); return 0; });
+      if (c) this.log.log(`${c} alert(s): contextual priority changed`);
       return n;
     } catch (e) {
       this.log.warn(`alert policy run failed: ${(e as Error).message}`);

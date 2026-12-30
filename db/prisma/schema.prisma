@@ -405,6 +405,17 @@ enum Priority {
   EMERGENCY
 }
 
+/// Phase 5: contextual priority (brief §16), separate from technical severity, alert priority
+/// and work-order priority (ADR-090).
+enum ContextPriority {
+  ROUTINE
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+  EMERGENCY
+}
+
 enum RecommendationStatus {
   PROPOSED
   /// Phase 4 M4: a further inspection was requested before deciding (a linked inspection recommendation carries it).
@@ -527,6 +538,45 @@ enum MeasurementPhase {
   PRE
   DURING
   POST
+  /// Phase 5: an observation some time after the visit (follow-up verification).
+  FOLLOW_UP
+}
+
+/// Phase 5: quality of a measurement as captured (telemetry quality, or the technician's statement).
+enum MeasurementQuality {
+  GOOD
+  UNCERTAIN
+  BAD
+}
+
+/// Phase 5: the deterministic outcome classification (brief §10.5). PENDING_VERIFICATION while
+/// measurements or the observation window are outstanding.
+enum OutcomeClassification {
+  PENDING_VERIFICATION
+  SUCCESSFUL
+  PARTIALLY_SUCCESSFUL
+  UNSUCCESSFUL
+  INCONCLUSIVE
+}
+
+enum AssuranceExceptionStatus {
+  OPEN
+  /// A person resolved it (with a note).
+  RESOLVED
+  /// A person accepted it without resolution (with a justification), e.g. instrument unavailable.
+  WAIVED
+  /// A later assessment no longer raises it (e.g. the missing measurement was recorded).
+  CLEARED
+}
+
+enum AssuranceDecisionKind {
+  APPROVE
+  REJECT
+  OVERRIDE
+  REQUEST_MEASUREMENTS
+  FINALIZE
+  REOPEN
+  AMEND
 }
 
 enum MeasurementMethod {
@@ -579,6 +629,7 @@ enum ApprovalSubject {
   KNOWLEDGE_ITEM
   ENGINEERING_DOCUMENT
   BASELINE
+  ACCEPTANCE_CRITERIA
 }
 
 enum ApprovalDecision {
@@ -615,6 +666,14 @@ model Facility {
   name         String
   facilityType String?  @map("facility_type")
   timezone     String
+  // Phase 5 facility profile (brief §15.1): stated by people, never inferred.
+  industry      String?      @map("industry")
+  description   String?
+  /// e.g. "24/7 operation", "Office hours Mon-Fri", "Two shifts".
+  operatingModel String?     @map("operating_model")
+  criticality   Criticality?
+  /// Further typed details of the facility profile (template-driven, see 11-context-awareness-data-model.md).
+  profile       Json?
   createdBy    String?  @map("created_by")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -665,6 +724,22 @@ model OperationalArea {
   floor              String?
   criticality        Criticality?
   contextProfileId   String?      @map("context_profile_id")
+  // Phase 5 area profile (brief §15.2)
+  description           String?
+  /// Activities, products and materials handled in the area (what makes it sensitive).
+  activities            String[]  @default([])
+  products              String[]  @default([])
+  materials             String[]  @default([])
+  occupancyType         String?   @map("occupancy_type")
+  typicalOccupancy      Int?      @map("typical_occupancy")
+  maxOccupancy          Int?      @map("max_occupancy")
+  responsibleDepartment String?   @map("responsible_department")
+  /// User ids or names of the people responsible for the area.
+  responsiblePersons    String[]  @default([]) @map("responsible_persons")
+  /// Safety- or compliance-critical: its priority is never lowered for being unoccupied.
+  complianceCritical    Boolean   @default(false) @map("compliance_critical")
+  /// ACTIVE, INACTIVE (area out of use), DECOMMISSIONED
+  status                String    @default("ACTIVE")
   createdAt          DateTime     @default(now()) @map("created_at")
   updatedAt          DateTime     @updatedAt @map("updated_at")
 
@@ -676,6 +751,7 @@ model OperationalArea {
   environmental      EnvironmentalRequirement[]
   schedules          OperatingSchedule[]
   criticalityHistory CriticalityAssessment[]
+  measurements       AreaMeasurement[]
 
   @@unique([buildingId, code])
   @@index([companyId])
@@ -822,6 +898,19 @@ model AssetAreaService {
   assetId     String @map("asset_id")
   areaId      String @map("area_id")
   serviceType String @map("service_type")
+  // Phase 5 (brief §15.4): the relationship as people declared it.
+  /// PRIMARY, BACKUP, SHARED, SUPPLEMENTARY
+  role          String?   @map("role")
+  /// FULL or PARTIAL coverage of the area for this service
+  coverage      String?
+  /// ACTIVE or INACTIVE
+  status        String    @default("ACTIVE")
+  effectiveFrom DateTime? @map("effective_from")
+  effectiveTo   DateTime? @map("effective_to")
+  responsibleEngineer String? @map("responsible_engineer")
+  notes         String?
+  createdBy     String?   @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
 
   asset Asset           @relation(fields: [assetId], references: [id])
   area  OperationalArea @relation(fields: [areaId], references: [id])
@@ -837,6 +926,14 @@ model AssetDependency {
   upstreamAssetId   String @map("upstream_asset_id")
   downstreamAssetId String @map("downstream_asset_id")
   dependencyType    String @map("dependency_type")
+  // Phase 5 (brief §15.5)
+  description       String?
+  /// ACTIVE or INACTIVE
+  status            String    @default("ACTIVE")
+  effectiveFrom     DateTime? @map("effective_from")
+  effectiveTo       DateTime? @map("effective_to")
+  createdBy         String?   @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at")
 
   upstream   Asset @relation("Upstream", fields: [upstreamAssetId], references: [id])
   downstream Asset @relation("Downstream", fields: [downstreamAssetId], references: [id])
@@ -1381,6 +1478,19 @@ model EnvironmentalRequirement {
   status             ApprovalStatus  @default(DRAFT)
   sourceReferenceIds String[]        @map("source_reference_ids")
   approvalId         String?         @map("approval_id")
+  // Phase 5 (brief §15.3)
+  /// Allowed deviation from target_value (same unit).
+  tolerance          Float?
+  rationale          String?
+  effectiveFrom      DateTime?       @map("effective_from")
+  effectiveTo        DateTime?       @map("effective_to")
+  /// Where the condition is measured from telemetry, when it is: asset and parameter key.
+  monitoredAssetId   String?         @map("monitored_asset_id")
+  monitoredParameterKey String?      @map("monitored_parameter_key")
+  createdBy          String?         @map("created_by")
+  submittedBy        String?         @map("submitted_by")
+  approvedBy         String?         @map("approved_by")
+  approvedAt         DateTime?       @map("approved_at")
   createdAt          DateTime        @default(now()) @map("created_at")
 
   area OperationalArea @relation(fields: [areaId], references: [id])
@@ -1393,6 +1503,17 @@ model OperatingSchedule {
   id        String   @id @default(uuid())
   companyId String   @map("company_id")
   areaId    String?  @map("area_id")
+  // Phase 5 (brief §15.6): a schedule belongs to exactly one of facility, building, area or asset.
+  facilityId String?  @map("facility_id")
+  buildingId String?  @map("building_id")
+  assetId    String?  @map("asset_id")
+  /// OPERATING (default), SHIFT, SEASONAL, MAINTENANCE_WINDOW
+  scheduleKind String @default("OPERATING") @map("schedule_kind")
+  /// Seasonal or temporary schedules apply between these dates only.
+  effectiveFrom DateTime? @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  /// ACTIVE or INACTIVE
+  status     String   @default("ACTIVE")
   name      String
   timezone  String
   createdAt DateTime @default(now()) @map("created_at")
@@ -1425,6 +1546,10 @@ model OperatingScheduleException {
   id             String         @id @default(uuid())
   scheduleId     String         @map("schedule_id")
   date           DateTime       @db.Date
+  /// Phase 5: last day of a multi-day exception (shutdown, holiday period); null = one day.
+  endDate        DateTime?      @map("end_date") @db.Date
+  /// HOLIDAY, SHUTDOWN, SPECIAL_EVENT, EXTENDED_HOURS, OTHER
+  kind           String?
   startTime      String?        @map("start_time")
   endTime        String?        @map("end_time")
   occupancyState OccupancyState @map("occupancy_state")
@@ -1434,6 +1559,61 @@ model OperatingScheduleException {
 
   @@index([scheduleId, date])
   @@map("operating_schedule_exceptions")
+}
+
+/// Phase 5: an append-only reading of an area condition (temperature, RH, pressure), manual or
+/// taken from telemetry, checked against the approved environmental requirement in force.
+model AreaMeasurement {
+  id                String   @id @default(uuid())
+  companyId         String   @map("company_id")
+  areaId            String   @map("area_id")
+  parameterKey      String   @map("parameter_key")
+  value             Float
+  unit              String
+  /// GOOD, UNCERTAIN, BAD
+  quality           String   @default("GOOD")
+  /// MANUAL or TELEMETRY
+  source            String
+  measuredAt        DateTime @map("measured_at")
+  /// Soft ref: the assurance record the reading belongs to (area restoration after maintenance).
+  assuranceRecordId String?  @map("assurance_record_id")
+  instrumentRef     String?  @map("instrument_ref")
+  note              String?
+  recordedBy        String   @map("recorded_by")
+  clientMutationId  String   @unique @map("client_mutation_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  area OperationalArea @relation(fields: [areaId], references: [id])
+
+  @@index([areaId, parameterKey, measuredAt])
+  @@index([assuranceRecordId])
+  @@map("area_measurements")
+}
+
+enum ContextPolicyStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+}
+
+/// Phase 5: a tenant's context priority policy (ContextPriorityPolicyDocument). Proposed by one
+/// person, decided once by another; without an approved policy priority follows severity only.
+model ContextPriorityPolicy {
+  id              String              @id @default(uuid())
+  companyId       String              @map("company_id")
+  version         Int
+  document        Json
+  changeNote      String              @map("change_note")
+  status          ContextPolicyStatus @default(PROPOSED)
+  proposedBy      String              @map("proposed_by")
+  proposedAt      DateTime            @default(now()) @map("proposed_at")
+  decidedBy       String?             @map("decided_by")
+  decidedAt       DateTime?           @map("decided_at")
+  decisionComment String?             @map("decision_comment")
+
+  @@unique([companyId, version])
+  @@index([companyId, status])
+  @@map("context_priority_policies")
 }
 
 /// Append-only criticality history for assets and areas (who decided, why, on which factors).
@@ -1885,6 +2065,12 @@ model Alert {
   lastNotifiedAt   DateTime?        @map("last_notified_at")
   nextReminderAt   DateTime?        @map("next_reminder_at")
   nextEscalationAt DateTime?        @map("next_escalation_at")
+  // Phase 5: contextual priority, assessed from the affected areas after the alert is raised.
+  contextPriority    ContextPriority? @map("context_priority")
+  operationalImpact  String?          @map("operational_impact")
+  /// Affected areas, occupancy, policy version and the reasons (the explanation shown).
+  context            Json?
+  contextEvaluatedAt DateTime?        @map("context_evaluated_at")
   createdAt        DateTime         @default(now()) @map("created_at")
   resolvedAt       DateTime?        @map("resolved_at")
   updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at")
@@ -2225,6 +2411,15 @@ model AssuranceRecord {
   /// hvactor.assurance.record/v1 snapshot, written once at sealing.
   finalSnapshot             Json?              @map("final_snapshot")
   snapshotSha256            String?            @map("snapshot_sha256")
+  // Phase 5
+  /// Approved acceptance criteria set versions pinned at issue (never changed afterwards).
+  acceptanceCriteriaVersionIds String[]        @default([]) @map("acceptance_criteria_version_ids")
+  /// Final outcome written at finalization: the automated classification, or an approved override.
+  finalOutcome              OutcomeStatus?     @map("final_outcome")
+  /// Review requirement that applied at finalization (AUTO, SUPERVISOR, ENGINEER, DUAL).
+  reviewRequirement         String?            @map("review_requirement")
+  /// Repeat work: the record this one follows up (a shortfall or a reopened record).
+  followUpOfRecordId        String?            @map("follow_up_of_record_id")
   createdAt                 DateTime           @default(now()) @map("created_at")
   updatedAt                 DateTime           @updatedAt @map("updated_at")
 
@@ -2239,6 +2434,9 @@ model AssuranceRecord {
   evaluations        VerificationEvaluation[]
   clarifications     ClarificationRequest[]
   events             AssuranceRecordEvent[]
+  assessments        OutcomeAssessment[]
+  exceptions         AssuranceException[]
+  decisions          AssuranceDecision[]
 
   @@unique([companyId, recordNumber])
   @@index([companyId, assuranceStatus])
@@ -2408,6 +2606,9 @@ model InspectionInstance {
   startedBy          String?          @map("started_by")
   submittedAt        DateTime?        @map("submitted_at")
   submittedBy        String?          @map("submitted_by")
+  /// Phase 5: when the maintenance work itself started and ended (pre must be before, post after).
+  workStartedAt      DateTime?        @map("work_started_at")
+  workCompletedAt    DateTime?        @map("work_completed_at")
   createdAt          DateTime         @default(now()) @map("created_at")
   updatedAt          DateTime         @updatedAt @map("updated_at")
 
@@ -2494,6 +2695,22 @@ model InspectionMeasurement {
   telemetryWindowEnd          DateTime?         @map("telemetry_window_end")
   sampleCount                 Int?              @map("sample_count")
   operatingConditionConfirmed Boolean?          @map("operating_condition_confirmed")
+  // Phase 5 provenance (brief §10.1): what, where, under which conditions, from which source.
+  /// Soft ref asset_components.id (asset-service).
+  componentId                 String?             @map("component_id")
+  measurementLocation         String?             @map("measurement_location")
+  /// Equipment operating state when measured (RUNNING, STOPPED, ...), stated or from monitoring.
+  operatingState              String?             @map("operating_state")
+  /// Other operating conditions (speed, load, mode, outdoor conditions), as captured.
+  operatingConditions         Json?               @map("operating_conditions")
+  dataQuality                 MeasurementQuality? @map("data_quality")
+  /// Telemetry data points the value was taken from (soft refs).
+  dataPointIds                String[]            @default([]) @map("data_point_ids")
+  /// Instrument calibration as at the measurement (status, valid until, certificate).
+  instrumentCalibration       Json?               @map("instrument_calibration")
+  evidenceItemId              String?             @map("evidence_item_id")
+  /// The measurement request (assurance decision) this value answers.
+  requestDecisionId           String?             @map("request_decision_id")
   recordedBy                  String            @map("recorded_by")
   clientMutationId            String            @unique @map("client_mutation_id")
   /// Set when the measurement was captured offline.
@@ -2621,6 +2838,148 @@ model AssuranceReport {
 
   @@index([companyId, scope, scopeId])
   @@map("assurance_reports")
+}
+
+// ============================================================ Phase 5: outcome assurance
+
+/// A tenant's acceptance criteria set (brief §10.4): what "successful" means for some equipment and
+/// work, beyond the procedure's own criteria. Values come from approved limits and settings only.
+model AcceptanceCriteriaSet {
+  id        String   @id @default(uuid())
+  companyId String   @map("company_id")
+  setKey    String   @map("set_key")
+  title     String
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  versions AcceptanceCriteriaSetVersion[]
+
+  @@unique([companyId, setKey])
+  @@map("acceptance_criteria_sets")
+}
+
+/// One version of a set (hvactor.assurance.acceptance-criteria/v1). DRAFT -> IN_REVIEW -> APPROVED by a
+/// second HVAC engineer; approved versions are immutable (guard trigger) and pinned on records.
+model AcceptanceCriteriaSetVersion {
+  id             String         @id @default(uuid())
+  companyId      String         @map("company_id")
+  setId          String         @map("set_id")
+  version        Int
+  status         ApprovalStatus @default(DRAFT)
+  document       Json
+  documentSha256 String         @map("document_sha256")
+  changeNote     String         @map("change_note")
+  /// Equipment types it applies to (copied from the document, for selection).
+  equipmentTypes String[]       @map("equipment_types")
+  effectiveFrom  DateTime?      @map("effective_from")
+  effectiveTo    DateTime?      @map("effective_to")
+  createdBy      String         @map("created_by")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  submittedBy    String?        @map("submitted_by")
+  submittedAt    DateTime?      @map("submitted_at")
+  approvalId     String?        @map("approval_id")
+  approvedBy     String?        @map("approved_by")
+  approvedAt     DateTime?      @map("approved_at")
+
+  set AcceptanceCriteriaSet @relation(fields: [setId], references: [id])
+
+  @@unique([setId, version])
+  @@index([companyId, status])
+  @@map("acceptance_criteria_set_versions")
+}
+
+/// Append-only: one deterministic outcome assessment (brief §10.5), from one verification run.
+/// Holds every criterion with the measurements it used, comparability and the comparison.
+model OutcomeAssessment {
+  id                 String                @id @default(uuid())
+  companyId          String                @map("company_id")
+  assuranceRecordId  String                @map("assurance_record_id")
+  evaluationId       String                @unique @map("evaluation_id")
+  classification     OutcomeClassification
+  explanation        String
+  assessment         Json
+  criteriaVersionIds String[]              @map("criteria_version_ids")
+  engineeringReviewRequired Boolean        @map("engineering_review_required")
+  inputsSha256       String                @map("inputs_sha256")
+  engineVersion      String                @map("engine_version")
+  createdAt          DateTime              @default(now()) @map("created_at")
+
+  record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
+
+  @@index([assuranceRecordId, createdAt])
+  @@index([companyId, classification])
+  @@map("outcome_assessments")
+}
+
+/// Something that stands in the way of a confident outcome (brief §10.8). Raised by an assessment;
+/// cleared by a later one, or resolved / waived once by a person. Never deleted.
+model AssuranceException {
+  id                String                   @id @default(uuid())
+  companyId         String                   @map("company_id")
+  assuranceRecordId String                   @map("assurance_record_id")
+  category          String
+  subjectKey        String                   @map("subject_key")
+  detail            String
+  blocking          Boolean
+  followUp          String                   @map("follow_up")
+  assignedRole      String                   @map("assigned_role")
+  status            AssuranceExceptionStatus @default(OPEN)
+  raisedByAssessmentId String                @map("raised_by_assessment_id")
+  raisedAt          DateTime                 @default(now()) @map("raised_at")
+  closedByAssessmentId String?               @map("closed_by_assessment_id")
+  closedBy          String?                  @map("closed_by")
+  closedAt          DateTime?                @map("closed_at")
+  resolution        String?
+
+  record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
+
+  @@index([assuranceRecordId, status])
+  @@index([companyId, status, category])
+  @@map("assurance_exceptions")
+}
+
+/// Append-only, hash-chained human decisions on an outcome (brief §10.7, §12): approvals, rejections,
+/// overrides (the automated result stays beside them), measurement requests, finalization, reopening
+/// and amendments. Sealed records are never edited: reopening and amending are decisions here.
+model AssuranceDecision {
+  id                String                @id @default(uuid())
+  companyId         String                @map("company_id")
+  assuranceRecordId String                @map("assurance_record_id")
+  seq               Int
+  kind              AssuranceDecisionKind
+  /// The assessment the decision was taken on.
+  assessmentId      String?               @map("assessment_id")
+  automatedOutcome  OutcomeClassification? @map("automated_outcome")
+  finalOutcome      OutcomeStatus?        @map("final_outcome")
+  reason            String?
+  explanation       String?
+  /// REQUEST_MEASUREMENTS: [{measurementKey, phase, note}]; AMEND: what is added.
+  details           Json?
+  decidedBy         String                @map("decided_by")
+  decidedRoles      String[]              @map("decided_roles")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  prevHash          String?               @map("prev_hash")
+  entryHash         String                @map("entry_hash")
+
+  record AssuranceRecord @relation(fields: [assuranceRecordId], references: [id])
+
+  @@unique([assuranceRecordId, seq])
+  @@index([companyId, kind, createdAt])
+  @@map("assurance_decisions")
+}
+
+/// A tenant's assurance review policy (hvactor AssuranceReviewPolicyDocument), versioned, append-only.
+model AssuranceReviewPolicy {
+  id         String   @id @default(uuid())
+  companyId  String   @map("company_id")
+  version    Int
+  document   Json
+  changeNote String   @map("change_note")
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, version])
+  @@map("assurance_review_policies")
 }
 
 // ============================================================ governance

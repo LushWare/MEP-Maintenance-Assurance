@@ -492,3 +492,41 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 082 | Copy every platform rule into each tenant to customise it | Duplicated content and update fan-out (see 018). |
 | 083 | Back-date readings or shorten the platform rules | Back-dating is refused by the mapping validity; shortening platform rules would put demonstration values into content. |
 | 084 | Lower confidence for every trend rule | A pure trend against an approved limit-based setting is not a baseline judgement. |
+
+### ADR-085: Outcome classification is deterministic code; no language model decides it
+
+**Context.** The brief requires an explainable, reproducible maintenance outcome. **Decision.** `assessOutcome` in assurance-core classifies from stored criterion results and measurements, stores the inputs SHA-256 and engine version, and explains each criterion. Knowledge answers (Phase 3) may inform people, never the classification. **Consequences.** The same inputs always give the same result, and any result can be re-derived.
+
+### ADR-086: Acceptance criteria sets hold no numbers and are pinned at issue
+
+**Context.** Tenants need their own definition of success without inventing limits. **Decision.** Sets refer to limit levels and setting keys of the asset, are approved by a second engineer, and the versions in force are pinned on the record when it opens. **Consequences.** Values stay in approved limit sets and settings. A later approval never changes an open record's criteria. A criterion that cannot be resolved is reported, not guessed.
+
+### ADR-087: A failed mandatory criterion with measurable improvement is PARTIALLY_SUCCESSFUL
+
+**Context.** Phase 3 classed any failed mandatory criterion UNSUCCESSFUL, hiding work that helped but did not reach the limit. **Decision.** Improvement beyond the combined uncertainty (and above any approved minimum improvement) gives PARTIALLY_SUCCESSFUL. Otherwise the result is UNSUCCESSFUL. **Consequences.** Phase 3 scenario 4 keeps its result. A shortfall still triggers a follow-up recommendation.
+
+### ADR-088: The automated outcome and the final outcome are stored separately
+
+**Context.** Overrides must not erase what the engine said. **Decision.** `outcome_status` stays the automated result. `final_outcome` is written once, at finalization. Overrides are decisions that keep `automated_outcome` (DB-checked). **Consequences.** Analytics can show the override rate, and audits see both results.
+
+### ADR-089: A sealed record is never edited; reopening and amending are decisions
+
+**Decision.** REOPEN and AMEND are appended to the hash-chained `assurance_decisions`. Reopening raises a follow-up recommendation, whose record links back through `follow_up_of_record_id`. **Consequences.** The sealed snapshot and its SHA-256 stay valid forever. Repeat work is measurable.
+
+### ADR-090: Technical severity, contextual priority, alert status and work priority stay separate
+
+**Decision.** Context never changes severity. Contextual priority is stored beside it with its reasons. The recommendation priority can only be raised to the contextual floor. **Consequences.** A reader always sees what was detected and why it matters here, without either overwriting the other.
+
+### ADR-091: A CRITICAL condition is never below HIGH and never lowered for an empty area
+
+**Decision.** Enforced in `contextPriority`, refused in policy documents (`checkContextPriorityPolicy`) and checked on stored alerts (`alerts_critical_not_lowered`). Compliance-critical areas and unknown impact are never lowered either. **Consequences.** A tenant policy cannot configure away a safety floor.
+
+### ADR-092: Alert context is assessed after commit, not inside detection
+
+**Context.** Detection must not depend on asset-service availability. **Decision.** `AlertContextService` runs in the alert scheduler tick and on request, and re-assesses stale alerts because occupancy changes. If the context cannot be read, the alert keeps its severity. **Consequences.** A short delay before the contextual priority appears; no detection is lost.
+
+### ADR-093: Equipment outcome and area condition are separate facts
+
+**Decision.** `areaRestoration` reports AREA_RESTORED, AREA_NOT_RESTORED or AREA_NOT_EVALUATED beside the equipment classification. AREA_REQUIREMENT_NOT_MET exceptions are non-blocking and assigned to the facility manager. **Consequences.** A successful repair is not shown as failed because of another cause, and an area problem is not hidden by a successful repair.
+
+---

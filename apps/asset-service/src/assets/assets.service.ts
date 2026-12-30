@@ -190,7 +190,7 @@ export class AssetsService {
       include: {
         equipmentType: true,
         facility: { select: { facilityType: true, timezone: true } },
-        areasServed: { include: { area: { include: { contextProfile: { select: { profileType: true } }, schedules: { include: { rules: true, exceptions: true } } } } } },
+        areasServed: { where: { status: 'ACTIVE', AND: [{ OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: new Date() } }] }, { OR: [{ effectiveTo: null }, { effectiveTo: { gt: new Date() } }] }] }, include: { area: { include: { contextProfile: { select: { profileType: true } }, schedules: { where: { status: 'ACTIVE' }, include: { rules: true, exceptions: true } } } } } },
       },
     });
     if (!asset) throw new NotFoundException('Asset not found');
@@ -249,7 +249,7 @@ export class AssetsService {
    */
   private areaContext(asset: {
     facility: { facilityType: string | null; timezone: string };
-    areasServed: { area: { id: string; criticality: string | null; contextProfile: { profileType: string } | null; schedules: { timezone: string; rules: { daysOfWeek: number[]; startTime: string; endTime: string; occupancyState: string }[]; exceptions: { date: Date; startTime: string | null; endTime: string | null; occupancyState: string }[] }[] } }[];
+    areasServed: { area: { id: string; criticality: string | null; contextProfile: { profileType: string } | null; schedules: { timezone: string; effectiveFrom: Date | null; effectiveTo: Date | null; rules: { daysOfWeek: number[]; startTime: string; endTime: string; occupancyState: string }[]; exceptions: { date: Date; endDate: Date | null; startTime: string | null; endTime: string | null; occupancyState: string }[] }[] } }[];
   }) {
     const rank = (c: string | null) => (c ? CRITICALITY_ORDER.indexOf(c) : -1);
     const areas = [...new Map(asset.areasServed.map((s) => [s.area.id, s.area])).values()].sort((a, b) => rank(b.criticality) - rank(a.criticality));
@@ -262,7 +262,9 @@ export class AssetsService {
     const schedules: ScheduleInput[] = areas.flatMap((a) => a.schedules).map((s) => ({
       timezone: s.timezone || asset.facility.timezone,
       rules: s.rules.map((r) => ({ daysOfWeek: r.daysOfWeek, startTime: r.startTime, endTime: r.endTime, occupancyState: r.occupancyState as ScheduleInput['rules'][number]['occupancyState'] })),
-      exceptions: s.exceptions.map((e) => ({ date: e.date.toISOString().slice(0, 10), startTime: e.startTime, endTime: e.endTime, occupancyState: e.occupancyState as ScheduleInput['rules'][number]['occupancyState'] })),
+      exceptions: s.exceptions.map((e) => ({ date: e.date.toISOString().slice(0, 10), endDate: e.endDate?.toISOString().slice(0, 10) ?? null, startTime: e.startTime, endTime: e.endTime, occupancyState: e.occupancyState as ScheduleInput['rules'][number]['occupancyState'] })),
+      effectiveFrom: s.effectiveFrom?.toISOString().slice(0, 10) ?? null,
+      effectiveTo: s.effectiveTo?.toISOString().slice(0, 10) ?? null,
     }));
     return { attributes, areaCriticality: top?.criticality ?? null, schedules };
   }

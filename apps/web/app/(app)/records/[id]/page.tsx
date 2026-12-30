@@ -56,6 +56,7 @@ export default async function RecordPage(props: PageProps<'/records/[id]'>) {
                 <FileCheck2 className="h-4 w-4" aria-hidden /> Verification report
               </Link>
             )}
+            <Link href={`/records/${id}/outcome`} className={ghostButtonCls}>Maintenance outcome</Link>
             <Link href={`/records/${id}/inspection`} className={buttonCls}>
               <ClipboardCheck className="h-4 w-4" aria-hidden /> {v?.inspection ? 'Open inspection' : 'Inspection'}
             </Link>

@@ -5,6 +5,7 @@ import { alertStage, checkAlertPolicy, correlateAlerts, policyFor, resolutionMea
 import { ALERT_ASSIGNABLE_ROLES, ALERT_KINDS, ALERT_STAGES, ALERT_STATUSES, type AlertPolicyDocument, type AlertRole } from '@tscrm/assurance-contracts';
 import { CurrentPrincipal, Prisma, PrismaService, Roles, type Principal } from '@tscrm/service-kit';
 import { alertHistoryIntegrity } from './alert-history';
+import { AlertContextService } from './alert-context.service';
 import { AlertsService } from './alerts.service';
 
 const SEVERITIES = ['INFO', 'WARNING', 'CRITICAL'] as const;
@@ -41,7 +42,7 @@ const anomalySummary = { select: { id: true, status: true, severity: true, categ
 @ApiBearerAuth()
 @Controller('v1/alerts')
 export class AlertsController {
-  constructor(private readonly prisma: PrismaService, private readonly alerts: AlertsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly alerts: AlertsService, private readonly context: AlertContextService) {}
 
   /** Unresolved alerts by default (OPEN, ACKNOWLEDGED). */
   @Get()
@@ -177,6 +178,13 @@ export class AlertsController {
   async comment(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: CommentDto) {
     await this.alerts.touchResponder(p);
     return this.alerts.comment(p, id, dto.text);
+  }
+
+  /** Phase 5: assess the contextual priority now (areas affected, their use, the approved policy). */
+  @Post(':id/context')
+  @Roles('TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER')
+  async assessContext(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
+    return (await this.context.assessFor(p, id)) ?? { alertId: id, assessed: false, reason: 'The context could not be read; the alert keeps its technical severity' };
   }
 
   @Post(':id/escalate')

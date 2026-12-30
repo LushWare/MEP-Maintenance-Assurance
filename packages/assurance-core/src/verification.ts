@@ -9,6 +9,7 @@ import {
 import { configurationMatches, EngineeringContext, resolveLimit, resolveSetting } from './engineering-context';
 import { answerIn, formActivity, type Activity } from './form-logic';
 import type { Sample } from './telemetry';
+import { trendSlope } from './outcome-comparison';
 
 /**
  * Evaluates a completed (or partially completed) procedure execution against the
@@ -27,6 +28,8 @@ export interface MeasurementValue {
   /** Expanded measurement uncertainty (same unit). Used so noise is not mistaken for change. */
   uncertainty?: number | null;
   method?: string;
+  /** Phase 5: operating state when it was taken (criteria with requiredOperatingState check it). */
+  operatingState?: string | null;
 }
 
 export interface StepResponse {
@@ -146,6 +149,16 @@ export function evaluateVerification(proc: MaintenanceProcedure, input: Verifica
       }
     }
 
+    // ---- Phase 5: the operating state the measurement must have been taken in
+    if (!procedural && c.requiredOperatingState?.length) {
+      for (const mk of [c.measurementKey, c.preMeasurementKey, c.postMeasurementKey]) {
+        const m = mk ? input.measurements[mk] : undefined;
+        if (!m) continue;
+        if (!m.operatingState) return out('NOT_EVALUABLE', `Measurement ${mk}: operating state not recorded; the criterion requires ${c.requiredOperatingState.join('/')}`);
+        if (!c.requiredOperatingState.includes(m.operatingState as never)) return out('NOT_EVALUABLE', `Measurement ${mk} was taken while ${m.operatingState}; the criterion requires ${c.requiredOperatingState.join('/')}`);
+      }
+    }
+
     // ---- operating point comparability
     if (c.operatingPointCheck) {
       const opc = c.operatingPointCheck;
@@ -237,6 +250,56 @@ export function evaluateVerification(proc: MaintenanceProcedure, input: Verifica
         const pass = dev <= tol.value;
         return out(pass ? 'PASS' : 'FAIL', `${c.measurementKey}=${fmt(m.value)} vs approved baseline ${fmt(b.value)} ${b.unit}: deviation ${fmt(dev)}${mode === 'PERCENT' ? '%' : ` ${b.unit}`}, tolerance ${fmt(tol.value)}${mode === 'PERCENT' ? '%' : ''}`, {
           postValue: m.value, limitValue: b.value, limitSource: { kind: 'LIMIT', key: `${b.parameterKey}.design`, id: b.limitSetId, version: b.version },
+        });
+      }
+
+      case 'WITHIN_RANGE': {
+        const m = input.measurements[c.measurementKey!];
+        if (!m) return out('NOT_EVALUABLE', `Measurement ${c.measurementKey} not recorded`);
+        const r = c.range!;
+        const lo = resolveLimit(input.ctx, r.parameterKey, r.lowLevel, input.at);
+        if (!lo.ok) return out('NOT_EVALUABLE', `Limit ${r.parameterKey}.${r.lowLevel}: ${lo.reason} - ${lo.detail}`, { postValue: m.value });
+        const hi = resolveLimit(input.ctx, r.parameterKey, r.highLevel, input.at);
+        if (!hi.ok) return out('NOT_EVALUABLE', `Limit ${r.parameterKey}.${r.highLevel}: ${hi.reason} - ${hi.detail}`, { postValue: m.value });
+        if (lo.value > hi.value) return out('NOT_EVALUABLE', `Approved range is inverted: ${r.lowLevel} ${fmt(lo.value)} > ${r.highLevel} ${fmt(hi.value)}`, { postValue: m.value });
+        const below = m.value < lo.value;
+        const above = m.value > hi.value;
+        const bound = below ? lo : hi;
+        return out(below || above ? 'FAIL' : 'PASS', `${c.measurementKey}=${fmt(m.value)} ${m.unit} within [${r.lowLevel} ${fmt(lo.value)}, ${r.highLevel} ${fmt(hi.value)}] ${hi.unit}: ${below ? 'below the range' : above ? 'above the range' : 'met'}`, {
+          postValue: m.value, limitValue: bound.value, limitSource: { kind: 'LIMIT', key: `${bound.parameterKey}.${bound.level}`, id: bound.limitSetId, version: bound.version },
+        });
+      }
+
+      case 'TARGET_TOLERANCE': {
+        const m = input.measurements[c.measurementKey!];
+        if (!m) return out('NOT_EVALUABLE', `Measurement ${c.measurementKey} not recorded`);
+        const t = c.target!;
+        const target = resolveSetting(input.ctx, t.targetSetting);
+        if (!target.ok) return out('NOT_EVALUABLE', `Target ${t.targetSetting}: ${target.reason} - ${target.detail}`, { postValue: m.value });
+        const tol = resolveSetting(input.ctx, t.toleranceSetting);
+        if (!tol.ok) return out('NOT_EVALUABLE', `Tolerance ${t.toleranceSetting}: ${tol.reason} - ${tol.detail}`, { postValue: m.value });
+        const mode = t.toleranceMode ?? 'ABSOLUTE';
+        if (mode === 'PERCENT' && target.value === 0) return out('NOT_EVALUABLE', 'Percent tolerance undefined for a zero target', { postValue: m.value });
+        const dev = mode === 'PERCENT' ? (Math.abs(m.value - target.value) / Math.abs(target.value)) * 100 : Math.abs(m.value - target.value);
+        const pass = dev <= tol.value;
+        return out(pass ? 'PASS' : 'FAIL', `${c.measurementKey}=${fmt(m.value)} vs approved target ${fmt(target.value)} ${target.unit}: deviation ${fmt(dev)}${mode === 'PERCENT' ? '%' : ` ${target.unit}`}, tolerance ${fmt(tol.value)}${mode === 'PERCENT' ? '%' : ` ${tol.unit}`}`, {
+          postValue: m.value, limitValue: target.value, limitSource: { kind: 'SETTING', key: target.key, id: target.settingId, version: target.version },
+        });
+      }
+
+      case 'TREND_STABLE': {
+        const w = input.telemetryWindow;
+        if (!w || w.status === 'PENDING') return out('PENDING', 'Post-maintenance observation window not yet complete');
+        const tr = c.trend!;
+        const max = resolveSetting(input.ctx, tr.maxRateSetting);
+        if (!max.ok) return out('NOT_EVALUABLE', `Maximum rate ${tr.maxRateSetting}: ${max.reason} - ${max.detail}`);
+        const slope = trendSlope((w.samples[tr.parameterKey] ?? []).filter((x) => x.quality === 'GOOD' && typeof x.value === 'number'));
+        if (!slope.ok) return out('NOT_EVALUABLE', `Trend of ${tr.parameterKey} in the observation window: ${slope.reason}`);
+        const dir = tr.direction ?? 'ANY';
+        const rate = dir === 'INCREASE' ? slope.perHour : dir === 'DECREASE' ? -slope.perHour : Math.abs(slope.perHour);
+        const pass = rate <= max.value;
+        return out(pass ? 'PASS' : 'FAIL', `${tr.parameterKey} changing at ${fmt(slope.perHour)}/h over ${slope.samples} samples (${dir === 'ANY' ? 'either direction' : dir.toLowerCase()} counted); approved maximum ${fmt(max.value)} ${max.unit}: ${pass ? 'stable' : 'still changing'}`, {
+          postValue: slope.perHour, limitValue: max.value, limitSource: { kind: 'SETTING', key: max.key, id: max.settingId, version: max.version },
         });
       }
 

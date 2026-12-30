@@ -143,7 +143,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
           )}
         </Card>
 
-        <Card title="Detection readiness" action={<Link className="text-sm text-brand hover:underline" href={`/assets/${a.id}/baselines`}>Baselines</Link>}>
+        <Card title="Detection readiness" action={<span className="flex gap-3"><Link className="text-sm text-brand hover:underline" href={`/assets/${a.id}/context`}>Operating context</Link><Link className="text-sm text-brand hover:underline" href={`/assets/${a.id}/baselines`}>Baselines</Link></span>}>
           {!detection.ok ? <ApiError result={detection} what="detection readiness" /> : (
             <div className="space-y-3 text-sm">
               <p className="text-xs text-muted">{detection.data.summary.ready} of {detection.data.summary.rules} rules ready · {detection.data.summary.notApproved} not approved for this tenant · {detection.data.summary.requiresEngineeringConfiguration} need engineering configuration · {detection.data.summary.requiresInstrumentation} need sensors · {detection.data.summary.notApplicable} not applicable</p>
