@@ -98,6 +98,13 @@ export async function createSchedule(owner: { kind: 'facilityId' | 'buildingId' 
   return r.ok ? ok([back], 'Schedule created') : { ok: false, message: r.message };
 }
 
+/** A schedule whose owner is picked in the form ("Applies to"): `facilityId:<id>` or `buildingId:<id>`. */
+export async function createScheduleFor(back: string, prev: ActionState, form: FormData): Promise<ActionState> {
+  const [kind, id] = text(form, 'owner').split(':');
+  if ((kind !== 'facilityId' && kind !== 'buildingId') || !id) return { ok: false, message: 'Choose what the schedule applies to' };
+  return createSchedule({ kind, id }, back, prev, form);
+}
+
 export async function addScheduleException(scheduleId: string, back: string, _: ActionState, form: FormData): Promise<ActionState> {
   const r = await api(`/api/asset/v1/schedules/${encodeURIComponent(scheduleId)}/exceptions`, {
     method: 'POST',

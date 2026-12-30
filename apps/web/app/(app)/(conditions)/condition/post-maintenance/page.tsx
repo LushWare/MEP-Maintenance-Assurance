@@ -22,9 +22,9 @@ export default async function PostMaintenancePage() {
   return (
     <>
       <PageHeader
+        hideTitle
         title="Monitoring after maintenance"
         subtitle="After maintenance, the original condition is observed for a window the tenant's HVAC engineers set. The result is an observation of the condition, never a verdict on the maintenance."
-        action={<Link href="/condition" className="text-sm text-brand hover:underline">Condition</Link>}
       />
       {!pol.ok ? <ApiError result={pol} what="policy" /> : (
         <div className="grid gap-6 xl:grid-cols-2">
