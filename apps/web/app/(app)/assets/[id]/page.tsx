@@ -9,7 +9,7 @@ const EVENT_TYPES = ['EQUIPMENT_FAULT', 'ABNORMAL_SHUTDOWN', 'COMPONENT_REPLACED
 
 interface AssetDetail {
   id: string; assetTag: string; name: string; status: string; criticality: string | null; monitoringEnabled: boolean; equipmentType: string; fsmEquipmentId: string;
-  facility: { code: string; name: string }; template: { key: string; version: string; status: string; illustrative: boolean };
+  facility: { id: string; code: string; name: string }; template: { key: string; version: string; status: string; illustrative: boolean };
   configuration: Record<string, string>;
   components: { id: string; key: string; type: string; label: string }[];
   parameters: { id: string; key: string; unit: string; limitStatus: string; approvedLimitSet: LimitSet | null; pendingLimitSet: LimitSet | null }[];
@@ -73,7 +73,7 @@ export default async function AssetPage(props: PageProps<'/assets/[id]'>) {
     <>
       <PageHeader
         title={`${a.assetTag} · ${a.name}`}
-        subtitle={<>{a.equipmentType} at {a.facility.code} · template {a.template.key}@{a.template.version} <Badge status={a.template.status} />{a.template.illustrative && <> <Badge status="UNKNOWN" label="illustrative content" /></>}</>}
+        subtitle={<>{a.equipmentType} at <Link href={`/facilities/${a.facility.id}`} className="text-brand hover:underline">{a.facility.code}</Link> · template {a.template.key}@{a.template.version} <Badge status={a.template.status} />{a.template.illustrative && <> <Badge status="UNKNOWN" label="illustrative content" /></>}</>}
         action={
           <div className="flex gap-2">
             {hasRole(session, 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') && (
