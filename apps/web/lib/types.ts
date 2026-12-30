@@ -121,8 +121,51 @@ export interface WorkOrderRequestDetail extends Omit<WorkOrderRequestRow, 'link'
   link: WorkOrderLinkRow | null; coveredBy: WorkOrderLinkRow | null; settings: { version: number } | null;
   events: WorkOrderEventRow[]; integrity: { valid: boolean; brokenAt: number | null }; canDecide: boolean;
 }
-export interface WorkOrderDetail extends WorkOrderLinkRow {
+export interface WorkOrderDetail extends Omit<WorkOrderLinkRow, 'record'> {
+  record: (NonNullable<WorkOrderLinkRow['record']> & Pick<WorkOrderRecordLinkage, 'procedure' | 'requirementVersion' | 'inspections'>) | null;
   request: { id: string; workflow: string; status: string; content: { title: string; description: string; priority: string; tags: string[] } | null; contentSha256: string | null } | null;
   events: WorkOrderEventRow[]; integrity: { valid: boolean; brokenAt: number | null };
 }
 export interface FsmSettingsVersion { id: string; version: number; document: { enabled: boolean; fsmCompanyId: string; creation: { default: string; byOutcome?: Record<string, string> }; jobTypeId?: string }; changeNote: string; createdBy: string; createdAt: string }
+
+// ---- Phase 4 M6: procedure linkage, monitoring after maintenance and the unified lifecycle.
+export interface WorkOrderProcedureLinkage {
+  procedureVersionId: string; procedureKey: string; title: string; version: string; status: string; documentSha256: string; illustrative: boolean | null;
+  acceptanceCriteria: { criterionKey: string; label: string; kind: string; significance: string }[];
+  triggerRuleKeys: string[]; triggeredBy: string | null; inspectionsOnPinnedVersion: boolean;
+}
+export interface WorkOrderRecordLinkage {
+  id: string; recordNumber: string; executionStatus: string; verificationStatus: string; outcomeStatus: string; assuranceStatus: string; triggerRuleKey: string | null;
+  procedure: WorkOrderProcedureLinkage;
+  requirementVersion: { id: string; version: string; status: string; documentSha256: string; requirement: { requirementKey: string; title: string } };
+  inspections: { id: string; status: string; procedureVersionId: string; startedAt: string | null; submittedAt: string | null; submittedBy: string | null }[];
+}
+export interface PostMaintenanceSession {
+  id: string; anomalyId: string; assetId: string; assuranceRecordId: string; recommendationId: string | null; workOrderLinkId: string | null; fsmJobNumber: string | null;
+  trigger: 'FSM_COMPLETED' | 'INSPECTION_SUBMITTED'; status: 'AWAITING_POLICY' | 'OBSERVING' | 'CONCLUDED';
+  outcome: 'APPARENTLY_RECOVERED' | 'PERSISTS' | 'RECURRING' | 'INSUFFICIENT_DATA' | 'NOT_OBSERVABLE' | null;
+  maintenanceCompletedAt: string; windowSeconds: number | null; windowEndsAt: string | null; minEvaluations: number | null; minEvaluableShare: number | null;
+  counts: { total: number; evaluable: number; triggered: number; lastEvaluableAt: string | null; lastTriggeredAt: string | null } | null; reasons: string[];
+  verificationStatus: string | null; verificationAt: string | null; recurrenceAnomalyId: string | null; concludedAt: string | null; lastCheckedAt: string | null; createdAt: string;
+  policy: { version: number } | null;
+  anomaly?: { id: string; status: string; severity: string; category: string; anomalyType: string; raisedAt: string };
+  resolution?: { ok: boolean; reason?: string };
+}
+export interface MaintenanceRecurrenceRow { id: string; sessionId: string; maintainedAnomalyId: string; anomalyId: string; assuranceRecordId: string; maintenanceCompletedAt: string; detectedAt: string; intervalSeconds: number; withinWindow: boolean | null }
+export interface PostMaintenancePolicyVersion {
+  id: string; version: number; status: 'PROPOSED' | 'APPROVED' | 'REJECTED';
+  document: { observationWindowSeconds: number; minEvaluations: number; minEvaluableShare: number; recurrenceWindowSeconds: number; byEquipmentType?: Record<string, Partial<{ observationWindowSeconds: number; minEvaluations: number; minEvaluableShare: number; recurrenceWindowSeconds: number }>> };
+  changeNote: string; proposedBy: string; proposedAt: string; decidedBy: string | null; decidedAt: string | null; decisionComment: string | null;
+}
+export interface LifecycleEntry { source: 'anomaly' | 'alert' | 'recommendation' | 'work-order' | 'assurance-record'; sourceId: string; seq: number; eventType: string; statusKind?: string | null; fromStatus: string | null; toStatus: string | null; actorId: string; origin?: string; occurredAt: string; payload: unknown }
+export interface MonitoringLifecycle {
+  anomaly: { id: string; assetId: string; status: string; raisedAt: string; clearedAt: string | null; clearedBy: string | null; occurrence: number };
+  entries: LifecycleEntry[]; sessions: PostMaintenanceSession[]; recurrences: MaintenanceRecurrenceRow[]; alerts: { id: string; status: string }[];
+}
+export interface AssuranceLifecycle {
+  anomalyId: string;
+  recommendations: { id: string; title: string; status: string; outcome: string; priority: string }[];
+  links: { id: string; fsmJobNumber: string | null; fsmStatus: string | null; assuranceRecordId: string }[];
+  records: { id: string; recordNumber: string; executionStatus: string; verificationStatus: string; outcomeStatus: string; procedureVersion: { version: string; status: string; documentSha256: string; procedure: { procedureKey: string; title: string } } }[];
+  entries: LifecycleEntry[];
+}

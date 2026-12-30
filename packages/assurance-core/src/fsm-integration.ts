@@ -255,6 +255,8 @@ export function retryDelaySeconds(attempt: number, baseSeconds: number, maxSecon
 
 export interface WorkOrderContentInput {
   idempotencyKey: string;
+  /** Phase 4 M6: a link to the assurance record in the web app (ASSURANCE_WEB_URL), when one is configured. */
+  recordUrl?: string | null;
   recordNumber: string;
   recommendation: { id: string; title: string; outcome: RecommendationOutcome; priority: MaintenancePriority; dueBy: string | null; explanation: string };
   anomaly: { id: string; severity: string | null; anomalyType: string | null; explanation: string | null; observed: unknown; detectedAt: string | null } | null;
@@ -339,6 +341,7 @@ export function workOrderContent(i: WorkOrderContentInput): WorkOrderContent {
   add('Respond by', i.recommendation.dueBy);
   add('Requirement', `${i.requirement.key} v${i.requirement.version}: ${i.requirement.title}`);
   add('Procedure and inspection form', `${i.procedure.key} v${i.procedure.version} (${i.procedure.status}): ${i.procedure.title}. Complete the digital inspection for record ${i.recordNumber}.`);
+  add('Open the record and inspection', i.recordUrl ?? null);
   if (i.requiredEvidence.length) lines.push('Required evidence:', ...i.requiredEvidence.map((x) => `  - ${x}`));
   if (i.knowledgeReferences.length) {
     lines.push('Engineering references:', ...i.knowledgeReferences.map((r) => `  - ${r.referenceKey}${r.title ? `: ${r.title}` : ''} (${r.status})`));

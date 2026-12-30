@@ -13,6 +13,9 @@ import { EvaluationScheduler } from './evaluation/evaluation.scheduler';
 import { EvaluationService } from './evaluation/evaluation.service';
 import { InternalController } from './internal/internal.controller';
 import { WorkOrderEventsService } from './work-orders/work-order-events.service';
+import { AnomalyLifecycleController, PostMaintenanceController } from './post-maintenance/post-maintenance.controller';
+import { PostMaintenanceScheduler } from './post-maintenance/post-maintenance.scheduler';
+import { PostMaintenanceService } from './post-maintenance/post-maintenance.service';
 import { RuleCatalogueSync } from './rules/rule-catalogue.sync';
 import { RulesController } from './rules/rules.controller';
 import { RuleTestService } from './rules/rule-test.service';
@@ -20,7 +23,7 @@ import { RulesService } from './rules/rules.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'monitoring-service' })],
-  controllers: [RulesController, EvaluationController, AnomaliesController, BaselinesController, AlertsController, AlertCentreController, InternalController],
+  controllers: [RulesController, EvaluationController, AnomaliesController, BaselinesController, AlertsController, AlertCentreController, InternalController, PostMaintenanceController, AnomalyLifecycleController],
   providers: [
     WorkOrderEventsService,
     RuleCatalogueSync,
@@ -33,11 +36,13 @@ import { RulesService } from './rules/rules.service';
     EvaluationScheduler,
     AlertsService,
     AlertScheduler,
+    PostMaintenanceService,
+    PostMaintenanceScheduler,
     EventConsumer,
     {
       provide: EVENT_HANDLERS,
-      inject: [EvaluationService, WorkOrderEventsService],
-      useFactory: (evaluation: EvaluationService, workOrders: WorkOrderEventsService): EventHandlerMap => ({
+      inject: [EvaluationService, WorkOrderEventsService, PostMaintenanceService],
+      useFactory: (evaluation: EvaluationService, workOrders: WorkOrderEventsService, postMaintenance: PostMaintenanceService): EventHandlerMap => ({
         [EVENT_TYPES.TelemetryReceived]: async (e: DomainEvent) => {
           const data = e.data as { assetIds: string[] };
           for (const assetId of data.assetIds) await evaluation.evaluateAsset(e.companyid, assetId, new Date(), { trigger: 'TELEMETRY', causationId: e.id });
@@ -50,7 +55,13 @@ import { RulesService } from './rules/rules.service';
         },
         // Phase 4 M5: the anomaly and its alert record the FSM work order and what the FSM says about it.
         [EVENT_TYPES.WorkOrderCreated]: (e: DomainEvent) => workOrders.onCreated(e),
-        [EVENT_TYPES.WorkOrderStatusChanged]: (e: DomainEvent) => workOrders.onStatusChanged(e),
+        // Phase 4 M6: completion starts monitoring after maintenance.
+        [EVENT_TYPES.WorkOrderStatusChanged]: async (e: DomainEvent) => {
+          await workOrders.onStatusChanged(e);
+          await postMaintenance.onWorkOrderStatusChanged(e);
+        },
+        [EVENT_TYPES.InspectionCompleted]: (e: DomainEvent) => postMaintenance.onInspectionCompleted(e),
+        [EVENT_TYPES.MaintenanceVerified]: (e: DomainEvent) => postMaintenance.onMaintenanceVerified(e),
       }),
     },
   ],

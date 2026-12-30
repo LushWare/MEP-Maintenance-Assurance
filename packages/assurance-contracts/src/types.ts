@@ -673,3 +673,51 @@ export interface KnowledgeItemDoc {
   sourcesNeeded?: string[];
   links?: KnowledgeLinkDoc[];
 }
+
+// ---------------------------------------------------------------- Phase 4 M6: post-maintenance monitoring
+
+/**
+ * What monitoring after maintenance observed about the original condition (brief §15). Never a
+ * maintenance outcome: Phase 3 verification and (Phase 5) outcome assurance judge success.
+ */
+export const POST_MAINTENANCE_OUTCOMES = [
+  /** Evaluated often enough, and the original condition was not seen again in the window. */
+  'APPARENTLY_RECOVERED',
+  /** The original condition was still observed after the maintenance was completed. */
+  'PERSISTS',
+  /** The condition cleared and a new occurrence was raised within the window. */
+  'RECURRING',
+  /** Too few evaluable evaluations in the window (data missing, unit off, sensor faults). */
+  'INSUFFICIENT_DATA',
+  /** Not measured by telemetry (maintenance due, recorded events): the inspection judges it. */
+  'NOT_OBSERVABLE',
+] as const;
+export type PostMaintenanceOutcome = (typeof POST_MAINTENANCE_OUTCOMES)[number];
+
+export const POST_MAINTENANCE_SESSION_STATUSES = ['AWAITING_POLICY', 'OBSERVING', 'CONCLUDED'] as const;
+export type PostMaintenanceSessionStatus = (typeof POST_MAINTENANCE_SESSION_STATUSES)[number];
+
+/** What started the observation: the FSM job reported completed, or the inspection submitted. */
+export const POST_MAINTENANCE_TRIGGERS = ['FSM_COMPLETED', 'INSPECTION_SUBMITTED'] as const;
+export type PostMaintenanceTrigger = (typeof POST_MAINTENANCE_TRIGGERS)[number];
+
+export interface PostMaintenanceWindow {
+  /** How long after the maintenance the condition is observed. At least 60 s. */
+  observationWindowSeconds: number;
+  /** Fewest evaluable evaluations (TRIGGERED or NOT_TRIGGERED) needed for a conclusion. At least 1. */
+  minEvaluations: number;
+  /** Fewest evaluable evaluations as a share of all evaluations in the window (0 to 1). */
+  minEvaluableShare: number;
+  /** A new occurrence within this time after the maintenance is a recurrence after maintenance. 0 = none. */
+  recurrenceWindowSeconds: number;
+}
+
+/**
+ * A tenant's post-maintenance monitoring policy (versioned, post_maintenance_policies). Proposed by
+ * an HVAC engineer and approved by a second one; nothing is observed against an unapproved policy.
+ * No default exists: these are engineering choices.
+ */
+export interface PostMaintenancePolicyDocument extends PostMaintenanceWindow {
+  /** Overrides per equipment type (e.g. AHU, CHW_PUMP). */
+  byEquipmentType?: Record<string, Partial<PostMaintenanceWindow>>;
+}

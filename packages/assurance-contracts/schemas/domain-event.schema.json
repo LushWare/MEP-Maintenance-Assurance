@@ -31,7 +31,10 @@
         "hvactor.assurance.ConditionAlertClosed.v1",
         "hvactor.assurance.MaintenanceRecommendationDecided.v1",
         "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1",
-        "hvactor.assurance.WorkOrderStatusChanged.v1"
+        "hvactor.assurance.WorkOrderStatusChanged.v1",
+        "hvactor.assurance.PostMaintenanceMonitoringStarted.v1",
+        "hvactor.assurance.PostMaintenanceObservationCompleted.v1",
+        "hvactor.assurance.AnomalyRecurrenceDetected.v1"
       ]
     },
     "source": { "description": "Emitting module, e.g. assurance-service/condition-monitoring", "type": "string" },
@@ -64,7 +67,10 @@
     { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertResolved.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertResolved" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.ConditionAlertClosed.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/ConditionAlertClosed" } } } },
     { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommendationDecided.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommendationDecided" } } } },
-    { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommendationWithdrawn" } } } }
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.MaintenanceRecommendationWithdrawn.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/MaintenanceRecommendationWithdrawn" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.PostMaintenanceMonitoringStarted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/PostMaintenanceMonitoringStarted" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.PostMaintenanceObservationCompleted.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/PostMaintenanceObservationCompleted" } } } },
+    { "if": { "properties": { "type": { "const": "hvactor.assurance.AnomalyRecurrenceDetected.v1" } } }, "then": { "properties": { "data": { "$ref": "#/$defs/AnomalyRecurrenceDetected" } } } }
   ],
   "$defs": {
     "ConditionAlertCreated": {
@@ -297,6 +303,9 @@
         "inspectionId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
         "procedureVersionId": { "type": "string" }, "submittedBy": { "type": "string" },
         "submittedAt": { "type": "string", "format": "date-time" },
+        "assetId": { "type": "string" }, "recordNumber": { "type": "string" }, "recommendationId": { "type": ["string", "null"] },
+        "anomalyIds": { "type": "array", "items": { "type": "string" }, "description": "Phase 4 M6: the recommendation's anomaly and the anomalies whose work orders this record covers." },
+        "workOrderLinkId": { "type": ["string", "null"] }, "fsmJobNumber": { "type": ["string", "null"] },
         "missingRequiredSteps": { "type": "array", "items": { "type": "string" } }
       }
     },
@@ -331,6 +340,9 @@
       "properties": {
         "assuranceRecordId": { "type": "string" },
         "verificationStatus": { "enum": ["VERIFIED", "REJECTED", "INCOMPLETE"] },
+        "assetId": { "type": "string" }, "recordNumber": { "type": "string" }, "recommendationId": { "type": ["string", "null"] },
+        "anomalyIds": { "type": "array", "items": { "type": "string" }, "description": "Phase 4 M6: the recommendation's anomaly and the anomalies whose work orders this record covers." },
+        "workOrderLinkId": { "type": ["string", "null"] }, "fsmJobNumber": { "type": ["string", "null"] },
         "reviewedBy": { "type": "string" }, "reviewedAt": { "type": "string", "format": "date-time" },
         "comment": { "type": ["string", "null"] }
       }
@@ -349,6 +361,41 @@
           }
         },
         "snapshotSha256": { "type": ["string", "null"] }
+      }
+    },
+    "PostMaintenanceOutcome": { "enum": ["APPARENTLY_RECOVERED", "PERSISTS", "RECURRING", "INSUFFICIENT_DATA", "NOT_OBSERVABLE"] },
+    "PostMaintenanceMonitoringStarted": {
+      "description": "Phase 4 M6: monitoring of an anomaly after its maintenance started (brief §15).",
+      "type": "object", "required": ["sessionId", "anomalyId", "assetId", "assuranceRecordId", "trigger", "maintenanceCompletedAt", "status"], "additionalProperties": false,
+      "properties": {
+        "sessionId": { "type": "string" }, "anomalyId": { "type": "string" }, "assetId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
+        "recommendationId": { "type": ["string", "null"] }, "workOrderLinkId": { "type": ["string", "null"] },
+        "trigger": { "enum": ["FSM_COMPLETED", "INSPECTION_SUBMITTED"] },
+        "maintenanceCompletedAt": { "type": "string", "format": "date-time" },
+        "status": { "enum": ["AWAITING_POLICY", "OBSERVING", "CONCLUDED"] },
+        "windowEndsAt": { "type": ["string", "null"], "format": "date-time" },
+        "policyVersion": { "type": ["integer", "null"] }
+      }
+    },
+    "PostMaintenanceObservationCompleted": {
+      "description": "Phase 4 M6: what monitoring observed about the original condition after maintenance. An observation, never a maintenance outcome.",
+      "type": "object", "required": ["sessionId", "anomalyId", "assetId", "assuranceRecordId", "outcome", "concludedAt", "reasons"], "additionalProperties": false,
+      "properties": {
+        "sessionId": { "type": "string" }, "anomalyId": { "type": "string" }, "assetId": { "type": "string" }, "assuranceRecordId": { "type": "string" },
+        "outcome": { "$ref": "#/$defs/PostMaintenanceOutcome" },
+        "concludedAt": { "type": "string", "format": "date-time" },
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "counts": { "type": ["object", "null"] }, "recurrenceAnomalyId": { "type": ["string", "null"] }, "policyVersion": { "type": ["integer", "null"] }
+      }
+    },
+    "AnomalyRecurrenceDetected": {
+      "description": "Phase 4 M6: a condition was raised again after maintenance of an earlier occurrence.",
+      "type": "object", "required": ["recurrenceId", "anomalyId", "maintainedAnomalyId", "assetId", "assuranceRecordId", "maintenanceCompletedAt", "detectedAt", "intervalSeconds", "withinWindow"], "additionalProperties": false,
+      "properties": {
+        "recurrenceId": { "type": "string" }, "anomalyId": { "type": "string" }, "maintainedAnomalyId": { "type": "string" }, "assetId": { "type": "string" },
+        "assuranceRecordId": { "type": "string" }, "sessionId": { "type": "string" },
+        "maintenanceCompletedAt": { "type": "string", "format": "date-time" }, "detectedAt": { "type": "string", "format": "date-time" },
+        "intervalSeconds": { "type": "integer", "minimum": 0 }, "withinWindow": { "type": ["boolean", "null"] }, "occurrence": { "type": "integer" }
       }
     }
   }

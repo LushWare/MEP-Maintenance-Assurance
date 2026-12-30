@@ -25,6 +25,10 @@ export const EVENT_TYPES = {
   MaintenanceRecommendationWithdrawn: 'hvactor.assurance.MaintenanceRecommendationWithdrawn.v1',
   // Phase 4, Milestone 5: a change to the FSM job, as synchronised from the FSM.
   WorkOrderStatusChanged: 'hvactor.assurance.WorkOrderStatusChanged.v1',
+  // Phase 4 M6: monitoring of the condition after maintenance. No subscriber yet (lifecycle reads them from monitoring).
+  PostMaintenanceMonitoringStarted: 'hvactor.assurance.PostMaintenanceMonitoringStarted.v1',
+  PostMaintenanceObservationCompleted: 'hvactor.assurance.PostMaintenanceObservationCompleted.v1',
+  AnomalyRecurrenceDetected: 'hvactor.assurance.AnomalyRecurrenceDetected.v1',
 } as const;
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 
@@ -45,6 +49,9 @@ export const EVENT_ROUTES: Partial<Record<EventType, readonly DomainServiceName[
   // Phase 4 M5: the anomaly and its alert record the work order and what the FSM says about it.
   [EVENT_TYPES.WorkOrderCreated]: ['monitoring-service'],
   [EVENT_TYPES.WorkOrderStatusChanged]: ['monitoring-service'],
+  // Phase 4 M6: the inspection and its verification reach the anomaly history and post-maintenance monitoring.
+  [EVENT_TYPES.InspectionCompleted]: ['monitoring-service'],
+  [EVENT_TYPES.MaintenanceVerified]: ['monitoring-service'],
 };
 
 export const queueNameFor = (service: DomainServiceName): string => `assurance-events.${service}`;

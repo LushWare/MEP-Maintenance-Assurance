@@ -17,7 +17,15 @@ export type AnomalyEventType =
   | 'DISMISSED'
   // Phase 4, Milestone 5: the FSM work order for the condition (history only; status unchanged)
   | 'WORK_ORDER_LINKED'
-  | 'WORK_ORDER_UPDATED';
+  | 'WORK_ORDER_UPDATED'
+  // Phase 4 M6: inspection, verification, monitoring after maintenance, recurrence, resolution
+  | 'INSPECTION_SUBMITTED'
+  | 'MAINTENANCE_VERIFIED'
+  | 'VERIFICATION_REJECTED'
+  | 'MAINTENANCE_MONITORING_STARTED'
+  | 'RECOVERY_OBSERVED'
+  | 'RECURRED_AFTER_MAINTENANCE'
+  | 'RESOLVED_BY_MAINTENANCE';
 
 export const SYSTEM_ACTOR = 'system:condition-monitoring';
 

@@ -41,6 +41,8 @@ const STATUS_TONE: Record<string, Tone> = {
   // Phase 4 M5 work orders. FSM statuses are the FSM's own; WORK_COMPLETED is info, not green: completed work is not a resolved condition.
   PENDING_APPROVAL: 'warn', FAILED: 'bad', ON_HOLD: 'warn', QUEUED: 'brand', SCHEDULED: 'brand', EN_ROUTE: 'brand', ON_SITE: 'brand', UNDER_MAINTENANCE: 'brand', AWAITING_DISPATCH: 'brand',
   CREATED: 'info', LINKED: 'info', WORK_COMPLETED: 'info',
+  // Phase 4 M6 monitoring after maintenance: observations, so "apparently recovered" is info, not green.
+  APPARENTLY_RECOVERED: 'info', PERSISTS: 'bad', RECURRING: 'bad', INSUFFICIENT_DATA: 'warn', NOT_OBSERVABLE: 'neutral', OBSERVING: 'brand', AWAITING_POLICY: 'warn', CONCLUDED: 'neutral', RESOLVED_BY_MAINTENANCE: 'ok',
   OPEN: 'brand', AWAITING_EXECUTION: 'brand', AWAITING_VERIFICATION: 'brand', AWAITING_OUTCOME: 'brand', PROVISIONED: 'brand', SIMULATION: 'brand', PENDING_REVIEW: 'brand', PENDING_MEASUREMENT: 'brand', IN_PROGRESS: 'brand',
 };
 

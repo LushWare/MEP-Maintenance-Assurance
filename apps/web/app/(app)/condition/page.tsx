@@ -22,7 +22,7 @@ export default async function ConditionPage(props: PageProps<'/condition'>) {
   const canAck = hasRole(session, 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER');
   return (
     <>
-      <PageHeader hideTitle title="Condition monitoring" subtitle="Anomalies raised by approved rules against approved limits, and sensor or communication faults found in the data itself. Missing data never clears an anomaly." />
+      <PageHeader hideTitle title="Condition monitoring" subtitle="Anomalies raised by approved rules against approved limits, and sensor or communication faults found in the data itself. Missing data never clears an anomaly." action={<Link href="/condition/post-maintenance" className="text-sm text-brand hover:underline">Monitoring after maintenance</Link>} />
       <Card>
         <form className="flex flex-wrap items-end gap-3 text-sm" method="get">
           <label className="flex flex-col gap-1"><span className="text-xs text-muted">Kind</span>

@@ -5,7 +5,7 @@ import { MAINTENANCE_PRIORITIES, RECOMMENDATION_OUTCOMES, type MaintenancePriori
 import { CurrentPrincipal, Roles, type Principal } from '@tscrm/service-kit';
 import { RecommendationsService } from './recommendations.service';
 
-class DecisionDto {
+class RecommendationDecisionDto {
   @ApiProperty({ enum: ['APPROVED', 'REJECTED'] }) @IsIn(['APPROVED', 'REJECTED']) decision!: 'APPROVED' | 'REJECTED';
   @ApiPropertyOptional({ description: 'Required (10+ characters) for a rejection' }) @IsOptional() @IsString() @MaxLength(2000) comment?: string;
 }
@@ -83,7 +83,7 @@ export class RecommendationsController {
   /** Approve or reject. The recommendation's approver role decides (checked in the service). */
   @Post(':id/decision')
   @Roles('MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER')
-  decide(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: DecisionDto) {
+  decide(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body() dto: RecommendationDecisionDto) {
     return this.recs.decide(p, id, dto.decision, dto.comment);
   }
 

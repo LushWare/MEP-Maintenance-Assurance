@@ -1,6 +1,6 @@
 # Phase 4 architecture: anomaly detection and FSM integration
 
-**Status:** Milestones 1 to 5 implemented on branch `phase4-anomaly-fsm`. Milestones 6 and 7 are planned, not built. The reasoning behind this layout is in the [assessment](phase-4-assessment.md) and in ADR-046 to ADR-050 ([17](17-technical-decisions.md)).
+**Status:** Milestones 1 to 6 implemented on branch `phase4-anomaly-fsm`. Milestone 7 (validation and pilot readiness) is planned, not built. The reasoning behind this layout is in the [assessment](phase-4-assessment.md) and in ADR-046 to ADR-050 ([17](17-technical-decisions.md)).
 
 ## Where each capability lives
 
@@ -19,7 +19,8 @@ Phase 4 adds no service. Each capability goes into the service that already owns
 | Alert centre (lifecycle, assignment, escalation, notifications, policy) | `alerts.ts` | monitoring-service `alerts/` | 3 (built) |
 | Recommendation engine | `recommendation-engine` (outcome, path, priority, redundancy, matching, interpretation, approval), `recommendation` basis | assurance-service `recommendations/` (engine, decisions, policy, history); see [maintenance-recommendation-engine.md](maintenance-recommendation-engine.md) | 4 (built) |
 | FSM adapter, work-order requests, duplicate cover, status sync, follow-up | `fsm-integration.ts` (workflow, priority mapping, cover, status meaning, content) | assurance-service `fsm/` plus a local `fsm-sandbox` test double; monitoring-service `work-orders/` (history only); see [fsm-integration.md](fsm-integration.md) | 5 (built) |
-| Post-maintenance monitoring, recurrence windows, timeline | planned | monitoring-service and assurance-service | 6 |
+| Procedure linkage, inspection and verification events, unified lifecycle | none (reads of existing histories) | assurance-service `records/lifecycle-events.ts`, `records/lifecycle.controller.ts`, `fsm/` (linkage); monitoring-service `post-maintenance/` (anomaly lifecycle); see [procedure-integration.md](procedure-integration.md) | 6 (built) |
+| Monitoring after maintenance, recurrence after maintenance, resolution by maintenance | `post-maintenance.ts` (policy check, window, tally, observation, recurrence, resolution check) | monitoring-service `post-maintenance/` (service, scheduler, controllers); see [post-maintenance-monitoring.md](post-maintenance-monitoring.md) | 6 (built) |
 
 ## Data flow (Milestone 1)
 
@@ -60,8 +61,9 @@ The brief requires anomaly, alert, recommendation, work-order, inspection and ou
 | Work order | `fsm_work_order_links.fsm_status` | assurance (copy) | the FSM's JobStatus as last synced (PENDING … PAID, CANCELLED, ON_HOLD); the FSM is the owner. Not used to derive execution (ADR-071) |
 | Execution, verification | `assurance_records.execution_status`, `verification_status` | assurance | Phase 3 |
 | Outcome | `assurance_records.outcome_status` | assurance | Phase 3 |
+| Observation after maintenance | `post_maintenance_sessions.status`, `outcome` | monitoring | AWAITING_POLICY, OBSERVING, CONCLUDED; outcome APPARENTLY_RECOVERED, PERSISTS, RECURRING, INSUFFICIENT_DATA, NOT_OBSERVABLE (an observation, never a maintenance result) |
 
-Clearing an anomaly never closes a work order and closes a recommendation only when the anomaly was dismissed as a false positive or an instrument check is no longer needed (expiry), and completing a work order never clears an anomaly. Recovery is judged from telemetry (Milestone 6).
+Clearing an anomaly never closes a work order and closes a recommendation only when the anomaly was dismissed as a false positive or an instrument check is no longer needed (expiry), and completing a work order never clears an anomaly. After maintenance the condition is observed for the tenant's approved window; the observation (`post_maintenance_sessions.outcome`) is its own fact, and only a person resolves the anomaly by maintenance, after observed recovery and a verified record (ADR-077).
 
 ## Equipment condition versus instrumentation
 
@@ -78,4 +80,4 @@ The rules are unchanged from Phase 3 ([14](14-security-and-governance.md)):
 
 - Every new table carries `company_id`, with a tenant trigger where rows reference another table.
 - Internal endpoints require a service token.
-- Table ownership is checked by `pnpm check:ownership`. monitoring-service now also owns `anomaly_events`, `asset_condition_states`, (Milestone 2) `equipment_baselines`, and (Milestone 3) `alert_events`, `alert_notifications`, `alert_assignments`, `alert_policies` and `alert_responders`. assurance-service (Milestone 5) owns `work_order_requests`, `work_order_events` and `fsm_integration_settings`; the FSM service-token secret is deployment configuration, and the push endpoint `POST /v1/fsm/events` accepts only an FSM service token for the same company.
+- Table ownership is checked by `pnpm check:ownership`. monitoring-service now also owns `anomaly_events`, `asset_condition_states`, (Milestone 2) `equipment_baselines`, and (Milestone 3) `alert_events`, `alert_notifications`, `alert_assignments`, `alert_policies` and `alert_responders`. monitoring-service (Milestone 6) also owns `post_maintenance_policies`, `post_maintenance_sessions` and `maintenance_recurrences`. assurance-service (Milestone 5) owns `work_order_requests`, `work_order_events` and `fsm_integration_settings`; the FSM service-token secret is deployment configuration, and the push endpoint `POST /v1/fsm/events` accepts only an FSM service token for the same company.

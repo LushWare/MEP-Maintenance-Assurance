@@ -4,7 +4,8 @@ import { ApiError, Badge, Card, Chip, Empty, Field, fmtDate, ghostButtonCls, Pag
 import { inputCls } from '@/components/styles';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
-import { anomalyTitle, isInstrumentation, type Anomaly, type Recommendation, type WorkOrderList } from '@/lib/types';
+import { anomalyTitle, isInstrumentation, type Anomaly, type AssuranceLifecycle, type MonitoringLifecycle, type Recommendation, type WorkOrderList } from '@/lib/types';
+import { LifecycleTimeline, PostMaintenanceCard } from '@/components/lifecycle-ui';
 import { FsmStatus, jobLabel } from '@/components/work-order-ui';
 import { OutcomeChip, PathChip, PriorityChip } from '@/components/recommendation-ui';
 import { acknowledge, review } from '../../actions';
@@ -44,9 +45,11 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
   const r = await api<Detail>(`/api/monitoring/v1/anomalies/${id}`);
   if (!r.ok) return <><PageHeader title="Anomaly" /><ApiError result={r} what="anomaly" /></>;
   const a = r.data;
-  const [recs, wos] = await Promise.all([
+  const [recs, wos, life, assuranceLife] = await Promise.all([
     api<Recommendation[]>(`/api/assurance/v1/recommendations?anomalyId=${encodeURIComponent(a.id)}&status=ALL`),
     api<WorkOrderList>(`/api/assurance/v1/work-orders?anomalyId=${encodeURIComponent(a.id)}`),
+    api<MonitoringLifecycle>(`/api/monitoring/v1/anomalies/${encodeURIComponent(a.id)}/lifecycle`),
+    api<AssuranceLifecycle>(`/api/assurance/v1/lifecycle?anomalyId=${encodeURIComponent(a.id)}`),
   ]);
   const liveWork = wos.ok ? wos.data.workOrders.filter((l) => !l.closedAt) : [];
   const instrumentation = isInstrumentation(a);
@@ -67,6 +70,14 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
           This is a <strong>sensor or communication condition</strong>, not an equipment condition. The equipment&apos;s condition for {a.parameterKeys.join(', ')} is unknown while it lasts. No equipment maintenance is proposed from it.
         </div>
       )}
+      <div className="mb-6">
+        <Card title="Maintenance lifecycle">
+          {!life.ok ? <ApiError result={life} what="lifecycle" /> : <>
+            {!assuranceLife.ok && <p className="mb-2 text-xs text-warn">Recommendation, work-order and inspection stages are unavailable right now ({assuranceLife.message}).</p>}
+            <LifecycleTimeline monitoring={life.data} assurance={assuranceLife.ok ? assuranceLife.data : null} />
+          </>}
+        </Card>
+      </div>
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="What was detected">
           <p className="text-sm">{a.explanation}</p>
@@ -159,6 +170,7 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
           )}
           <p className="mt-2 text-xs text-muted">The anomaly&apos;s status does not change with the work order: completed work is checked by inspection and verification, and a cancelled job leaves the anomaly as it was.</p>
         </Card>
+        {life.ok && <PostMaintenanceCard anomalyId={a.id} anomalyStatus={a.status} sessions={life.data.sessions} recurrences={life.data.recurrences} session={session} />}
         <Card title="Alerts">
           {a.alerts.length === 0 ? <Empty>No alerts.</Empty> : (
             <ul className="divide-y divide-line text-sm">

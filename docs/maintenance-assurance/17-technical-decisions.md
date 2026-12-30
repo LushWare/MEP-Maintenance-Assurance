@@ -337,6 +337,30 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 
 **Context.** The real FSM needs Auth0 and its own database and cannot run in this stack. Live checks need status changes, cancellations and faults. **Decision.** `apps/fsm-sandbox` implements only the endpoints the adapter uses, with the same DTO whitelist, status transitions and service token, plus `/__sandbox` controls for scenarios. It refuses production. **Consequences.** Creation, retry, idempotency, sync and follow-up can be exercised locally. The sandbox mirrors `origin/main` and must be updated if the FSM contract changes. Pointing the URL at job-service needs no code change.
 
+### ADR-076: The observation window after maintenance is a four-eyes tenant policy with no default
+
+**Context.** The brief asks for a configurable observation window and data-quality requirements (§15) and forbids invented engineering values. How long a condition needs to show recovery depends on the equipment and the condition. **Decision.** A versioned, append-only tenant policy (`post_maintenance_policies`) sets the window, the minimum evaluable evaluations and share, and a recurrence window, with overrides by equipment type. One HVAC engineer proposes it and another approves it, both enforced in the database. The code supplies no value. Without an approved policy, sessions wait. **Consequences.** Nothing is concluded until engineers have decided the window. A session's window is fixed from the policy version in force when observation started.
+
+### ADR-077: Monitoring records observations; only a person resolves an anomaly by maintenance
+
+**Context.** The brief forbids declaring maintenance successful from a normal reading and keeps work-order completion apart from maintenance success (§14.2, §15). **Decision.** A session concludes with an observation: APPARENTLY_RECOVERED, PERSISTS, RECURRING, INSUFFICIENT_DATA or NOT_OBSERVABLE. It never changes the anomaly. `resolve-by-maintenance` is a person's action (engineer or supervisor) and is allowed only for an open anomaly whose session observed apparent recovery and whose record was VERIFIED. **Consequences.** No status reads as success. RESOLVED_BY_MAINTENANCE always has a person, a note, the session and the verification behind it.
+
+### ADR-078: A session per anomaly and record, started by the first of FSM completion and inspection submission
+
+**Context.** The FSM may report a job completed before or after the technician submits the inspection, and one job can cover several anomalies (ADR-072). **Decision.** Whichever comes first starts one session per (anomaly, assurance record), under an advisory lock and a unique key. The later signal adds its history entry only. MAINTENANCE_DUE and EQUIPMENT_EVENT conditions conclude NOT_OBSERVABLE at once. **Consequences.** Covered anomalies are observed too, and no condition is observed twice for the same work.
+
+### ADR-079: Evaluations are counted as they run, not read back from stored evaluations
+
+**Context.** `rule_evaluations` keeps change points and hourly heartbeats, not every run, so it cannot give the number of evaluations in a window. The first live probe found an observation with zero evaluations although the rule had run three times. **Decision.** The evaluation service hands each run's rule outcomes to `recordEvaluation`, which adds them to the counts of each observing session on the asset (`tallyEvaluation`, under a row lock). NOT_EVALUABLE, NOT_APPLICABLE and a missing rule count as missing data, and simulations never count. **Consequences.** `minEvaluations` and `minEvaluableShare` mean what they say. Runs before a policy exists are not counted, so a late policy can lead to INSUFFICIENT_DATA but never to an unseen recovery.
+
+### ADR-080: Recurrence after maintenance is recorded at detection; the rule state is not reset
+
+**Context.** The brief asks to detect recurrence (§15.6), and Milestone 2 deferred a recurrence time window to an approved setting. **Decision.** When a new occurrence is raised, the same transaction looks for an earlier occurrence's session whose maintenance completed before. If there is one, it records a `maintenance_recurrences` row with the interval and `within_window` from the policy's recurrence window, writes history on both anomalies, and emits `AnomalyRecurrenceDetected`. A raise inside an observing window concludes it RECURRING. Maintenance and resolution never reset the rule's state. **Consequences.** A condition counts as recurring only when it actually cleared and returned. The interval since maintenance is kept for later reliability analysis.
+
+### ADR-081: The lifecycle is read from each module's own history
+
+**Context.** The brief asks for one chronological view from equipment to post-maintenance monitoring (§16), and forbids duplicate records. **Decision.** No timeline table. Monitoring serves the anomaly, alert and monitoring entries, assurance serves the recommendation, work-order and record entries, and the web app merges them and maps the 14 stages. `InspectionCompleted` and `MaintenanceVerified` are now emitted and carry the anomaly ids, so monitoring can add its entries without calling assurance. **Consequences.** The view cannot drift from the hash-chained histories. When one service is down, the other half is still shown, with a note.
+
 ---
 
 ## Alternatives considered
@@ -446,3 +470,9 @@ Format: decision, context, consequences. Status **Accepted** = decided for Phase
 | 073 | Trust the pushed status | An unsigned or stale push could set a status; the read-back costs one call. |
 | 074 | Automatic creation from an anomaly | Work without an approved recommendation. |
 | 075 | Run the real FSM in the local stack | Needs Auth0 and the FSM database; not available here. |
+| 076 | A default window in code | An invented engineering value; recovery times differ by equipment and condition. |
+| 077 | Close the anomaly when recovery is observed | A normal reading would declare maintenance successful, which the brief forbids. |
+| 078 | A session per work order | A job covering several anomalies would observe only one of them. |
+| 079 | Count stored rule evaluations | Stored evaluations are change points; a stable outcome would look like missing data. |
+| 080 | Reset the rule state after maintenance | The same episode would be raised again as a false recurrence. |
+| 081 | A copied timeline table | A second record of the same facts that could drift from the audit chains. |

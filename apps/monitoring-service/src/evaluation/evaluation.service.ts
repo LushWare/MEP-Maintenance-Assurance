@@ -34,6 +34,8 @@ import {
 import { EVENT_TYPES, OutboxService, Prisma, PrismaService, ServiceClient } from '@tscrm/service-kit';
 import type { OperatingState } from '@tscrm/assurance-contracts';
 import { AlertsService } from '../alerts/alerts.service';
+import { PostMaintenanceService } from '../post-maintenance/post-maintenance.service';
+import type { EvaluationOutcome } from '@tscrm/assurance-core';
 import { appendAnomalyEvent, SYSTEM_ACTOR } from '../anomalies/anomaly-history';
 import { RulesService, type EffectiveRule } from '../rules/rules.service';
 import { AssetDataService, RUN_STATUS_MAX_AGE_SECONDS, type AssetParameter } from './asset-data.service';
@@ -82,6 +84,7 @@ export class EvaluationService {
     private readonly outbox: OutboxService,
     private readonly data: AssetDataService,
     private readonly alerts: AlertsService,
+    private readonly postMaintenance: PostMaintenanceService,
   ) {}
 
   /** Coalesces concurrent requests for the same asset in this process. */
@@ -152,6 +155,7 @@ export class EvaluationService {
     const doubtful = (sensorHealth ?? []).filter((f) => f.status !== 'OK' && f.status !== 'INACTIVE').map((f) => ({ parameterKey: f.parameterKey, status: f.status }));
 
     const results: AssetEvaluationResult['rules'] = [];
+    const ruleOutcomes: { ruleId: string; outcome: EvaluationOutcome; simulation: boolean }[] = [];
     for (const e of effective) {
       const input = { now, operatingMode: mode.mode, operatingState: mode.state, samples, maintenanceHistory: history.maintenanceHistory, commissionedAt: ctx.commissionedAt, cycles: history.cycles, runStatusKey: runKey ?? null, events: 'events' in history ? history.events : undefined };
       const ev = evaluateRule(e.rule, ctx, input, { allowUnapprovedRule: e.simulation });
@@ -164,6 +168,7 @@ export class EvaluationService {
       const detection = { classification, severity, confidence, parameters: params.parameters };
       const r = await this.persist(companyId, assetId, e, ev, clearTruth, evalContext, detection, opts.causationId);
       results.push({ ruleKey: ev.ruleKey, ruleVersion: ev.ruleVersion, outcome: ev.outcome, simulation: ev.simulation, reasons: ev.reasons, explanation: ev.explanation, scope: e.scope, ...r });
+      ruleOutcomes.push({ ruleId: e.ruleId, outcome: ev.outcome, simulation: ev.simulation });
     }
 
     // Instrumentation: sensor, communication and data-quality conditions, never equipment conditions.
@@ -174,6 +179,9 @@ export class EvaluationService {
       create: { companyId, assetId, operatingMode: mode.mode, operatingState: mode.state, modeReason: mode.reason, evaluatedAt: at, rulesEvaluated: results.length, sensorHealth: (sensorHealth ?? []) as unknown as Prisma.InputJsonValue },
       update: { operatingMode: mode.mode, operatingState: mode.state, modeReason: mode.reason, evaluatedAt: at, rulesEvaluated: results.length, ...(sensorHealth ? { sensorHealth: sensorHealth as unknown as Prisma.InputJsonValue } : {}) },
     });
+
+    // Phase 4 M6: this evaluation counts towards any observation after maintenance on the asset.
+    await this.postMaintenance.recordEvaluation(companyId, assetId, at, ruleOutcomes).catch((err: unknown) => this.log.warn(`${assetId}: post-maintenance tally failed: ${(err as Error).message}`));
 
     const raised = results.filter((r) => r.transition === 'RAISED').length + instrumentation.filter((i) => i.transition === 'RAISED').length;
     if (raised) this.log.log(`${assetId}: ${raised} anomaly(ies) raised (${opts.trigger})`);
@@ -396,6 +404,8 @@ export class EvaluationService {
             ...(ev.eventsUsed?.length ? { events: ev.eventsUsed.map((x) => ({ eventId: x.id, eventType: x.eventType, occurredAt: x.occurredAt, componentType: x.componentType ?? null })) } : {}),
           },
         });
+        // Phase 4 M6: a condition raised again after maintenance is a recurrence after maintenance.
+        if (previous) await this.postMaintenance.onOccurrenceRaised(tx, companyId, { id: anomaly.id, assetId, dedupeKey, raisedAt: at, occurrence: anomaly.occurrence }, causationId);
       } else if (transition === 'CLEARED' && open) {
         await tx.anomaly.update({ where: { id: open.id }, data: { status: 'CLEARED', clearedAt: at, clearedBy: 'RULE', lastEvaluatedAt: at, dataUnknownSince: null } });
         await this.alerts.resolveForAnomaly(tx, companyId, open.id, 'RULE', at, undefined, causationId);

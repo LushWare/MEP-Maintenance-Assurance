@@ -1,6 +1,6 @@
 # Phase 4 assessment: anomaly detection and FSM integration
 
-**Status:** Assessment completed 2026-12-29 on branch `phase4-anomaly-fsm` (based on `phase3-engineering-knowledge`). Milestone 1 (detection infrastructure) implemented and verified on the local stack, see [phase-4-architecture.md](phase-4-architecture.md), [anomaly-detection-engine.md](anomaly-detection-engine.md), [threshold-detection.md](threshold-detection.md) and ADR-046 to ADR-050. Milestone 2 (trend, baseline, multi-parameter, confidence, review and recurrence) implemented and verified on the local stack, see [trend-detection.md](trend-detection.md), [baseline-management.md](baseline-management.md), [multi-parameter-rules.md](multi-parameter-rules.md), [anomaly-classification.md](anomaly-classification.md) and ADR-051 to ADR-056. Milestone 3 (alert centre) implemented and verified on the local stack, see [condition-alert-management.md](condition-alert-management.md) and ADR-057 to ADR-061. Milestone 4 (recommendation engine) implemented and verified on the local stack, see [maintenance-recommendation-engine.md](maintenance-recommendation-engine.md) and ADR-062 to ADR-068. Milestone 5 (FSM integration) implemented, see [fsm-integration.md](fsm-integration.md) and ADR-069 to ADR-075. Milestones 6 and 7 not started.
+**Status:** Assessment completed 2026-12-29 on branch `phase4-anomaly-fsm` (based on `phase3-engineering-knowledge`). Milestone 1 (detection infrastructure) implemented and verified on the local stack, see [phase-4-architecture.md](phase-4-architecture.md), [anomaly-detection-engine.md](anomaly-detection-engine.md), [threshold-detection.md](threshold-detection.md) and ADR-046 to ADR-050. Milestone 2 (trend, baseline, multi-parameter, confidence, review and recurrence) implemented and verified on the local stack, see [trend-detection.md](trend-detection.md), [baseline-management.md](baseline-management.md), [multi-parameter-rules.md](multi-parameter-rules.md), [anomaly-classification.md](anomaly-classification.md) and ADR-051 to ADR-056. Milestone 3 (alert centre) implemented and verified on the local stack, see [condition-alert-management.md](condition-alert-management.md) and ADR-057 to ADR-061. Milestone 4 (recommendation engine) implemented and verified on the local stack, see [maintenance-recommendation-engine.md](maintenance-recommendation-engine.md) and ADR-062 to ADR-068. Milestone 5 (FSM integration) implemented, see [fsm-integration.md](fsm-integration.md) and ADR-069 to ADR-075. Milestone 6 (inspection and lifecycle integration, monitoring after maintenance) implemented and verified on the local stack, see [procedure-integration.md](procedure-integration.md), [post-maintenance-monitoring.md](post-maintenance-monitoring.md) and ADR-076 to ADR-081. Milestone 7 not started.
 
 This document compares the Phase 4 brief with what the repository already contains, and records the decisions that shape the implementation. Phase 4 extends Phases 1 to 3. It does not rebuild them.
 
@@ -74,7 +74,7 @@ All tables keep a single owning service. Telemetry is never copied into anomaly 
 | Alert lifecycle: `alert_events`, assignment, escalation, notification interval policy | monitoring | 3 |
 | Recommendation outcome level, source (rule, AI-assisted, manual), "further inspection" | assurance | 4 |
 | `fsm_connections` (tenant FSM settings and work-order creation policy), `fsm_work_order_links` extended with status history and creation state, `fsm_sync_events` | assurance | 5 |
-| Post-maintenance observation per record and anomaly | monitoring + assurance | 6 |
+| Post-maintenance observation per record and anomaly. *As built:* `post_maintenance_policies`, `post_maintenance_sessions` and `maintenance_recurrences`, all in monitoring; assurance only emits events (ADR-076 to ADR-081) | monitoring + assurance | 6 |
 
 ## 5. Required APIs (planned)
 
@@ -101,7 +101,7 @@ The conventions are the existing ones: class-validator DTOs, `@Roles`, tenant fr
 | Detection → recommendation | Existing `AnomalyDetected` event, extended with classification. Sensor-health anomalies are routed to instrumentation requirements only (Milestone 4). |
 | Recommendation → FSM | `FsmAdapter` in assurance-service (doc 10 §5), outbox-driven, idempotent, retried |
 | FSM → assurance | Polling of open links, plus an internal push endpoint for when job-service emits status events |
-| Inspection → anomaly lifecycle | New `InspectionCompleted` / `MaintenanceVerified` consumers in monitoring-service (Milestone 6) |
+| Inspection → anomaly lifecycle | `InspectionCompleted` / `MaintenanceVerified` emitted by assurance-service with the anomaly ids, consumed by monitoring-service (built in Milestone 6) |
 
 ## 7. The FSM, as it is on `origin/main`
 

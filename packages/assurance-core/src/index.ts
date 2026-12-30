@@ -20,3 +20,4 @@ export * from './replay';
 export * from './alerts';
 export * from './recommendation-engine';
 export * from './fsm-integration';
+export * from './post-maintenance';

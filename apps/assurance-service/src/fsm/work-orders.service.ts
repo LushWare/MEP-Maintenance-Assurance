@@ -1,3 +1,4 @@
+import type { MaintenanceProcedure } from '@tscrm/assurance-contracts';
 import {
   BadRequestException,
   ConflictException,
@@ -372,6 +373,7 @@ export class WorkOrdersService {
       const content = workOrderContent({
         idempotencyKey: r.idempotencyKey,
         recordNumber: record.recordNumber,
+        recordUrl: assuranceRecordUrl(record.id),
         recommendation: { id: rec.id, title: rec.title, outcome: rec.outcome as RecommendationOutcome, priority: rec.priority as MaintenancePriority, dueBy: iso(rec.dueBy), explanation: rec.explanation },
         anomaly: anomaly ? { id: anomaly.id, severity: anomaly.severity, anomalyType: anomaly.anomalyType, explanation: anomaly.explanation, observed: anomaly.observed, detectedAt: anomaly.raisedAt } : null,
         facility: { code: ctx.facility.code, name: ctx.facility.name },
@@ -859,15 +861,27 @@ export class WorkOrdersService {
       where: { id, companyId: p.companyId },
       select: {
         ...LINK_SELECT,
-        recommendation: { select: { id: true, title: true, outcome: true, priority: true, status: true, assetId: true } },
-        record: { select: { id: true, recordNumber: true, assetId: true, executionStatus: true, verificationStatus: true, outcomeStatus: true, assuranceStatus: true } },
+        recommendation: { select: { id: true, title: true, outcome: true, priority: true, status: true, assetId: true, basis: true } },
+        record: {
+          select: {
+            id: true, recordNumber: true, assetId: true, executionStatus: true, verificationStatus: true, outcomeStatus: true, assuranceStatus: true, triggerRuleKey: true,
+            // Phase 4 M6: the exact procedure version the work is done to, pinned on the record when it was created.
+            procedureVersion: { select: { id: true, version: true, status: true, documentSha256: true, document: true, procedure: { select: { procedureKey: true, title: true } } } },
+            requirementVersion: { select: { id: true, version: true, status: true, documentSha256: true, requirement: { select: { requirementKey: true, title: true } } } },
+            inspections: { select: { id: true, status: true, procedureVersionId: true, startedAt: true, submittedAt: true, submittedBy: true }, orderBy: { createdAt: 'asc' } },
+          },
+        },
         request: { select: { id: true, workflow: true, status: true, content: true, contentSha256: true } },
         coveredRequests: { select: { id: true, recommendationId: true, coverReason: true, createdAt: true } },
       },
     });
     if (!l) throw new NotFoundException('Work order not found');
     const events = l.requestId ? await this.prisma.workOrderEvent.findMany({ where: { requestId: l.requestId }, orderBy: { seq: 'asc' } }) : [];
-    return { ...l, phase: l.fsmStatus ? fsmWorkPhase(l.fsmStatus) : 'AWAITING_DISPATCH', events, integrity: workOrderHistoryIntegrity(events) };
+    const { record, recommendation, ...rest } = l;
+    const { basis, ...rec } = recommendation ?? { basis: null };
+    // The rule that triggered the work: the record's, else the recommendation's stored basis.
+    const basisRule = (basis as { trigger?: { ruleKey?: string | null } } | null)?.trigger?.ruleKey ?? null;
+    return { ...rest, recommendation: recommendation ? rec : null, record: record ? withProcedureLinkage({ ...record, triggerRuleKey: record.triggerRuleKey ?? basisRule }) : null, phase: l.fsmStatus ? fsmWorkPhase(l.fsmStatus) : 'AWAITING_DISPATCH', events, integrity: workOrderHistoryIntegrity(events) };
   }
 
   // ================================================================== internals
@@ -931,4 +945,33 @@ export class WorkOrdersService {
     if (live) throw new ConflictException(`FSM work order ${live.fsmJobNumber ?? ''} already addresses this recommendation`.replace('  ', ' '));
     if (own.some((l) => l.followUpDecision === 'NO_FURTHER_WORK')) throw new ConflictException('A follow-up decided that no further work is needed for this recommendation');
   }
+}
+
+/**
+ * Phase 4 M6: procedure and inspection linkage for a work order, from what the record pinned. The
+ * procedure document itself is not repeated; its key, version, hash, acceptance criteria and the
+ * rules that trigger it are, so the work order shows exactly what the inspection is checked against.
+ */
+function withProcedureLinkage<R extends { triggerRuleKey: string | null; procedureVersion: { id: string; version: string; status: string; documentSha256: string; document: unknown; procedure: { procedureKey: string; title: string } }; inspections: { procedureVersionId: string }[] }>(r: R) {
+  const { procedureVersion: pv, ...rest } = r;
+  const doc = (pv.document ?? {}) as Partial<MaintenanceProcedure>;
+  return {
+    ...rest,
+    procedure: {
+      procedureVersionId: pv.id, procedureKey: pv.procedure.procedureKey, title: pv.procedure.title, version: pv.version, status: pv.status, documentSha256: pv.documentSha256,
+      illustrative: doc.illustrative ?? null,
+      acceptanceCriteria: (doc.acceptanceCriteria ?? []).map((c) => ({ criterionKey: c.criterionKey, label: c.label, kind: c.kind, significance: c.significance })),
+      triggerRuleKeys: [...new Set((doc.triggers ?? []).map((t) => t.ruleKey).filter((k): k is string => !!k))],
+      triggeredBy: r.triggerRuleKey,
+      // Every inspection is issued from the record's pinned version; a mismatch would be a defect.
+      inspectionsOnPinnedVersion: r.inspections.every((i) => i.procedureVersionId === pv.id),
+    },
+  };
+}
+
+/** Phase 4 M6: the record's page in the web app, for the FSM job, when ASSURANCE_WEB_URL is set. */
+function assuranceRecordUrl(recordId: string): string | null {
+  const base = process.env.ASSURANCE_WEB_URL?.trim();
+  if (!base || !/^https?:\/\//.test(base)) return null;
+  return `${base.replace(/\/+$/, '')}/records/${encodeURIComponent(recordId)}`;
 }

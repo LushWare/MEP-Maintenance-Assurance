@@ -53,6 +53,27 @@ export default async function WorkOrderPage(props: PageProps<'/work-orders/[id]'
           )}
           <p className="mt-2 text-xs text-muted">The inspection on the record drives these, not the FSM. An FSM job can be completed while the record still waits for verification.</p>
         </Card>
+        {l.record?.procedure && (
+          <Card title="Procedure and inspection form" className="xl:col-span-2">
+            <p className="text-sm">
+              <span className="font-mono text-xs">{l.record.procedure.procedureKey}</span> v{l.record.procedure.version} <Badge status={l.record.procedure.status} /> {l.record.procedure.title}
+              {l.record.procedure.illustrative && <span className="text-xs text-warn"> (illustrative content)</span>}
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              Pinned when the record was opened: SHA-256 <span className="font-mono">{l.record.procedure.documentSha256.slice(0, 16)}…</span>. A later procedure version does not change this work.
+              {!l.record.procedure.inspectionsOnPinnedVersion && <span className="text-bad"> An inspection on this record uses another version.</span>}
+            </p>
+            <p className="mt-1 text-xs text-soft">Requirement {l.record.requirementVersion.requirement.requirementKey} v{l.record.requirementVersion.version}{l.record.procedure.triggeredBy ? ` · triggered by rule ${l.record.procedure.triggeredBy}` : ''}{l.record.procedure.triggerRuleKeys.length ? ` · procedure triggers: ${l.record.procedure.triggerRuleKeys.join(', ')}` : ''}</p>
+            <h3 className="mt-3 text-sm font-medium">Acceptance criteria</h3>
+            {l.record.procedure.acceptanceCriteria.length === 0 ? <Empty>None stated.</Empty> : (
+              <ul className="ml-4 list-disc text-sm">{l.record.procedure.acceptanceCriteria.map((c) => <li key={c.criterionKey}>{c.label} <span className="text-xs text-muted">({niceLabel(c.kind)}, {c.significance.toLowerCase()})</span></li>)}</ul>
+            )}
+            <h3 className="mt-3 text-sm font-medium">Inspections</h3>
+            {l.record.inspections.length === 0 ? <Empty>Not issued yet.</Empty> : (
+              <ul className="text-sm">{l.record.inspections.map((i) => <li key={i.id} className="flex flex-wrap items-center gap-2"><Badge status={i.status} /><Link href={`/records/${l.record!.id}`} className="text-brand hover:underline">inspection</Link><span className="text-xs text-muted">{i.submittedAt ? `submitted ${fmtDate(i.submittedAt)} by ${i.submittedBy}` : i.startedAt ? `started ${fmtDate(i.startedAt)}` : 'not started'}</span></li>)}</ul>
+            )}
+          </Card>
+        )}
         {(l.coveredRequests ?? []).length > 0 && (
           <Card title="Also covers" className="xl:col-span-2">
             <ul className="text-sm">{l.coveredRequests!.map((c) => <li key={c.id}><Link href={`/recommendations/${c.recommendationId}`} className="text-brand hover:underline">recommendation</Link> · {c.coverReason ? niceLabel(c.coverReason) : ''} · <Link href={`/work-orders/requests/${c.id}`} className="text-brand hover:underline">request</Link></li>)}</ul>

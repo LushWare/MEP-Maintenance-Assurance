@@ -167,6 +167,29 @@ describe('domain event schema rejects', () => {
     expect(validate('domainEvent', alertEvent('WorkOrderStatusChanged', { ...s, fsmStatus: 'IN_PROGRESS' })).valid).toBe(false);
     expect(validate('domainEvent', alertEvent('WorkOrderStatusChanged', { ...s, phase: 'RECOVERED' })).valid).toBe(false);
   });
+  it('monitoring after maintenance reports observations, never a maintenance outcome', () => {
+    const st = { sessionId: 'pms-1', anomalyId: 'anom-0001', assetId: 'asset-ahu-001', assuranceRecordId: 'mar-0001', recommendationId: 'rec-0001', workOrderLinkId: 'wol-1', trigger: 'FSM_COMPLETED', maintenanceCompletedAt: '2027-01-08T08:00:00.000Z', status: 'AWAITING_POLICY', windowEndsAt: null, policyVersion: null };
+    expect(validate('domainEvent', alertEvent('PostMaintenanceMonitoringStarted', st)).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('PostMaintenanceMonitoringStarted', { ...st, trigger: 'TECHNICIAN_SAID_SO' })).valid).toBe(false);
+    const c = { sessionId: 'pms-1', anomalyId: 'anom-0001', assetId: 'asset-ahu-001', assuranceRecordId: 'mar-0001', outcome: 'APPARENTLY_RECOVERED', concludedAt: '2027-01-09T08:00:00.000Z', reasons: ['Illustrative'], counts: null, recurrenceAnomalyId: null, policyVersion: 1 };
+    expect(validate('domainEvent', alertEvent('PostMaintenanceObservationCompleted', c)).valid).toBe(true);
+    for (const outcome of ['MAINTENANCE_SUCCESSFUL', 'RESOLVED', 'VERIFIED']) {
+      expect(validate('domainEvent', alertEvent('PostMaintenanceObservationCompleted', { ...c, outcome })).valid).toBe(false);
+    }
+    const r = { recurrenceId: 'mrc-1', anomalyId: 'anom-0002', maintainedAnomalyId: 'anom-0001', assetId: 'asset-ahu-001', assuranceRecordId: 'mar-0001', sessionId: 'pms-1', maintenanceCompletedAt: '2027-01-08T08:00:00.000Z', detectedAt: '2027-01-08T10:00:00.000Z', intervalSeconds: 7200, withinWindow: null, occurrence: 2 };
+    expect(validate('domainEvent', alertEvent('AnomalyRecurrenceDetected', r)).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('AnomalyRecurrenceDetected', { ...r, intervalSeconds: -1 })).valid).toBe(false);
+    const { maintainedAnomalyId: _m, ...noMaintained } = r;
+    expect(validate('domainEvent', alertEvent('AnomalyRecurrenceDetected', noMaintained)).valid).toBe(false);
+  });
+  it('inspection and verification events carry the lifecycle context', () => {
+    const i = { inspectionId: 'ins-1', assuranceRecordId: 'mar-0001', procedureVersionId: 'pv-1', submittedBy: 'user-t', submittedAt: '2027-01-08T08:00:00.000Z', missingRequiredSteps: [], recordNumber: 'MAR-0001', recommendationId: 'rec-0001', anomalyIds: ['anom-0001'], workOrderLinkId: 'wol-1', fsmJobNumber: 'J-1' };
+    expect(validate('domainEvent', alertEvent('InspectionCompleted', i)).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('InspectionCompleted', { ...i, anomalyIds: 'anom-0001' })).valid).toBe(false);
+    const v = { assuranceRecordId: 'mar-0001', verificationStatus: 'VERIFIED', reviewedBy: 'user-s', reviewedAt: '2027-01-08T09:00:00.000Z', comment: null, anomalyIds: ['anom-0001'] };
+    expect(validate('domainEvent', alertEvent('MaintenanceVerified', v)).valid).toBe(true);
+    expect(validate('domainEvent', alertEvent('MaintenanceVerified', { ...v, verificationStatus: 'RECOVERED' })).valid).toBe(false);
+  });
 });
 
 describe('canonical JSON', () => {

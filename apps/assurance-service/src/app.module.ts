@@ -1,3 +1,4 @@
+import { LifecycleEventsService } from './records/lifecycle-events';
 import { Module } from '@nestjs/common';
 import { EVENT_HANDLERS, EVENT_TYPES, EventConsumer, ServiceKitModule, type EventHandlerMap } from '@tscrm/service-kit';
 import { CatalogueController } from './catalogue/catalogue.controller';
@@ -20,6 +21,7 @@ import { ReadinessController } from './readiness/readiness.controller';
 import { RecommendationPolicyController, RecommendationsController } from './recommendations/recommendations.controller';
 import { RecommendationsService } from './recommendations/recommendations.service';
 import { RecordsController, ReportsController } from './records/records.controller';
+import { LifecycleController } from './records/lifecycle.controller';
 import { ReportService, ReportStore } from './records/report.service';
 import { ClarificationsService } from './inspections/clarifications.service';
 import { RecordStatusService } from './records/record-status';
@@ -27,7 +29,7 @@ import { RecordsService } from './records/records.service';
 
 @Module({
   imports: [ServiceKitModule.forRoot({ serviceName: 'assurance-service' })],
-  controllers: [CatalogueController, ProcedureBuilderController, ReadinessController, RecommendationsController, RecommendationPolicyController, RecordsController, ReportsController, InspectionsController, EvidenceController, InternalController, WorkOrdersController, FsmController],
+  controllers: [CatalogueController, ProcedureBuilderController, ReadinessController, RecommendationsController, RecommendationPolicyController, RecordsController, ReportsController, InspectionsController, EvidenceController, InternalController, WorkOrdersController, FsmController, LifecycleController],
   providers: [
     CatalogueSync,
     ContentResolver,
@@ -43,6 +45,7 @@ import { RecordsService } from './records/records.service';
     VerificationScheduler,
     InspectionsService,
     ReviewService,
+    LifecycleEventsService,
     FsmAdapter,
     WorkOrdersService,
     FsmScheduler,
