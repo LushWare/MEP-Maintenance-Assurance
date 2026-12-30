@@ -334,6 +334,8 @@ export interface SensorPointInput {
   window: { good: number; uncertain: number; bad: number; flags: Record<string, number> };
   gateway: { id: string; serialNumber: string; status: string; lastSeenAt: string | null } | null;
   calibrationDueAt: string | null;
+  /** Phase 6: commissioning status of the point (information only: it never changes a finding, ADR-094). */
+  commissioning?: { status: string; reason: string; recordId: string | null } | null;
 }
 
 export type SensorHealthStatus = 'OK' | 'INACTIVE' | 'NO_DATA' | 'STALE' | 'COMMUNICATION_LOST' | 'SENSOR_FAULT' | 'DATA_QUALITY' | 'CALIBRATION_OVERDUE';

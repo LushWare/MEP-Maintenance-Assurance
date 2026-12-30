@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { SensorPointInput } from '@tscrm/assurance-core';
 import { PrismaService } from '@tscrm/service-kit';
 import { AssetDirectory } from '../asset-directory';
+import { DevicesService } from '../devices/devices.service';
 
 /**
  * The raw facts sensor-health detection needs for one asset, per currently mapped parameter:
@@ -12,7 +13,7 @@ import { AssetDirectory } from '../asset-directory';
  */
 @Injectable()
 export class SensorHealthService {
-  constructor(private readonly prisma: PrismaService, private readonly assets: AssetDirectory) {}
+  constructor(private readonly prisma: PrismaService, private readonly assets: AssetDirectory, private readonly devices: DevicesService) {}
 
   async inputs(companyId: string, assetId: string, at: Date): Promise<{ assetId: string; at: string; points: SensorPointInput[] }> {
     const dir = await this.assets.parameters(companyId, assetId);
@@ -49,6 +50,12 @@ export class SensorHealthService {
         gateway: dp.gateway ? { id: dp.gateway.id, serialNumber: dp.gateway.serialNumber, status: dp.gateway.status, lastSeenAt: dp.gateway.lastSeenAt?.toISOString() ?? null } : null,
         calibrationDueAt: dp.calibrations[0]?.dueAt?.toISOString() ?? null,
       });
+    }
+    // Commissioning status rides along for people to see; it changes no finding (ADR-094).
+    const commissioning = await this.devices.statusOf(companyId, points.map((x) => x.dataPointId));
+    for (const x of points) {
+      const c = commissioning.get(x.dataPointId);
+      x.commissioning = c ? { status: c.status, reason: c.reason, recordId: c.recordId } : null;
     }
     return { assetId, at: at.toISOString(), points: points.sort((a, b) => a.parameterKey.localeCompare(b.parameterKey) || a.dataPointId.localeCompare(b.dataPointId)) };
   }

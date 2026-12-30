@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { chainAuditEntry } from '@tscrm/assurance-core';
+import { storableJson } from '@tscrm/assurance-contracts';
 import { Prisma, type Principal } from '@tscrm/service-kit';
 
 /**
@@ -13,6 +14,9 @@ export class AuditService {
     p: Principal,
     change: { entityType: string; entityId: string; action: string; before?: unknown; after?: unknown; reason?: string },
   ): Promise<void> {
+    // Stored exactly as hashed (DEF-002): numbers rounded to 15 significant digits.
+    const before = change.before == null ? null : storableJson(change.before);
+    const after = change.after == null ? null : storableJson(change.after);
     // Serialise appends per tenant so seq and prev_hash stay a single chain.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`configuration_changes:${p.companyId}`}))`;
     const last = await tx.configurationChange.findFirst({ where: { companyId: p.companyId }, orderBy: { seq: 'desc' } });
@@ -24,8 +28,8 @@ export class AuditService {
       entityType: change.entityType,
       entityId: change.entityId,
       action: change.action,
-      before: change.before ?? null,
-      after: change.after ?? null,
+      before: before ?? null,
+      after: after ?? null,
       actorId: p.id,
       actorRoles: p.roles,
       reason: change.reason ?? null,
@@ -39,8 +43,8 @@ export class AuditService {
         entityType: change.entityType,
         entityId: change.entityId,
         action: change.action,
-        before: (change.before ?? Prisma.JsonNull) as Prisma.InputJsonValue,
-        after: (change.after ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+        before: (before ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+        after: (after ?? Prisma.JsonNull) as Prisma.InputJsonValue,
         actorId: p.id,
         actorRoles: p.roles,
         reason: change.reason ?? null,

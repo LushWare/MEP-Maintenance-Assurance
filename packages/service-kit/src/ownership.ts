@@ -27,6 +27,8 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
   'telemetry-service': [
     'gateway', 'device', 'dataPoint', 'sensorConfiguration', 'sensorMapping', 'sensorCalibration',
     'telemetryIngestBatch', 'deviceStatusEvent', 'gatewayMqttAccount', 'telemetryMessageRejection',
+    // Phase 6: sensor commissioning
+    'sensorCommissioningRecord',
     // raw SQL tables (not Prisma models): telemetry, telemetry_rollups
   ],
   'monitoring-service': [
@@ -48,6 +50,8 @@ export const TABLE_OWNERSHIP: Record<DomainServiceName, readonly string[]> = {
     // Phase 5: outcome verification (Engine A)
     'acceptanceCriteriaSet', 'acceptanceCriteriaSetVersion', 'outcomeAssessment', 'assuranceException',
     'assuranceDecision', 'assuranceReviewPolicy',
+    // Phase 6: pilot deployment, engineering commissioning, KPIs, validation runs, defects
+    'pilotDeployment', 'pilotEvent', 'pilotCommissioningReview', 'pilotKpiSnapshot', 'validationRun', 'defect', 'defectEvent',
   ],
 };
 

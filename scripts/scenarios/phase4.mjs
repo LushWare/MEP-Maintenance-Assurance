@@ -174,7 +174,7 @@ export async function telemetryRig({ S }, { facilityId, assetId, tag, points }) 
     timer = setInterval(tick, everyMs);
   };
   function stop() { if (timer) clearInterval(timer); timer = null; }
-  return { send, run, stop, refs, dataPoints, serial, credential, stats, errors: () => ({ count: errors, last: lastError }) };
+  return { send, run, stop, refs, dataPoints, serial, gatewayId: g.body.gateway.id, credential, stats, errors: () => ({ count: errors, last: lastError }) };
 }
 
 // ------------------------------------------------------------------ FSM sandbox

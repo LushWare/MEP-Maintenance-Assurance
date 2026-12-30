@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { gatewayTopic, isValidTopicSegment, MQTT_QOS } from '@tscrm/assurance-contracts';
 import type { Gateway } from '@tscrm/assurance-db';
@@ -8,7 +8,8 @@ import { BrokerAdminService, gatewayRoleName } from '../mqtt/broker-admin.servic
 import { MqttIngestionService } from '../mqtt/mqtt-ingestion.service';
 import type { CreateDataPointDto, CreateMappingDto, ProvisionGatewayDto } from './gateways.dto';
 
-export const hashCredential = (credential: string): string => createHash('sha256').update(credential, 'utf8').digest('hex');
+import { hashCredential } from './credential';
+export { hashCredential };
 
 @Injectable()
 export class GatewaysService {

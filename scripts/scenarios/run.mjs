@@ -5,7 +5,9 @@
 //   pnpm scenarios 6 7 8 9 10 the Phase 4 scenarios (they need the FSM sandbox: see testing-and-validation.md)
 // Needs: local Supabase and Redis, `pnpm seed:dev`, `pnpm db:migrate`, and the services
 // (`pnpm dev:services`). Every run registers new assets and records: it is local test data.
+import { execSync } from 'node:child_process';
 import { Report, actors as loadActors, db, ensureSourceDocument } from './lib.mjs';
+import { recordRun } from './phase6.mjs';
 
 const SCENARIOS = {
   1: () => import('./s1-ahu-filter.mjs'),
@@ -20,6 +22,18 @@ const SCENARIOS = {
   9: () => import('./s9-sensor-fault.mjs'),
   10: () => import('./s10-condition-persists.mjs'),
   11: () => import('./s11-security-performance.mjs'),
+  // Phase 6 (docs/maintenance-assurance/phase-6/test-scenarios-and-test-results.md): outcome
+  // verification, recurrence, context, data quality, offline sync, commissioning and the pilot.
+  12: () => import('./s12-successful-outcome.mjs'),
+  13: () => import('./s13-partial-outcome.mjs'),
+  14: () => import('./s14-unsuccessful-outcome.mjs'),
+  15: () => import('./s15-inconclusive-outcome.mjs'),
+  16: () => import('./s16-recurrence.mjs'),
+  17: () => import('./s17-context-priority.mjs'),
+  18: () => import('./s18-data-quality.mjs'),
+  19: () => import('./s19-offline-sync.mjs'),
+  20: () => import('./s20-commissioning-pilot.mjs'),
+  21: () => import('./s21-tenant-isolation.mjs'),
 };
 const wanted = process.argv.slice(2).filter((a) => /^\d+$/.test(a));
 const ids = wanted.length ? wanted : Object.keys(SCENARIOS);
@@ -33,7 +47,13 @@ for (const id of ids) {
   console.log(`\n=== ${mod.title}`);
   const started = Date.now();
   let error = null;
-  try { await mod.run({ actors, report, source }); } catch (e) { error = e; report.fail++; console.log(`   STOP ${e.message}`); }
+  try { await mod.run({ actors, report, source }); } catch (e) { error = e; report.fail++; report.checks.push({ name: 'scenario stopped', ok: false, detail: String(e.message).slice(0, 900) }); console.log(`   STOP ${e.message}`); }
+  // RECORD_RUNS=1 records each run through the API (POST /validation-runs, SIMULATED; Phase 6).
+  if (process.env.RECORD_RUNS === '1') {
+    let gitCommit; try { gitCommit = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim() + (execSync('git status --porcelain', { encoding: 'utf8' }).trim() ? '+dirty' : ''); } catch { /* no git */ }
+    const rec = await recordRun(actors.A, { scenarioKey: `s${id}`, title: mod.title, report, startedAt: new Date(started).toISOString(), finishedAt: new Date().toISOString(), error: error?.message, gitCommit });
+    console.log(`   recorded validation run: ${rec.status === 201 ? `${rec.body.id} ${rec.body.status}` : `${rec.status} ${JSON.stringify(rec.body).slice(0, 200)}`}`);
+  }
   results.push({ id, title: mod.title, pass: report.pass, fail: report.fail, seconds: Math.round((Date.now() - started) / 1000), error: error?.message, failures: report.failures });
 }
 await db.close();

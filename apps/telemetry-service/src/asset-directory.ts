@@ -4,7 +4,7 @@ import { ServiceClient } from '@tscrm/service-kit';
 export interface AssetParameters {
   assetId: string;
   facilityId: string;
-  parameters: { id: string; parameterKey: string; unit: string; quantity: string }[];
+  parameters: { id: string; parameterKey: string; unit: string; quantity: string; componentId?: string | null }[];
 }
 
 /**

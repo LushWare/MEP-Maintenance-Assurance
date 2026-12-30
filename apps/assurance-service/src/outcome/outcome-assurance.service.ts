@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { canonicalJson, type AssuranceReviewPolicyDocument, type OutcomeClassification, type ProcedureStep, type ReviewRequirement } from '@tscrm/assurance-contracts';
+import { canonicalJson, storableJson, type AssuranceReviewPolicyDocument, type OutcomeClassification, type ProcedureStep, type ReviewRequirement } from '@tscrm/assurance-contracts';
 import {
   approvalState, areaRestoration, assuranceStage, canFinalize, canReopen, chainAuditEntry, checkOverride, checkReviewPolicy, deriveAssuranceStatus, effectivenessGroups,
   improvementSummary, outcomeTrend, reviewRequirement, sha256Hex, usableComparability, verifyAuditChain,
@@ -208,7 +208,7 @@ export class OutcomeAssuranceService {
     const row = {
       assuranceRecordId: record.id, seq: (last?.seq ?? 0) + 1, kind: d.kind, assessmentId: d.assessmentId ?? null, automatedOutcome: d.automatedOutcome ?? null,
       finalOutcome: (d.finalOutcome ?? null) as DecisionRow['finalOutcome'], reason: d.reason?.trim() || null, explanation: d.explanation?.trim() || null,
-      details: (d.details ?? null) as Prisma.JsonValue, decidedBy: p.id, decidedRoles: roleList(p), createdAt: new Date(),
+      details: (d.details == null ? null : storableJson(d.details)) as Prisma.JsonValue, decidedBy: p.id, decidedRoles: roleList(p), createdAt: new Date(),
     };
     const prevHash = last?.entryHash ?? null;
     return tx.assuranceDecision.create({
@@ -315,7 +315,7 @@ export class OutcomeAssuranceService {
       ]);
       const inspectionEvidence = await tx.evidenceItem.findMany({ where: { inspectionId: { in: (await tx.inspectionInstance.findMany({ where: { assuranceRecordId: record.id }, select: { id: true } })).map((i) => i.id) } }, select: { id: true, kind: true, sha256: true, stepKey: true } });
       const a = s.assessment?.assessment as unknown as OutcomeAssessment | undefined;
-      const snapshot = {
+      const snapshot = storableJson({
         schema: 'hvactor.assurance.record/v1',
         record: {
           id: record.id, recordNumber: record.recordNumber, assetId: record.assetId, recommendationId: record.recommendationId,
@@ -337,7 +337,7 @@ export class OutcomeAssuranceService {
         area: area ? { restoration: area.restoration, since: area.since, areas: area.areas.map((x) => ({ code: x.code, checks: x.checks })) } : { restoration: null, note: 'Served areas could not be read at finalization' },
         finalizedBy: p.id,
         finalizedAt: now.toISOString(),
-      };
+      });
       const sha = sha256Hex(canonicalJson(snapshot as unknown as Record<string, unknown>));
       await this.records.appendEvent(tx, p, record.id, { eventType: 'ASSURANCE_STATUS_DERIVED', statusKind: 'ASSURANCE', fromStatus: record.assuranceStatus, toStatus: assuranceStatus });
       await this.records.appendEvent(tx, p, record.id, { eventType: 'RECORD_FINALIZED', payload: { decisionId: decision.id, finalOutcome, classification: s.classification, overridden: !!s.approval.override, reviewRequirement: s.requirement, snapshotSha256: sha } });
