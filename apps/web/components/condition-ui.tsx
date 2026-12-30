@@ -6,9 +6,9 @@ import { ghostButtonCls, inputCls } from './styles';
 /** Building blocks shared by the alert and anomaly lists (Conditions section). Server-safe. */
 
 const SEVERITY: Record<string, { rail: string; tile: string; icon: LucideIcon; label: string }> = {
-  CRITICAL: { rail: 'bg-bad', tile: 'bg-bad/15 text-bad', icon: AlertOctagon, label: 'Critical' },
+  CRITICAL: { rail: 'bg-bad', tile: 'bg-bad/15 text-bad', icon: AlertOctagon, label: 'Urgent' },
   WARNING: { rail: 'bg-warn', tile: 'bg-warn/15 text-warn', icon: AlertTriangle, label: 'Warning' },
-  INFO: { rail: 'bg-info', tile: 'bg-info/15 text-info', icon: Info, label: 'Info' },
+  INFO: { rail: 'bg-info', tile: 'bg-info/15 text-info', icon: Info, label: 'For information' },
   // Recommendation priorities use the same visual scale.
   EMERGENCY: { rail: 'bg-bad', tile: 'bg-bad/15 text-bad', icon: AlertOctagon, label: 'Emergency' },
   HIGH: { rail: 'bg-warn', tile: 'bg-warn/15 text-warn', icon: AlertTriangle, label: 'High' },
@@ -193,9 +193,9 @@ export function RelatedConditionLinks({ params, alerts, anomalies, recommendatio
   const worst = (r: typeof alerts | typeof anomalies) => (!r.ok ? '' : r.data.some((x) => x.severity === 'CRITICAL') ? 'CRITICAL' : r.data.some((x) => x.severity === 'WARNING') ? 'WARNING' : r.data.length ? 'INFO' : '');
   const recWorst = !recommendations.ok ? '' : recommendations.data.some((x) => x.priority === 'EMERGENCY') ? 'CRITICAL' : recommendations.data.some((x) => x.priority === 'HIGH') ? 'WARNING' : recommendations.data.length ? 'INFO' : '';
   const items = [
-    { label: 'Alerts', note: 'unresolved', href: withParams('/alerts', params), count: countOf(alerts), level: worst(alerts), icon: AlertTriangle },
-    { label: 'Anomalies', note: 'open', href: withParams('/condition', params), count: countOf(anomalies), level: worst(anomalies), icon: Activity },
-    { label: 'Recommendations', note: 'awaiting decision', href: withParams('/recommendations', params), count: countOf(recommendations), level: recWorst, icon: ListChecks },
+    { label: 'Alerts', note: 'need attention', href: withParams('/alerts', params), count: countOf(alerts), level: worst(alerts), icon: AlertTriangle },
+    { label: 'Problems Found', note: 'open', href: withParams('/condition', params), count: countOf(anomalies), level: worst(anomalies), icon: Activity },
+    { label: 'Suggested Work', note: 'waiting for a decision', href: withParams('/recommendations', params), count: countOf(recommendations), level: recWorst, icon: ListChecks },
   ];
   return (
     <nav aria-label="Related conditions" className={`grid gap-3 sm:grid-cols-3 ${className}`}>

@@ -6,10 +6,10 @@ import { TabBar, type SectionTab } from './section-tabs';
 
 const TABS: SectionTab[] = [
   { href: '/alerts', label: 'Alerts', icon: Bell, scoped: true, match: (p) => p === '/alerts' || (p.startsWith('/alerts/') && !p.startsWith('/alerts/policy')) },
-  { href: '/condition', label: 'Anomalies', icon: Activity, scoped: true, match: (p) => p === '/condition' || p.startsWith('/condition/anomalies') },
-  { href: '/recommendations', label: 'Recommendations', icon: ListChecks, scoped: true, match: (p) => p === '/recommendations' || p.startsWith('/recommendations/') },
+  { href: '/condition', label: 'Problems Found', icon: Activity, scoped: true, match: (p) => p === '/condition' || p.startsWith('/condition/anomalies') },
+  { href: '/recommendations', label: 'Suggested Work', icon: ListChecks, scoped: true, match: (p) => p === '/recommendations' || p.startsWith('/recommendations/') },
   { href: '/condition/post-maintenance', label: 'After Maintenance', icon: RotateCcw, match: (p) => p.startsWith('/condition/post-maintenance') },
-  { href: '/alerts/policy', label: 'Notification Policy', icon: BellRing, match: (p) => p.startsWith('/alerts/policy') },
+  { href: '/alerts/policy', label: 'Who Gets Told', icon: BellRing, match: (p) => p.startsWith('/alerts/policy') },
 ];
 
 /** Sub-navigation of the Conditions section: alerts, the anomalies behind them, and what to do about them. */

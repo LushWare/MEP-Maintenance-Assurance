@@ -7,6 +7,7 @@ import { ApiError, Badge, Chip, Empty, PageHeader, smallGhostCls } from '@/compo
 import { api } from '@/lib/api';
 import { resolveScope, scopedList } from '@/lib/condition-scope';
 import { hasRole, requireSession } from '@/lib/session';
+import { alertKindWords, alertStatusWords, confidenceWords, priorityWords, roleWords, stageWords } from '@/lib/condition-words';
 import type { AlertGroup, AlertNotification, AlertRow, AssetRow } from '@/lib/types';
 import { acknowledgeAlert } from './actions';
 
@@ -16,7 +17,7 @@ const STATUSES = ['OPEN', 'ACKNOWLEDGED', 'RESOLVED', 'CLOSED', 'all'];
 const STAGES = ['NEW', 'ACKNOWLEDGED', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'CLOSED'];
 const KINDS = ['EQUIPMENT', 'TREND', 'SENSOR', 'COMMUNICATION', 'MAINTENANCE_DUE'];
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
-const opts = (all: string, values: string[]) => [{ value: '', label: all }, ...values.map((v) => ({ value: v, label: nice(v) }))];
+const opts = (all: string, values: string[], w: (v: string) => string) => [{ value: '', label: all }, ...values.map((v) => ({ value: v, label: w(v) }))];
 const priorityTone = (p: string) => (p === 'EMERGENCY' || p === 'CRITICAL' ? 'bad' : p === 'HIGH' ? 'warn' : 'neutral') as 'bad' | 'warn' | 'neutral';
 
 function ViewToggle({ view, scope }: { view: 'list' | 'groups'; scope: Record<string, string> }) {
@@ -62,7 +63,7 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
   const groups = groupsAll?.ok && inScope ? { ...groupsAll, data: groupsAll.data.filter((g) => inScope.has(g.assetId)) } : groupsAll;
   const base = totals ?? alerts;
   const counts = base?.ok ? base.data.reduce<Record<string, number>>((m, a) => ({ ...m, [a.severity]: (m[a.severity] ?? 0) + 1 }), {}) : {};
-  const assetName = new Map(assets.ok ? assets.data.map((a) => [a.id, `${a.assetTag} · ${a.name}`]) : []);
+  const assetName = new Map(assets.ok ? assets.data.map((a) => [a.id, a.name]) : []);
   const canAck = hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER');
 
   return (
@@ -70,7 +71,7 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
       <PageHeader
         hideTitle
         title="Alerts"
-        subtitle="Alerts ask for attention; the anomaly behind each is the evidence. An alert resolves when its condition clears or is reviewed. A cleared condition is not a maintenance success unless the maintenance was verified."
+        subtitle="Things that need someone to look at them. Open an alert to see the problem behind it, who is on it, and what has been done."
         action={<ViewToggle view={view} scope={sc} />}
       />
       <ScopeBanner scope={scope} clearHref={view === 'groups' ? '/alerts?view=groups' : '/alerts'} />
@@ -80,7 +81,7 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
           current={view === 'list' ? f.severity : ''}
           hrefFor={(s) => link({ severity: s })}
           extra={[
-            { label: 'Not Acknowledged', value: base.data.filter((a) => a.status === 'OPEN').length, tone: 'warn' },
+            { label: 'Not Seen Yet', value: base.data.filter((a) => a.status === 'OPEN').length, tone: 'warn' },
             { label: 'Escalated', value: base.data.filter((a) => a.escalationLevel > 0).length, tone: 'bad' },
           ]}
         />
@@ -89,7 +90,7 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
         <div className="min-w-0 xl:col-span-2">
           {view === 'list' ? (
             <ListPanel
-              title={f.groupKey ? 'Alerts for One Equipment Group' : f.status ? `Alerts: ${titleCase(nice(f.status))}` : 'Unresolved Alerts'}
+              title={f.groupKey ? 'Alerts for One Piece of Equipment' : f.status ? `Alerts: ${titleCase(alertStatusWords(f.status))}` : 'Alerts Needing Attention'}
               count={alerts?.ok ? alerts.data.length : undefined}
               toolbar={
                 <FilterBar
@@ -97,15 +98,15 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
                   active={current}
                   hidden={{ ...sc, severity: f.severity, groupKey: f.groupKey }}
                   fields={[
-                    { name: 'status', label: 'Status', value: f.status, options: opts('Unresolved', STATUSES) },
-                    { name: 'stage', label: 'Stage', value: f.stage, options: opts('All', STAGES) },
-                    { name: 'kind', label: 'Kind', value: f.kind, options: opts('All', KINDS) },
-                    { name: 'assigned', label: 'Assigned', value: f.assigned, options: [{ value: '', label: 'Anyone' }, { value: 'me', label: 'to me or my role' }, { value: 'unassigned', label: 'unassigned' }] },
+                    { name: 'status', label: 'Show', value: f.status, options: opts('Needing attention', STATUSES, alertStatusWords) },
+                    { name: 'stage', label: 'Stage', value: f.stage, options: opts('Any stage', STAGES, stageWords) },
+                    { name: 'kind', label: 'About', value: f.kind, options: opts('Anything', KINDS, alertKindWords) },
+                    { name: 'assigned', label: 'Who', value: f.assigned, options: [{ value: '', label: 'Anyone' }, { value: 'me', label: 'Me or my team' }, { value: 'unassigned', label: 'Nobody yet' }] },
                   ]}
                 />
               }
             >
-              {!alerts?.ok ? (alerts && <div className="p-5"><ApiError result={alerts} what="alerts" /></div>) : alerts.data.length === 0 ? <Empty>No alerts match.</Empty> : (
+              {!alerts?.ok ? (alerts && <div className="p-5"><ApiError result={alerts} what="alerts" /></div>) : alerts.data.length === 0 ? <Empty>Nothing here. No alerts match.</Empty> : (
                 <RowList>
                   {alerts.data.map((a) => (
                     <ConditionRow
@@ -115,24 +116,24 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
                       title={a.title}
                       when={<TimeAgo at={a.createdAt} prefix="raised" />}
                       meta={<Meta parts={[
-                        <Link key="asset" href={`/assets/${a.assetId}`} className="text-brand hover:underline">{assetName.get(a.assetId) ?? 'asset'}</Link>,
-                        a.assignedTo ? `assigned to ${a.assignedTo === session.userId ? 'you' : 'a person'}` : a.assignedRole ? `${nice(a.assignedRole)} queue` : 'unassigned',
+                        <Link key="asset" href={`/assets/${a.assetId}`} className="text-brand hover:underline">{assetName.get(a.assetId) ?? 'equipment'}</Link>,
+                        a.assignedTo ? (a.assignedTo === session.userId ? 'with you' : 'with someone') : a.assignedRole ? `with ${roleWords(a.assignedRole).toLowerCase()}` : 'nobody on it yet',
                         a.resolution && nice(a.resolution),
                       ]} />}
                       status={<>
                         <StageBadge stage={a.stage} />
-                        {a.contextPriority && <Chip tone={priorityTone(a.contextPriority)}>priority {a.contextPriority.toLowerCase()}</Chip>}
+                        {a.contextPriority && <Chip tone={priorityTone(a.contextPriority)}>{priorityWords(a.contextPriority)} priority</Chip>}
                       </>}
                       tags={<>
                         <KindChip kind={a.kind} />
-                        {a.escalationLevel > 0 && <Chip tone="bad">escalation level {a.escalationLevel}</Chip>}
-                        {a.repeatOfAlertId && <Chip tone="warn">repeat: not notified again</Chip>}
-                        {a.anomaly?.confidence && a.anomaly.confidence !== 'HIGH' && <Chip tone={a.anomaly.confidence === 'LOW' ? 'bad' : 'warn'}>{a.anomaly.confidence.toLowerCase()} confidence</Chip>}
-                        {a.anomaly && a.anomaly.occurrence > 1 && <Chip tone="warn">occurrence {a.anomaly.occurrence}</Chip>}
+                        {a.escalationLevel > 0 && <Chip tone="bad">escalated{a.escalationLevel > 1 ? ` ${a.escalationLevel} times` : ''}</Chip>}
+                        {a.repeatOfAlertId && <Chip tone="warn">repeat (no new notification)</Chip>}
+                        {a.anomaly?.confidence && a.anomaly.confidence !== 'HIGH' && <Chip tone={a.anomaly.confidence === 'LOW' ? 'bad' : 'warn'}>{confidenceWords(a.anomaly.confidence).toLowerCase()}</Chip>}
+                        {a.anomaly && a.anomaly.occurrence > 1 && <Chip tone="warn">happened {a.anomaly.occurrence} times</Chip>}
                       </>}
                       action={a.status === 'OPEN' && canAck && (
-                        <ActionForm action={acknowledgeAlert.bind(null, a.id)} submitLabel="Acknowledge" submitClassName={smallGhostCls} className="flex flex-wrap items-center gap-2">
-                          <input name="comment" placeholder="Comment (optional)" aria-label="Acknowledgement comment" className={commentInputCls} />
+                        <ActionForm action={acknowledgeAlert.bind(null, a.id)} submitLabel="Mark as seen" submitClassName={smallGhostCls} className="flex flex-wrap items-center gap-2">
+                          <input name="comment" placeholder="Note (optional)" aria-label="Note" className={commentInputCls} />
                         </ActionForm>
                       )}
                     />
@@ -141,22 +142,22 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
               )}
             </ListPanel>
           ) : (
-            <ListPanel title="Unresolved Alerts by Equipment" count={groups?.ok ? groups.data.length : undefined}>
-              {!groups?.ok ? (groups && <div className="p-5"><ApiError result={groups} what="alert groups" /></div>) : groups.data.length === 0 ? <Empty>No unresolved alerts.</Empty> : (
+            <ListPanel title="Alerts by Equipment" count={groups?.ok ? groups.data.length : undefined}>
+              {!groups?.ok ? (groups && <div className="p-5"><ApiError result={groups} what="alert groups" /></div>) : groups.data.length === 0 ? <Empty>No alerts need attention.</Empty> : (
                 <RowList>
                   {groups.data.map((g) => (
                     <ConditionRow
                       key={g.groupKey}
                       severity={g.highest}
                       href={link({ groupKey: g.groupKey })}
-                      title={`${assetName.get(g.assetId) ?? 'Asset'}${g.componentId ? ' · component' : ''}`}
+                      title={`${assetName.get(g.assetId) ?? 'Equipment'}${g.componentId ? ' (one part)' : ''}`}
                       when={<TimeAgo at={g.oldestAt} prefix="oldest" />}
                       meta={<Meta parts={[
                         `${g.count} alert${g.count === 1 ? '' : 's'}`,
-                        Object.entries(g.bySeverity).map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', '),
+                        Object.entries(g.bySeverity).map(([s, n]) => `${n} ${s === 'CRITICAL' ? 'urgent' : s === 'WARNING' ? 'warning' : 'for information'}`).join(', '),
                       ]} />}
                       status={<>
-                        {g.unacknowledged > 0 && <Chip tone="warn">{g.unacknowledged} not acknowledged</Chip>}
+                        {g.unacknowledged > 0 && <Chip tone="warn">{g.unacknowledged} not seen yet</Chip>}
                         {g.escalated > 0 && <Chip tone="bad">{g.escalated} escalated</Chip>}
                       </>}
                       tags={g.kinds.map((k) => <KindChip key={k} kind={k} />)}
@@ -168,7 +169,7 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
           )}
         </div>
         <ListPanel title="Notifications for You" count={mine.ok ? mine.data.length : undefined}>
-          {!mine.ok ? <div className="p-5"><ApiError result={mine} what="notifications" /></div> : mine.data.length === 0 ? <Empty>Nothing addressed to you or your roles.</Empty> : (
+          {!mine.ok ? <div className="p-5"><ApiError result={mine} what="notifications" /></div> : mine.data.length === 0 ? <Empty>Nothing for you right now.</Empty> : (
             <ul className="divide-y divide-line">
               {mine.data.slice(0, 20).map((n) => (
                 <li key={n.id} className="px-5 py-3 text-sm">
@@ -181,7 +182,7 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
               ))}
             </ul>
           )}
-          <p className="border-t border-line px-5 py-3 text-xs text-muted">Notifications are delivered in this application. No email or SMS channel is connected yet.</p>
+          <p className="border-t border-line px-5 py-3 text-xs text-muted">Notifications show up here in the app. Email and text messages aren’t connected yet.</p>
         </ListPanel>
       </div>
     </>
