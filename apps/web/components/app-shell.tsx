@@ -1,5 +1,5 @@
 'use client';
-import { Activity, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, Cpu, Factory, Wrench, LayoutDashboard, ListChecks, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
+import { Activity, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, Cpu, Factory, Wrench, LayoutDashboard, ListChecks, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
@@ -9,8 +9,7 @@ import { iconButtonCls } from './styles';
 const NAV = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/facilities', label: 'Facilities', icon: Factory, also: ['/assets', '/areas'] },
-  { href: '/condition', label: 'Condition monitoring', icon: Activity },
-  { href: '/alerts', label: 'Alert centre', icon: Bell },
+  { href: '/alerts', label: 'Conditions', icon: Activity, also: ['/condition'] },
   { href: '/recommendations', label: 'Recommendation centre', icon: ListChecks },
   { href: '/work-orders', label: 'Work orders', icon: Wrench },
   { href: '/assurance', label: 'Maintenance assurance', icon: ShieldCheck },

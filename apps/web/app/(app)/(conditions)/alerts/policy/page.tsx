@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { ApiError, Card, Empty, fmtDate, inputCls, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -22,9 +21,9 @@ export default async function AlertPolicyPage() {
   return (
     <>
       <PageHeader
+        hideTitle
         title="Alert notification policy"
         subtitle="Who is told about a condition alert, how often they are reminded, when a repeat is not notified again, and when an unacknowledged alert escalates. These are your organisation's operating choices, not engineering values. Where nothing is set, supervisors, engineers and managers are told once and nothing repeats or escalates by itself."
-        action={<Link href="/alerts" className="text-sm text-brand hover:underline">Alert centre</Link>}
       />
       {!r.ok ? <ApiError result={r} what="policy" /> : (
         <div className="grid gap-6 xl:grid-cols-2">

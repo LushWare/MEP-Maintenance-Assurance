@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Check, Circle } from 'lucide-react';
-import { resolveByMaintenance } from '@/app/(app)/condition/actions';
+import { resolveByMaintenance } from '@/app/(app)/(conditions)/condition/actions';
 import { ActionForm } from '@/components/action-form';
 import { Badge, Card, Chip, Empty, Field, fmtDate, ghostButtonCls, inputCls } from '@/components/ui';
 import { hasRole, type Session } from '@/lib/session';
