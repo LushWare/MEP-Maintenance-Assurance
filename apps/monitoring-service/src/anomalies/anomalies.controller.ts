@@ -20,6 +20,12 @@ const STATUSES = ['ACTIVE', 'ACKNOWLEDGED', 'CLEARED', 'RESOLVED_BY_MAINTENANCE'
 const SEVERITIES = ['INFO', 'WARNING', 'CRITICAL'] as const;
 const pick = <T extends string>(all: readonly T[], v?: string): T | undefined => all.find((x) => x === v);
 
+/** `assetId` is one id or a comma-separated list (e.g. a facility's equipment, at most 500). */
+const assetIdFilter = (v?: string) => {
+  const ids = [...new Set((v ?? '').split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 500);
+  return ids.length === 0 ? {} : ids.length === 1 ? { assetId: ids[0]! } : { assetId: { in: ids } };
+};
+
 @ApiTags('anomalies')
 @ApiBearerAuth()
 @Controller('v1/anomalies')
@@ -29,7 +35,7 @@ export class AnomaliesController {
   /** Open anomalies by default (ACTIVE, ACKNOWLEDGED). `kind=equipment|instrumentation` separates equipment conditions from sensor and communication faults. */
   @Get()
   @ApiQuery({ name: 'status', required: false, enum: STATUSES })
-  @ApiQuery({ name: 'assetId', required: false })
+  @ApiQuery({ name: 'assetId', required: false, description: 'One asset id or a comma-separated list' })
   @ApiQuery({ name: 'category', required: false, enum: ANOMALY_CATEGORIES })
   @ApiQuery({ name: 'detectionMethod', required: false, enum: DETECTION_METHODS })
   @ApiQuery({ name: 'severity', required: false, enum: SEVERITIES })
@@ -56,7 +62,7 @@ export class AnomaliesController {
     return this.prisma.anomaly.findMany({
       where: {
         companyId: p.companyId,
-        ...(assetId ? { assetId } : {}),
+        ...assetIdFilter(assetId),
         status: s ?? { in: ['ACTIVE', 'ACKNOWLEDGED'] },
         ...(c ? { category: c } : kind === 'instrumentation' ? { category: { in: [...INSTRUMENTATION_CATEGORIES] } } : kind === 'equipment' ? { category: { notIn: [...INSTRUMENTATION_CATEGORIES] } } : {}),
         ...(m ? { detectionMethod: m } : {}),

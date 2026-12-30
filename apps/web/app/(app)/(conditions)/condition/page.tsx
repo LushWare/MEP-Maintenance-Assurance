@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
-import { commentInputCls, ConditionRow, FilterBar, ListPanel, Meta, nice, RowList, SeveritySummary, TimeAgo } from '@/components/condition-ui';
+import { commentInputCls, ConditionRow, FilterBar, ListPanel, Meta, nice, RowList, titleCase, ScopeBanner, SeveritySummary, TimeAgo } from '@/components/condition-ui';
 import { ApiError, Badge, Chip, Empty, PageHeader, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
+import { resolveScope, scopedList } from '@/lib/condition-scope';
 import { hasRole, requireSession } from '@/lib/session';
 import { anomalyTitle, isInstrumentation, type Anomaly, type AssetRow } from '@/lib/types';
 import { acknowledge } from './actions';
@@ -19,13 +20,18 @@ export default async function AnomaliesPage(props: PageProps<'/condition'>) {
   const session = await requireSession();
   const sp = await props.searchParams;
   const f = { kind: one(sp.kind), category: one(sp.category), severity: one(sp.severity), status: one(sp.status), confidence: one(sp.confidence), review: one(sp.review) };
-  const qs = (over: Partial<typeof f> = {}) => new URLSearchParams(Object.entries({ ...f, ...over }).filter(([, v]) => v)).toString();
-  const current = qs();
+  const assets = await api<AssetRow[]>('/api/asset/v1/assets');
+  const scope = await resolveScope(sp, assets);
+  const sc = scope?.params ?? {};
+  const link = (over: Partial<typeof f> = {}) => {
+    const q = new URLSearchParams(Object.entries({ ...sc, ...f, ...over }).filter(([, v]) => v)).toString();
+    return q ? `/condition?${q}` : '/condition';
+  };
+  const current = Object.values(f).some(Boolean);
   // Severity tiles count everything else filtered, so they stay meaningful while one severity is picked.
-  const [anomalies, all, assets] = await Promise.all([
-    api<Anomaly[]>(`/api/monitoring/v1/anomalies${current ? `?${current}` : ''}`),
-    f.severity ? api<Anomaly[]>(`/api/monitoring/v1/anomalies${qs({ severity: '' }) ? `?${qs({ severity: '' })}` : ''}`) : null,
-    api<AssetRow[]>('/api/asset/v1/assets'),
+  const [anomalies, all] = await Promise.all([
+    scopedList<Anomaly>('/api/monitoring/v1/anomalies', f, scope),
+    f.severity ? scopedList<Anomaly>('/api/monitoring/v1/anomalies', { ...f, severity: '' }, scope) : null,
   ]);
   const totals = (all ?? anomalies);
   const counts = totals.ok ? totals.data.reduce<Record<string, number>>((m, a) => ({ ...m, [a.severity]: (m[a.severity] ?? 0) + 1 }), {}) : {};
@@ -35,25 +41,26 @@ export default async function AnomaliesPage(props: PageProps<'/condition'>) {
   return (
     <>
       <PageHeader hideTitle title="Anomalies" subtitle="The evidence behind alerts: conditions found by approved rules against approved limits, and sensor or communication faults found in the data itself. Missing data never clears an anomaly." />
+      <ScopeBanner scope={scope} clearHref="/condition" />
       {totals.ok && (
         <SeveritySummary
           counts={counts}
           current={f.severity}
-          hrefFor={(s) => { const q = qs({ severity: s }); return q ? `/condition?${q}` : '/condition'; }}
+          hrefFor={(s) => link({ severity: s })}
           extra={[
-            { label: 'Sensor / communication', value: totals.data.filter(isInstrumentation).length, tone: 'warn' },
+            { label: 'Sensor / Communication', value: totals.data.filter(isInstrumentation).length, tone: 'warn' },
             { label: 'Unreviewed', value: totals.data.filter((a) => !a.reviewOutcome).length, tone: 'neutral' },
           ]}
         />
       )}
       <ListPanel
-        title={f.status ? `Anomalies: ${nice(f.status)}` : 'Open anomalies'}
+        title={f.status ? `Anomalies: ${titleCase(nice(f.status))}` : 'Open Anomalies'}
         count={anomalies.ok ? anomalies.data.length : undefined}
         toolbar={
           <FilterBar
-            clearHref="/condition"
-            active={!!current}
-            hidden={{ severity: f.severity }}
+            clearHref={link({ kind: '', category: '', severity: '', status: '', confidence: '', review: '' })}
+            active={current}
+            hidden={{ ...sc, severity: f.severity }}
             fields={[
               { name: 'status', label: 'Status', value: f.status, options: opts('Open', STATUSES) },
               { name: 'kind', label: 'Kind', value: f.kind, options: [{ value: '', label: 'All' }, { value: 'equipment', label: 'equipment condition' }, { value: 'instrumentation', label: 'sensor / communication' }] },

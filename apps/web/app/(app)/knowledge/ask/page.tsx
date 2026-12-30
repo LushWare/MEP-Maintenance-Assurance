@@ -4,7 +4,7 @@ import { Card, Empty, fmtDate, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 
-export const metadata = { title: 'Ask engineering knowledge' };
+export const metadata = { title: 'Ask Engineering Knowledge' };
 
 interface AnswerLog { id: string; question: string; mode: string; model: string | null; answered: boolean; askedBy: string; createdAt: string; fallbackReason: string | null }
 
@@ -22,13 +22,13 @@ export default async function AskPage() {
     <>
       <PageHeader
         hideTitle
-        title="Ask engineering knowledge"
+        title="Ask Engineering Knowledge"
         subtitle="Ask in plain words. The answer comes only from approved knowledge items and approved documents, and every statement links to the passage it rests on. When nothing approved covers the question, nothing is answered."
       />
       <KnowledgeTabs active="/knowledge/ask" />
       <AskKnowledge equipmentTypes={EQUIPMENT_TYPES} />
 
-      <Card className="mt-6" title={engineer ? 'Recent questions (everyone)' : 'Your recent questions'}>
+      <Card className="mt-6" title={engineer ? 'Recent Questions (Everyone)' : 'Your Recent Questions'}>
         {!history.ok ? <p className="text-sm text-bad">{history.message}</p> : history.data.length === 0 ? <Empty>No questions yet.</Empty> : (
           <Table head={['Asked', 'Question', 'Answer', ...(engineer ? ['By'] : [])]}>
             {history.data.map((h) => (

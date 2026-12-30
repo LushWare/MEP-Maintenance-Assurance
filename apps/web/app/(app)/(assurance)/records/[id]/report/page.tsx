@@ -8,7 +8,7 @@ import type { Criterion } from '@/lib/inspection-types';
 import { hasRole, requireSession } from '@/lib/session';
 import { issueReport } from '../actions';
 
-export const metadata = { title: 'Verification report' };
+export const metadata = { title: 'Verification Report' };
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 
@@ -89,7 +89,7 @@ export default async function ReportPage(props: PageProps<'/records/[id]/report'
     <>
       <div className="print:hidden">
         <PageHeader
-          title={`Verification report · ${d.record.recordNumber}`}
+          title={`Verification Report · ${d.record.recordNumber}`}
           subtitle={<><Link className="underline" href={`/records/${id}`}>Back to the record</Link>. This preview is built from the stored record now. Issuing stores these exact bytes as an immutable file and writes its SHA-256 to the record history.</>}
           action={<div className="flex flex-wrap gap-2"><PrintButton />{canIssue && <ActionForm action={issueReport.bind(null, id)} submitLabel="Issue report" />}</div>}
         />

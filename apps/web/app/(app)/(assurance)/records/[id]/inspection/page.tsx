@@ -37,7 +37,7 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
     return (
       <>
         {header}
-        <Card title="Not started">
+        <Card title="Not Started">
           {rec.executionStatus === 'NOT_STARTED' && fieldRole ? (
             <ActionForm action={startInspection.bind(null, id)} submitLabel="Start inspection" className="space-y-3">
               <p className="text-sm text-soft">
@@ -91,7 +91,7 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
         />
 
         <aside className="space-y-6">
-          <Card title="Before you submit">
+          <Card title="Before You Submit">
             {proc && (proc.missingSteps.length || proc.missingEvidence.length) ? (
               <div className="space-y-3 text-sm">
                 {proc.missingSteps.length > 0 && (
@@ -152,7 +152,7 @@ export default async function InspectionPage(props: PageProps<'/records/[id]/ins
             )}
           </Card>
 
-          <Card title="Asset configuration">
+          <Card title="Asset Configuration">
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
               {Object.entries(ins.configuration).map(([k, val]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd>{val}</dd></div>)}
             </dl>

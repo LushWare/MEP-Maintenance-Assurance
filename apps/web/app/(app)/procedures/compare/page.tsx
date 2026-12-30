@@ -4,7 +4,7 @@ import { ApiError, Card, Empty, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { requireSession } from '@/lib/session';
 
-export const metadata = { title: 'Compare procedure versions' };
+export const metadata = { title: 'Compare Procedure Versions' };
 
 interface FieldChange { path: string; before: unknown; after: unknown }
 interface ItemDiff { key: string; title: string; change: 'ADDED' | 'REMOVED' | 'CHANGED' | 'MOVED'; fields?: FieldChange[]; section?: string }
@@ -27,14 +27,14 @@ export default async function ComparePage(props: PageProps<'/procedures/compare'
 
   return (
     <>
-      <PageHeader hideTitle title="Compare procedure versions" />
+      <PageHeader hideTitle title="Compare Procedure Versions" />
       <div className="mb-6 flex flex-wrap items-center gap-2 text-sm">From {label(a)} <span className="text-muted">→</span> to {label(b)}
         <Link href={`/procedures/compare?from=${b.id}&to=${a.id}`} className="ml-4 text-xs text-brand hover:underline">swap</Link>
       </div>
       {diff.identical ? <Card><Empty>The two versions have the same content.</Empty></Card> : (
         <div className="space-y-6">
           {diff.fields.length > 0 && (
-            <Card title={`Procedure fields (${diff.fields.length})`}>
+            <Card title={`Procedure Fields (${diff.fields.length})`}>
               <Changes fields={diff.fields} />
             </Card>
           )}

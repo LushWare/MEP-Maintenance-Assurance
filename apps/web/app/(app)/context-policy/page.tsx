@@ -2,9 +2,9 @@ import { ActionForm } from '@/components/action-form';
 import { ApiError, Badge, Card, Empty, fmtDate, inputCls, PageHeader, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
-import { decideContextPolicy, proposeContextPolicy } from '../assurance/actions';
+import { decideContextPolicy, proposeContextPolicy } from '@/app/(app)/(assurance)/assurance/actions';
 
-export const metadata = { title: 'Context priority policy' };
+export const metadata = { title: 'Context Priority Policy' };
 
 interface Policy { id: string; version: number; document: Record<string, unknown>; changeNote: string; status: string; proposedBy: string; proposedAt: string; decidedBy: string | null; decidedAt: string | null; decisionComment: string | null }
 
@@ -16,16 +16,16 @@ export default async function ContextPolicyPage() {
   return (
     <>
       <PageHeader
-        title="Context priority policy"
+        title="Context Priority Policy"
         subtitle="How the operational impact of a condition (which areas it affects, how critical they are, whether they are in use) adjusts alert and work priority. Technical severity never changes. A CRITICAL condition is never below HIGH and never lowered because an area is empty; safety- and compliance-critical areas are never lowered. Without an approved policy, priority follows severity only."
       />
       {!r.ok ? <ApiError result={r} what="context policy" /> : (
         <div className="grid gap-6 xl:grid-cols-2">
-          <Card title={active ? `In force: version ${active.version}` : 'No approved policy: priority from severity only'}>
+          <Card title={active ? `In Force: Version ${active.version}` : 'No Approved Policy: Priority from Severity Only'}>
             {active ? <pre className="overflow-x-auto rounded bg-inset p-2 text-xs">{JSON.stringify(active.document, null, 2)}</pre> : <p className="text-sm text-soft">INFO → LOW, WARNING → MEDIUM, CRITICAL → HIGH.</p>}
           </Card>
           {canEdit ? (
-            <Card title="Propose a version">
+            <Card title="Propose a Version">
               <p className="mb-2 text-xs text-muted">
                 Fields: matrix (severity × impact NONE/LOW/MODERATE/HIGH/SEVERE → ROUTINE…EMERGENCY), raiseWhenNoBackup, lowerWhenInactive, complianceMinimum, unknownScheduleIsOperational (default true).
                 Impact comes from each affected area&apos;s assessed criticality.

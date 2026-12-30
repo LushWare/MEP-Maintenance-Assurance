@@ -6,7 +6,7 @@ import { ApiError, Card, Empty, Field, ghostButtonCls, inputCls, PageHeader, Tab
 import { api } from '@/lib/api';
 import { requireSession } from '@/lib/session';
 
-export const metadata = { title: 'Knowledge search' };
+export const metadata = { title: 'Knowledge Search' };
 
 interface ItemHit {
   id: string; knowledgeKey: string; version: number; title: string; summary: string | null; category: string; status: string; scope: string;
@@ -51,7 +51,7 @@ export default async function KnowledgeSearchPage(props: PageProps<'/knowledge/s
 
   return (
     <>
-      <PageHeader hideTitle title="Knowledge search" subtitle="Find what is known about a piece of equipment, a component, a parameter or a failure mode. Approved knowledge comes first and is the only authority; drafts are shown only when you ask, and are marked." />
+      <PageHeader hideTitle title="Knowledge Search" subtitle="Find what is known about a piece of equipment, a component, a parameter or a failure mode. Approved knowledge comes first and is the only authority; drafts are shown only when you ask, and are marked." />
       <KnowledgeTabs active="/knowledge/search" />
 
       <Card title="Search" icon={Search} className="mb-6">
@@ -129,7 +129,7 @@ function ContextView({ c }: { c: ContextResult }) {
       )}
 
       <div className="mb-6 grid gap-6 xl:grid-cols-3">
-        <Card title="Approved knowledge" className="xl:col-span-2">
+        <Card title="Approved Knowledge" className="xl:col-span-2">
           {categories.length === 0 ? <Empty>No approved knowledge for this context.</Empty> : categories.map((k) => (
             <section key={k} className="mb-4 last:mb-0">
               <h3 className="mb-2 text-sm font-semibold">{categoryLabel(k)}</h3>
@@ -137,7 +137,7 @@ function ContextView({ c }: { c: ContextResult }) {
             </section>
           ))}
         </Card>
-        <Card title="Approved documents" icon={FileText}>
+        <Card title="Approved Documents" icon={FileText}>
           {c.documents.length === 0 ? <Empty>None associated with this equipment.</Empty> : (
             <ul className="grid gap-2 text-sm">
               {c.documents.map((d) => (
@@ -168,7 +168,7 @@ function ContextView({ c }: { c: ContextResult }) {
       </Card>
 
       {c.drafts.length > 0 && (
-        <Card title={`Not approved: drafts and items under review (${c.drafts.length})`}>
+        <Card title={`Not Approved: Drafts and Items Under Review (${c.drafts.length})`}>
           <p className="mb-3 text-sm text-warn">For research only. These must not be used as engineering requirements.</p>
           <ul className="grid gap-2">{c.drafts.map((i) => <ContextRow key={i.id} i={i} />)}</ul>
         </Card>

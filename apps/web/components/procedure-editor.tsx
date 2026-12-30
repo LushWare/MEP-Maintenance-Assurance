@@ -142,7 +142,7 @@ export function ProcedureEditor({
             <F label="Permits required" hint="One per line"><textarea className={inputCls} rows={3} value={lines(doc.safety.permitsRequired)} onChange={(e) => update((d) => { d.safety.permitsRequired = toLines(e.target.value); })} /></F>
           </div>
           <div>
-            <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold">Tools and instruments</h3>
+            <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold">Tools and Instruments</h3>
               <button type="button" className={smallGhostCls} onClick={() => update((d) => { d.tools.push({ key: nextKey('tool', d.tools.map((t) => t.key)), label: '', calibrationRequired: false }); })}><Plus className="h-3.5 w-3.5" /> Tool</button></div>
             <div className="space-y-2">
               {doc.tools.map((t, i) => (

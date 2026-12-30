@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { archiveDocument, decideDocument, submitDocument, updateDocument, uploadVersion, withdrawVersion } from '../../actions';
 
-export const metadata = { title: 'Engineering document' };
+export const metadata = { title: 'Engineering Document' };
 
 interface Version {
   id: string; versionNo: number; status: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string; extractionStatus: string; extractionNote: string | null;
@@ -100,7 +100,7 @@ export default async function DocumentPage(props: PageProps<'/knowledge/document
         </Card>
       </div>
 
-      <Card title={`File versions (${d.versions.length})`} icon={FileText} className="mb-6">
+      <Card title={`File Versions (${d.versions.length})`} icon={FileText} className="mb-6">
         {d.versions.length === 0 ? <Empty>No file uploaded. A document can be approved as a record only, but a file makes it searchable.</Empty> : (
           <div className="grid gap-4">
             {d.versions.map((v) => (
@@ -154,7 +154,7 @@ export default async function DocumentPage(props: PageProps<'/knowledge/document
             </Table>
           )}
         </Card>
-        <Card title="Decisions and audit trail" icon={History}>
+        <Card title="Decisions and Audit Trail" icon={History}>
           {d.approvals.length === 0 && d.history.length === 0 ? <Empty>No recorded changes.</Empty> : (
             <ol className="grid gap-2 text-sm">
               {d.approvals.map((a) => (
@@ -173,7 +173,7 @@ export default async function DocumentPage(props: PageProps<'/knowledge/document
       </div>
 
       {engineer && w.editable && (
-        <Card title="Edit details">
+        <Card title="Edit Details">
           <ActionForm action={updateDocument.bind(null, d.id)} submitLabel="Save" className="grid gap-3 lg:grid-cols-3">
             <Field label="Title"><input name="title" defaultValue={d.title} required minLength={3} className={inputCls} /></Field>
             <Field label="Kind"><select name="kind" defaultValue={d.kind} className={inputCls}>{KINDS.map((k) => <option key={k} value={k}>{nice(k)}</option>)}</select></Field>

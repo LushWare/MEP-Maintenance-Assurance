@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { ApiError, Card, Empty, fmtDate, inputCls, PageHeader } from '@/components/ui';
 import { niceLabel } from '@/components/recommendation-ui';
@@ -7,7 +6,7 @@ import { hasRole, requireSession } from '@/lib/session';
 import type { RecommendationPolicyVersion } from '@/lib/types';
 import { saveRecommendationPolicy } from '../actions';
 
-export const metadata = { title: 'Recommendation policy' };
+export const metadata = { title: 'Recommendation Policy' };
 
 const DEFAULTS: [string, string][] = [
   ['outcomeBySeverity', 'INFO → continue monitoring, WARNING → planned maintenance, CRITICAL → urgent maintenance (condition anomalies; schedule rules always plan maintenance, event rules ask for an inspection)'],
@@ -29,20 +28,19 @@ export default async function RecommendationPolicyPage() {
   return (
     <>
       <PageHeader
-        title="Recommendation policy"
+        title="Recommendation Policy"
         subtitle="How the engine turns a condition into a recommended outcome, priority and timeframe, and whether anything is approved without a person. These are your organisation's choices, not engineering values: limits and thresholds stay in approved rules, limit sets and settings."
-        action={<Link href="/recommendations" className="text-sm text-brand hover:underline">Recommendation centre</Link>}
       />
       {!r.ok ? <ApiError result={r} what="policy" /> : (
         <div className="grid gap-6 xl:grid-cols-2">
-          <Card title={active ? `In force: version ${active.version}` : 'No policy set: defaults apply'}>
+          <Card title={active ? `In Force: Version ${active.version}` : 'No Policy Set: Defaults Apply'}>
             {active ? <pre className="overflow-x-auto rounded bg-inset p-2 text-xs">{JSON.stringify(active.document, null, 2)}</pre> : null}
             <div className="mt-3 text-sm font-medium">Defaults for anything not set</div>
             <ul className="mt-1 space-y-1 text-sm text-soft">{DEFAULTS.map(([k, v]) => <li key={k}><span className="font-mono text-xs">{k}</span>: {v}</li>)}</ul>
             {active && <p className="mt-3 text-xs text-muted">Set {fmtDate(active.createdAt)}: {active.changeNote}</p>}
           </Card>
           {canEdit ? (
-            <Card title="Save a new version">
+            <Card title="Save a New Version">
               <p className="mb-2 text-xs text-muted">
                 JSON with any of the fields on the left. Outcomes: {['CONTINUE_MONITORING', 'MANUAL_INSPECTION', 'PLANNED_MAINTENANCE', 'URGENT_MAINTENANCE', 'ENGINEERING_REVIEW'].map(niceLabel).join(', ')} (upper case with underscores).
                 Timeframes are whole seconds per priority (ROUTINE … EMERGENCY), at least 60, and a more urgent priority cannot allow longer. A new version applies to recommendations proposed from then on.

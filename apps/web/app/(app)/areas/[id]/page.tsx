@@ -50,7 +50,7 @@ export default async function AreaPage(props: PageProps<'/areas/[id]'>) {
       </div>
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <Card title="Equipment serving the area">
+          <Card title="Equipment Serving the Area">
             {a.servedBy.length === 0 && indirectlyServedBy.length === 0 ? <Empty>No equipment is linked to this area. Link it from the equipment&apos;s context page.</Empty> : (
               <Table head={['Equipment', 'Service', 'Role', 'Status']}>
                 {a.servedBy.map((s) => (
@@ -63,7 +63,7 @@ export default async function AreaPage(props: PageProps<'/areas/[id]'>) {
             )}
           </Card>
 
-          <Card title="Environmental requirements">
+          <Card title="Environmental Requirements">
             <p className="mb-3 text-xs text-muted">Approved conditions the area must be kept within, each from a cited source (client specification, standard, regulation, product data). Proposed by one HVAC engineer, approved by another. Nothing is assumed.</p>
             {a.environmental.length === 0 ? <Empty>No requirement recorded.</Empty> : (
               <Table head={['Parameter', 'Requirement', 'When', 'Version', 'Status', '']}>
@@ -105,7 +105,7 @@ export default async function AreaPage(props: PageProps<'/areas/[id]'>) {
             )}
           </Card>
 
-          <Card title="Area readings">
+          <Card title="Area Readings">
             {readings.length === 0 ? <Empty>No readings yet.</Empty> : (
               <Table head={['When', 'Parameter', 'Value', 'Quality', 'Source', 'Record']}>
                 {readings.slice(0, 30).map((m) => <tr key={m.id}><Td className="text-xs">{fmtDate(m.measuredAt)}</Td><Td>{m.parameterKey}</Td><Td>{m.value} {m.unit}</Td><Td><Badge status={m.quality} /></Td><Td>{nice(m.source)}</Td><Td>{m.assuranceRecordId ? <Link href={`/records/${m.assuranceRecordId}/outcome`} className="text-brand hover:underline">record</Link> : '—'}</Td></tr>)}
@@ -125,12 +125,12 @@ export default async function AreaPage(props: PageProps<'/areas/[id]'>) {
           </Card>
         </div>
         <div className="space-y-6">
-          <Card title="Area schedules">
+          <Card title="Area Schedules">
             <ScheduleList schedules={a.schedules} back={`/areas/${id}`} canEdit={scheduler} />
             {scheduler && <details className="mt-3"><summary className="cursor-pointer text-sm text-brand">Add a schedule for this area</summary><div className="mt-2"><ScheduleForm owner={{ kind: 'areaId', id }} back={`/areas/${id}`} /></div></details>}
           </Card>
           {hasRole(session, 'HVAC_ENGINEER', 'FACILITY_MANAGER') && (
-            <Card title="Assess criticality">
+            <Card title="Assess Criticality">
               <ActionForm action={assessCriticality.bind(null, id)} submitLabel="Record assessment" className="space-y-2" submitClassName={smallGhostCls}>
                 <select name="criticality" defaultValue={a.criticality ?? 'MEDIUM'} className={inputCls}>{['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].map((c) => <option key={c}>{c}</option>)}</select>
                 <textarea name="rationale" required minLength={10} rows={2} placeholder="Rationale: what depends on this area" className={`${inputCls} w-full`} />
@@ -139,7 +139,7 @@ export default async function AreaPage(props: PageProps<'/areas/[id]'>) {
             </Card>
           )}
           {editor && (
-            <Card title="Area profile">
+            <Card title="Area Profile">
               <ActionForm action={updateArea.bind(null, id)} submitLabel="Save" className="space-y-2" submitClassName={smallGhostCls}>
                 <Field label="Name"><input name="name" defaultValue={a.name} className={inputCls} /></Field>
                 <Field label="Purpose"><input name="operationalPurpose" defaultValue={a.operationalPurpose ?? ''} className={inputCls} /></Field>

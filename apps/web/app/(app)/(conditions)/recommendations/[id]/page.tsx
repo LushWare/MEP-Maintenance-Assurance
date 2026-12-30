@@ -92,7 +92,7 @@ export default async function RecommendationPage(props: PageProps<'/recommendati
             {rec.confidence && <Chip>{niceLabel(rec.confidence)} confidence</Chip>}
             <Link href={`/assets/${rec.assetId}`} className="text-brand hover:underline">equipment</Link>
             {rec.anomalyId && <Link href={`/condition/anomalies/${rec.anomalyId}`} className="text-brand hover:underline">anomaly</Link>}
-            <Link href="/recommendations" className="text-brand hover:underline">recommendation centre</Link>
+            <Link href="/recommendations" className="text-brand hover:underline">all recommendations</Link>
           </span>
         }
       />
@@ -155,7 +155,7 @@ export default async function RecommendationPage(props: PageProps<'/recommendati
           <Card className="xl:col-span-2"><Empty>This recommendation was proposed before bases were recorded.</Empty><p className="mt-2 whitespace-pre-line text-sm text-soft">{rec.explanation}</p></Card>
         ) : (
           <>
-            <Card title="Identified condition and evidence">
+            <Card title="Identified Condition and Evidence">
               {instrumentation && <p className="mb-2 rounded bg-raised p-2 text-sm">A sensor or communication fault: the equipment&apos;s condition for this parameter is unknown, not abnormal. The recommended work is on the instrument.</p>}
               <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-sm">
                 {b.trigger.ruleKey && <><dt className="text-muted">Rule</dt><dd><span className="font-mono text-xs">{b.trigger.ruleKey}</span>{b.trigger.ruleVersion ? ` v${b.trigger.ruleVersion}` : ''}{b.trigger.ruleName ? ` · ${b.trigger.ruleName}` : ''}</dd></>}
@@ -172,7 +172,7 @@ export default async function RecommendationPage(props: PageProps<'/recommendati
               </details>
             </Card>
 
-            <Card title="Recommended action">
+            <Card title="Recommended Action">
               <p className="text-sm font-medium"><OutcomeChip outcome={rec.outcome} /> <PathChip path={rec.path} /></p>
               {b.condition?.recommendedAction && <p className="mt-2 text-sm">{b.condition.recommendedAction}</p>}
               <Reasons items={b.engine?.outcomeReasons ?? [rec.explanation]} />
@@ -184,7 +184,7 @@ export default async function RecommendationPage(props: PageProps<'/recommendati
               )}
             </Card>
 
-            <Card title="Possible causes (engineering interpretation)">
+            <Card title="Possible Causes (Engineering Interpretation)">
               {!b.condition || b.condition.possibleCauses.length === 0 ? <Empty>{instrumentation ? 'Not applicable to an instrument fault.' : 'No failure mode in the knowledge base matches this condition.'}</Empty> : (
                 <ul className="space-y-2 text-sm">
                   {b.condition.possibleCauses.map((c) => (
@@ -201,14 +201,14 @@ export default async function RecommendationPage(props: PageProps<'/recommendati
               <p className="mt-2 text-xs text-muted">Possibilities from the failure-mode knowledge, never a diagnosis. Unapproved entries are listed as gaps.</p>
             </Card>
 
-            <Card title="Priority and timeframe">
+            <Card title="Priority and Timeframe">
               <p className="text-sm"><PriorityChip priority={rec.priority} />{b.priority.priority !== rec.priority ? <span className="text-xs text-muted"> (engine proposed {niceLabel(b.priority.priority)})</span> : null}</p>
               <Reasons items={b.priority.reasons} />
               {b.engine && <p className="mt-2 text-sm text-soft">{b.engine.timeframe.reason}</p>}
               {b.engine?.redundancy && <p className="mt-2 text-xs text-muted">Redundancy: {niceLabel(b.engine.redundancy.status)}</p>}
             </Card>
 
-            <Card title="Relevant procedure">
+            <Card title="Relevant Procedure">
               {b.requirement ? (
                 <>
                   <p className="text-sm"><span className="font-mono text-xs">{b.requirement.key}</span> v{b.requirement.version} <Badge status={b.requirement.status} /> {b.requirement.title}</p>
@@ -226,7 +226,7 @@ export default async function RecommendationPage(props: PageProps<'/recommendati
               )}
             </Card>
 
-            <Card title="Required measurements, evidence and verification">
+            <Card title="Required Measurements, Evidence and Verification">
               {!b.procedure ? <Empty>Named by the procedure once a requirement is linked.</Empty> : (
                 <>
                   <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-sm">
@@ -245,7 +245,7 @@ export default async function RecommendationPage(props: PageProps<'/recommendati
               )}
             </Card>
 
-            <Card title="Basis integrity and gaps" className="xl:col-span-2">
+            <Card title="Basis Integrity and Gaps" className="xl:col-span-2">
               <p className="text-sm">
                 {rec.basisIntact ? <Badge status="APPROVED" label="hash verified" /> : <Badge status="REJECTED" label="hash mismatch" />}{' '}
                 <span className="font-mono text-xs text-muted">sha256 {rec.basisSha256}</span> <span className="text-xs text-muted">{b.schema}</span>

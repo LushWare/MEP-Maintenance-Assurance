@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { adoptItem, createItem } from './actions';
 
-export const metadata = { title: 'Engineering knowledge' };
+export const metadata = { title: 'Engineering Knowledge' };
 
 export interface KnowledgeRow {
   id: string; knowledgeKey: string; version: number; category: string; title: string; summary: string | null; status: string; scope: 'TENANT' | 'PLATFORM';
@@ -35,17 +35,17 @@ export default async function KnowledgePage(props: PageProps<'/knowledge'>) {
     <>
       <PageHeader
         hideTitle
-        title="Engineering knowledge"
+        title="Engineering Knowledge"
         subtitle="Structured knowledge about equipment, components, parameters, failure mechanisms, maintenance and operation. Only approved knowledge, backed by approved source documents, is authoritative."
       />
       <KnowledgeTabs active="/knowledge" />
 
       {overview.ok && (
         <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Approved items" value={count((g) => g.status === 'APPROVED')} icon={CheckCircle2} tone="ok" note="Authoritative in your organisation" href="/knowledge?status=APPROVED&scope=TENANT" />
-          <StatCard label="Under review" value={overview.data.itemsInReview} icon={Clock} tone="warn" note="Waiting for a second engineer" href="/knowledge?status=IN_REVIEW&scope=TENANT" />
+          <StatCard label="Approved Items" value={count((g) => g.status === 'APPROVED')} icon={CheckCircle2} tone="ok" note="Authoritative in your organisation" href="/knowledge?status=APPROVED&scope=TENANT" />
+          <StatCard label="Under Review" value={overview.data.itemsInReview} icon={Clock} tone="warn" note="Waiting for a second engineer" href="/knowledge?status=IN_REVIEW&scope=TENANT" />
           <StatCard label="Drafts" value={count((g) => g.status === 'DRAFT' || g.status === 'REJECTED')} icon={Layers} tone="neutral" note={`${overview.data.platformItems} illustrative platform items available`} href="/knowledge?status=DRAFT&scope=TENANT" />
-          <StatCard label="Approved documents" value={docsApproved} icon={FileText} tone="brand" note="Sources knowledge can rest on" href="/knowledge/documents?status=APPROVED" />
+          <StatCard label="Approved Documents" value={docsApproved} icon={FileText} tone="brand" note="Sources knowledge can rest on" href="/knowledge/documents?status=APPROVED" />
         </div>
       )}
 
@@ -105,7 +105,7 @@ export default async function KnowledgePage(props: PageProps<'/knowledge'>) {
       </Card>
 
       {items.ok && platform.length > 0 && (
-        <Card title={`Platform knowledge to adopt (${platform.length})`} className="mb-6">
+        <Card title={`Platform Knowledge to Adopt (${platform.length})`} className="mb-6">
           <p className="mb-4 text-sm text-muted">
             Illustrative drafts shipped with the platform for AHUs and chilled-water pumps. They cite no sources and contain no limits. Adopt one to make it your own draft, cite your documents, and have a second engineer approve it.
           </p>
@@ -126,7 +126,7 @@ export default async function KnowledgePage(props: PageProps<'/knowledge'>) {
       )}
 
       {engineer && (
-        <Card title="New knowledge item">
+        <Card title="New Knowledge Item">
           <ActionForm action={createItem} submitLabel="Create draft" className="grid gap-3 lg:grid-cols-2">
             <Field label="Key" hint="Upper case, dotted, e.g. AHU.FM.FILTER_LOADING"><input name="knowledgeKey" required className={inputCls} placeholder="AHU.FM.FILTER_LOADING" /></Field>
             <Field label="Category">

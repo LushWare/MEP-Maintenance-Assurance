@@ -1,4 +1,4 @@
-import { AlertOctagon, AlertTriangle, Info, type LucideIcon } from 'lucide-react';
+import { Activity, AlertOctagon, AlertTriangle, ChevronRight, Factory, Gauge, Info, ListChecks, X, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ghostButtonCls, inputCls } from './styles';
@@ -9,28 +9,39 @@ const SEVERITY: Record<string, { rail: string; tile: string; icon: LucideIcon; l
   CRITICAL: { rail: 'bg-bad', tile: 'bg-bad/15 text-bad', icon: AlertOctagon, label: 'Critical' },
   WARNING: { rail: 'bg-warn', tile: 'bg-warn/15 text-warn', icon: AlertTriangle, label: 'Warning' },
   INFO: { rail: 'bg-info', tile: 'bg-info/15 text-info', icon: Info, label: 'Info' },
+  // Recommendation priorities use the same visual scale.
+  EMERGENCY: { rail: 'bg-bad', tile: 'bg-bad/15 text-bad', icon: AlertOctagon, label: 'Emergency' },
+  HIGH: { rail: 'bg-warn', tile: 'bg-warn/15 text-warn', icon: AlertTriangle, label: 'High' },
+  MEDIUM: { rail: 'bg-info', tile: 'bg-info/15 text-info', icon: Info, label: 'Medium' },
+  LOW: { rail: 'bg-line-strong', tile: 'bg-raised text-muted', icon: Info, label: 'Low' },
+  ROUTINE: { rail: 'bg-line-strong', tile: 'bg-raised text-muted', icon: Info, label: 'Routine' },
 };
 const sev = (s: string) => SEVERITY[s] ?? { rail: 'bg-line-strong', tile: 'bg-raised text-muted', icon: Info, label: s.toLowerCase() };
 
 export const nice = (v: string) => v.replaceAll('_', ' ').toLowerCase();
 
-/** "5 min ago", "3 h ago", "2 d ago"; the exact time goes in the title attribute. */
+const SMALL_WORDS = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'at', 'by', 'with', 'from', 'as']);
+/** Title Case for headings built from status values ("resolved by maintenance" → "Resolved by Maintenance"). */
+export const titleCase = (v: string) => v.split(' ').map((w, i, all) => (i > 0 && i < all.length - 1 && SMALL_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+
+/** "5 min ago", "3 h ago", "in 2 d" (future, e.g. a due date); the exact time goes in the title attribute. */
 export function ago(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 86400 * 30) return `${Math.floor(s / 86400)} d ago`;
-  return new Date(iso).toLocaleDateString();
+  const diff = (Date.now() - Date.parse(iso)) / 1000;
+  const s = Math.abs(diff);
+  const span = s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} d`;
+  if (s < 60) return diff >= 0 ? 'just now' : 'in under a minute';
+  if (s >= 86400 * 30) return new Date(iso).toLocaleDateString();
+  return diff >= 0 ? `${span} ago` : `in ${span}`;
 }
 
 export function TimeAgo({ at, prefix }: { at: string | null | undefined; prefix?: string }) {
   return <time dateTime={at ?? undefined} title={at ? new Date(at).toLocaleString() : undefined}>{prefix ? `${prefix} ` : ''}{ago(at)}</time>;
 }
 
-/** Severity totals as tiles; each links to the list filtered on that severity (click again to clear). */
-export function SeveritySummary({ counts, current, hrefFor, extra = [] }: {
+/** Severity (or priority) totals as tiles; each links to the list filtered on that level (click again to clear). */
+export function SeveritySummary({ counts, current, hrefFor, extra = [], levels = ['CRITICAL', 'WARNING', 'INFO'] }: {
+  levels?: string[];
   counts: Record<string, number>;
   current: string;
   hrefFor: (severity: string) => string;
@@ -38,7 +49,7 @@ export function SeveritySummary({ counts, current, hrefFor, extra = [] }: {
 }) {
   return (
     <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      {['CRITICAL', 'WARNING', 'INFO'].map((s) => {
+      {levels.map((s) => {
         const { tile, icon: Icon, label } = sev(s);
         const active = current === s;
         return (
@@ -159,3 +170,64 @@ export function Meta({ parts }: { parts: ReactNode[] }) {
 }
 
 export const commentInputCls = 'min-w-0 flex-1 rounded-lg border border-line bg-inset px-2.5 py-1.5 text-sm text-ink placeholder:text-subtle focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 sm:max-w-xs';
+
+const withParams = (path: string, params: Record<string, string>) => {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+  return q ? `${path}?${q}` : path;
+};
+
+/** Count from a list call: "—" when it failed, "200+" at the API's page size. */
+const countOf = (r: { ok: true; data: unknown[] } | { ok: false }) => (!r.ok ? '—' : r.data.length >= 200 ? '200+' : String(r.data.length));
+
+/**
+ * Buttons from a facility or equipment profile to its alerts, anomalies and recommendations in the
+ * Conditions section, each with the open count. `params` is the scope (assetId or facilityId).
+ */
+export function RelatedConditionLinks({ params, alerts, anomalies, recommendations, className = '' }: {
+  params: Record<string, string>;
+  alerts: { ok: true; data: { severity: string; status: string }[] } | { ok: false };
+  anomalies: { ok: true; data: { severity: string }[] } | { ok: false };
+  recommendations: { ok: true; data: { priority: string }[] } | { ok: false };
+  className?: string;
+}) {
+  const worst = (r: typeof alerts | typeof anomalies) => (!r.ok ? '' : r.data.some((x) => x.severity === 'CRITICAL') ? 'CRITICAL' : r.data.some((x) => x.severity === 'WARNING') ? 'WARNING' : r.data.length ? 'INFO' : '');
+  const recWorst = !recommendations.ok ? '' : recommendations.data.some((x) => x.priority === 'EMERGENCY') ? 'CRITICAL' : recommendations.data.some((x) => x.priority === 'HIGH') ? 'WARNING' : recommendations.data.length ? 'INFO' : '';
+  const items = [
+    { label: 'Alerts', note: 'unresolved', href: withParams('/alerts', params), count: countOf(alerts), level: worst(alerts), icon: AlertTriangle },
+    { label: 'Anomalies', note: 'open', href: withParams('/condition', params), count: countOf(anomalies), level: worst(anomalies), icon: Activity },
+    { label: 'Recommendations', note: 'awaiting decision', href: withParams('/recommendations', params), count: countOf(recommendations), level: recWorst, icon: ListChecks },
+  ];
+  return (
+    <nav aria-label="Related conditions" className={`grid gap-3 sm:grid-cols-3 ${className}`}>
+      {items.map(({ label, note, href, count, level, icon: Icon }) => {
+        const tone = level ? sev(level).tile : 'bg-raised text-muted';
+        return (
+          <Link key={label} href={href} className="group flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-[var(--shadow-card)] transition-colors hover:border-brand/50">
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon aria-hidden className="h-4 w-4" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium group-hover:text-brand">{label}</span>
+              <span className="block text-xs text-muted">{count} {note}</span>
+            </span>
+            <ChevronRight aria-hidden className="h-4 w-4 text-subtle group-hover:text-brand" />
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Shown above a Conditions list that is limited to one asset or one facility. */
+export function ScopeBanner({ scope, clearHref }: { scope: { kind: 'asset' | 'facility'; label: string; href: string; assetIds: string[] } | null; clearHref: string }) {
+  if (!scope) return null;
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand/30 bg-brand/5 px-4 py-3 text-sm">
+      <span className="flex flex-wrap items-center gap-2">
+        {scope.kind === 'facility' ? <Factory aria-hidden className="h-4 w-4 text-brand" /> : <Gauge aria-hidden className="h-4 w-4 text-brand" />}
+        <span className="text-muted">Showing {scope.kind === 'facility' ? 'facility' : 'equipment'}</span>
+        <Link href={scope.href} className="font-medium text-brand hover:underline">{scope.label}</Link>
+        {scope.kind === 'facility' && <span className="text-xs text-muted">({scope.assetIds.length} equipment)</span>}
+      </span>
+      <Link href={clearHref} className="inline-flex items-center gap-1 text-xs font-medium text-soft hover:text-ink"><X aria-hidden className="h-3.5 w-3.5" />Show all</Link>
+    </div>
+  );
+}

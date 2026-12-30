@@ -3,13 +3,13 @@ import { ApiError, Badge, Card, Empty, fmtDate, PageHeader, Table, Td } from '@/
 import { api } from '@/lib/api';
 import type { RecordRow } from '@/lib/types';
 
-export const metadata = { title: 'Assurance records' };
+export const metadata = { title: 'Assurance Records' };
 
 export default async function RecordsPage() {
   const records = await api<RecordRow[]>('/api/assurance/v1/records');
   return (
     <>
-      <PageHeader hideTitle title="Assurance records" subtitle="Execution, verification and outcome are tracked separately; the assurance status is derived from all three." />
+      <PageHeader hideTitle title="Assurance Records" subtitle="Execution, verification and outcome are tracked separately; the assurance status is derived from all three." />
       <Card>
         {!records.ok ? <ApiError result={records} what="records" /> : records.data.length === 0 ? <Empty>No records yet.</Empty> : (
           <Table head={['Record', 'Procedure', 'Execution', 'Verification', 'Outcome', 'Assurance', 'Opened']}>

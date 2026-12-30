@@ -7,7 +7,7 @@ import { hasRole, requireSession } from '@/lib/session';
 import type { FsmSettingsVersion } from '@/lib/types';
 import { saveFsmSettings } from '../actions';
 
-export const metadata = { title: 'FSM settings' };
+export const metadata = { title: 'FSM Settings' };
 
 const EXAMPLE = {
   enabled: true,
@@ -29,13 +29,13 @@ export default async function FsmSettingsPage() {
   return (
     <>
       <PageHeader
-        title="FSM integration settings"
+        title="FSM Integration Settings"
         subtitle="Whether approved recommendations become FSM work orders, and how. These are organisational choices; the FSM's address and service secret are deployment configuration and never stored here."
         action={<Link href="/work-orders" className="text-sm text-brand hover:underline">Work orders</Link>}
       />
       {!r.ok ? <ApiError result={r} what="settings" /> : (
         <div className="grid gap-6 xl:grid-cols-2">
-          <Card title={active ? `In force: version ${active.version}` : 'Not set: the integration is off'}>
+          <Card title={active ? `In Force: Version ${active.version}` : 'Not Set: The Integration Is Off'}>
             <p className="mb-2 text-sm">
               Connection: {r.data.connection.ok ? <Badge status="ONLINE" label="configured" /> : <Badge status="UNKNOWN" label={`not configured (${r.data.connection.missing.join(', ')})`} />}
             </p>
@@ -49,7 +49,7 @@ export default async function FsmSettingsPage() {
             {active && <p className="mt-3 text-xs text-muted">Set {fmtDate(active.createdAt)}: {active.changeNote}</p>}
           </Card>
           {canEdit ? (
-            <Card title="Save a new version">
+            <Card title="Save a New Version">
               <p className="mb-2 text-xs text-muted">
                 JSON with enabled, fsmCompanyId, creation.default and optionally creation.byOutcome (outcomes: {['MANUAL_INSPECTION', 'PLANNED_MAINTENANCE', 'URGENT_MAINTENANCE', 'ENGINEERING_REVIEW', 'CRITICAL_ESCALATION'].map(niceLabel).join(', ')}, upper case with underscores) and jobTypeId. A new version applies to recommendations approved from then on.
               </p>

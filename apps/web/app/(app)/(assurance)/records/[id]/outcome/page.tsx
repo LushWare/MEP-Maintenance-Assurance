@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { areaCheck, closeException, decideOutcome, finalizeOutcome, followUpMeasurement, reopenOutcome } from './actions';
 
-export const metadata = { title: 'Maintenance outcome' };
+export const metadata = { title: 'Maintenance Outcome' };
 
 interface Check { parameterKey: string; result: string; value: number | null; unit: string | null; requirementVersion: number | null; explanation: string }
 interface OutcomeView {
@@ -54,7 +54,7 @@ export default async function OutcomePage(props: PageProps<'/records/[id]/outcom
   return (
     <>
       <PageHeader
-        title={`${v.record.recordNumber}: maintenance outcome`}
+        title={`${v.record.recordNumber}: Maintenance Outcome`}
         subtitle="Did the maintenance achieve its intended result? The classification is the deterministic engine's; people approve, request measurements or override with a justification, and the automated result is always kept."
         action={<Link href={`/records/${id}`} className={ghostButtonCls}>Back to record</Link>}
       />
@@ -68,7 +68,7 @@ export default async function OutcomePage(props: PageProps<'/records/[id]/outcom
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <Card title="Before and after">
+          <Card title="Before and After">
             {v.assessment && <p className="mb-3 text-sm text-soft">{v.assessment.explanation}</p>}
             {v.pairs.length === 0 ? <Empty>No compared measurement yet. Pre- and post-maintenance values appear here once captured and evaluated.</Empty> : (
               <>
@@ -92,7 +92,7 @@ export default async function OutcomePage(props: PageProps<'/records/[id]/outcom
             )}
           </Card>
 
-          <Card title="Acceptance criteria">
+          <Card title="Acceptance Criteria">
             {!v.assessment?.detail ? <Empty>No assessment yet.</Empty> : (
               <>
                 <Table head={['Criterion', 'Source', 'Result', 'Explanation']}>
@@ -110,7 +110,7 @@ export default async function OutcomePage(props: PageProps<'/records/[id]/outcom
             )}
           </Card>
 
-          <Card title="Served areas" action={!sealed && <ActionForm action={areaCheck.bind(null, id)} submitLabel="Check area condition" submitClassName={smallGhostCls} />}>
+          <Card title="Served Areas" action={!sealed && <ActionForm action={areaCheck.bind(null, id)} submitLabel="Check area condition" submitClassName={smallGhostCls} />}>
             {!v.area ? <Empty>The served areas could not be read now.</Empty> : v.area.areas.length === 0 ? <Empty>No area is recorded as served by this equipment.</Empty> : (
               <>
                 <div className="mb-3 flex items-center gap-2"><Badge status={v.area.restoration.status === 'AREA_RESTORED' ? 'SUCCESSFUL' : v.area.restoration.status === 'AREA_NOT_RESTORED' ? 'UNSUCCESSFUL' : 'NOT_EVALUABLE'} label={nice(v.area.restoration.status)} /><span className="text-xs text-muted">Equipment outcome and area condition are separate facts; the area never changes the equipment classification.</span></div>
@@ -206,7 +206,7 @@ export default async function OutcomePage(props: PageProps<'/records/[id]/outcom
           )}
 
           {!sealed && hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER') && (
-            <Card title="Follow-up observation">
+            <Card title="Follow-Up Observation">
               <ActionForm action={followUpMeasurement.bind(null, id)} submitLabel="Record" className="space-y-2" submitClassName={smallGhostCls}>
                 <Field label="Post-work step key"><input name="stepKey" required className={inputCls} /></Field>
                 <div className="grid grid-cols-2 gap-2"><Field label="Value"><input name="value" required type="number" step="any" className={inputCls} /></Field><Field label="Unit"><input name="unit" required className={inputCls} /></Field></div>
@@ -217,7 +217,7 @@ export default async function OutcomePage(props: PageProps<'/records/[id]/outcom
           )}
 
           {sealed && (
-            <Card title="Final record">
+            <Card title="Final Record">
               <p className="break-all text-xs text-muted">SHA-256 {v.record.snapshotSha256}</p>
               {reviewer && (
                 <details className="mt-3"><summary className="cursor-pointer text-sm text-brand">Add an amendment</summary>
@@ -252,7 +252,7 @@ export default async function OutcomePage(props: PageProps<'/records/[id]/outcom
             )}
           </Card>
 
-          <Card title="Assessment history">
+          <Card title="Assessment History">
             {v.history.length === 0 ? <Empty>None yet.</Empty> : (
               <ul className="space-y-2 text-xs">{v.history.map((h) => <li key={h.id}><ClassificationBadge value={h.classification} /> <span className="text-muted">{fmtDate(h.createdAt)}</span></li>)}</ul>
             )}

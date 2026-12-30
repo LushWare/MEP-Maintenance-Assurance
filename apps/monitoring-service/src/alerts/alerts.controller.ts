@@ -12,6 +12,12 @@ const SEVERITIES = ['INFO', 'WARNING', 'CRITICAL'] as const;
 const NOTIFY_ROLES = ['TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER', 'FACILITY_MANAGER'] as const;
 const pick = <T extends string>(all: readonly T[], v?: string): T | undefined => all.find((x) => x === v);
 
+/** `assetId` is one id or a comma-separated list (e.g. a facility's equipment, at most 500). */
+const assetIdFilter = (v?: string) => {
+  const ids = [...new Set((v ?? '').split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 500);
+  return ids.length === 0 ? {} : ids.length === 1 ? { assetId: ids[0]! } : { assetId: { in: ids } };
+};
+
 class AcknowledgeAlertDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) comment?: string;
 }
@@ -50,7 +56,7 @@ export class AlertsController {
   @ApiQuery({ name: 'stage', required: false, enum: ALERT_STAGES })
   @ApiQuery({ name: 'severity', required: false, enum: SEVERITIES })
   @ApiQuery({ name: 'kind', required: false, enum: ALERT_KINDS })
-  @ApiQuery({ name: 'assetId', required: false })
+  @ApiQuery({ name: 'assetId', required: false, description: 'One asset id or a comma-separated list' })
   @ApiQuery({ name: 'groupKey', required: false })
   @ApiQuery({ name: 'assigned', required: false, enum: ['me', 'unassigned'] })
   async list(
@@ -70,7 +76,7 @@ export class AlertsController {
       ...(st ? { status: st } : status === 'all' ? {} : { status: { in: ['OPEN', 'ACKNOWLEDGED'] } }),
       ...(pick(SEVERITIES, severity) ? { severity: severity as (typeof SEVERITIES)[number] } : {}),
       ...(pick(ALERT_KINDS, kind) ? { kind: kind as (typeof ALERT_KINDS)[number] } : {}),
-      ...(assetId ? { assetId } : {}),
+      ...assetIdFilter(assetId),
       ...(groupKey ? { groupKey } : {}),
       ...(assigned === 'me' ? { OR: [{ assignedTo: p.id }, { assignedRole: { in: p.roles.filter((r) => r !== 'SYSTEM_ADMIN') } }] } : assigned === 'unassigned' ? { assignedTo: null, assignedRole: null } : {}),
     };

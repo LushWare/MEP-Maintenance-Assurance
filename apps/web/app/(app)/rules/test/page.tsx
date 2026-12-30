@@ -5,7 +5,7 @@ import { inputCls, smallButtonCls } from '@/components/styles';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 
-export const metadata = { title: 'Rule test against history' };
+export const metadata = { title: 'Rule Test Against History' };
 
 interface RuleRow { id: string; ruleKey: string; name: string; scope: string; versions: { id: string; version: string; status: string }[] }
 interface AssetRow { id: string; assetTag: string; name: string; equipmentType: string }
@@ -23,7 +23,7 @@ export default async function RuleTestPage(props: PageProps<'/rules/test'>) {
   const session = await requireSession();
   const sp = await props.searchParams;
   const f = { version: one(sp.version), assetId: one(sp.assetId), from: one(sp.from), to: one(sp.to), step: one(sp.step) || '300' };
-  if (!hasRole(session, 'HVAC_ENGINEER')) return <><PageHeader title="Rule test against history" /><Empty>Testing rules is for HVAC engineers.</Empty></>;
+  if (!hasRole(session, 'HVAC_ENGINEER')) return <><PageHeader title="Rule Test Against History" /><Empty>Testing rules is for HVAC engineers.</Empty></>;
   const [rules, assets] = await Promise.all([api<RuleRow[]>('/api/monitoring/v1/rules'), api<AssetRow[]>('/api/asset/v1/assets')]);
   const run = f.version && f.assetId && f.from && f.to
     ? await api<Replay>(`/api/monitoring/v1/rule-versions/${f.version}/test`, { method: 'POST', body: { assetId: f.assetId, from: new Date(f.from).toISOString(), to: new Date(f.to).toISOString(), stepSeconds: Number(f.step) } })
@@ -31,7 +31,7 @@ export default async function RuleTestPage(props: PageProps<'/rules/test'>) {
   return (
     <>
       <PageHeader
-        title="Rule test against history"
+        title="Rule Test Against History"
         subtitle={<>Replays one rule version over a past period of one asset&apos;s telemetry with the live engine, operating mode, persistence and clear logic, and shows what it would have raised. Nothing is stored; unapproved versions can be tested before approval. <Link className="text-brand hover:underline" href="/rules">Back to rules</Link></>}
       />
       <Card>
@@ -65,14 +65,14 @@ export default async function RuleTestPage(props: PageProps<'/rules/test'>) {
             </dl>
             <ul className="mt-3 list-disc pl-4 text-xs text-muted">{run.data.notes.map((n) => <li key={n}>{n}</li>)}</ul>
           </Card>
-          <Card title="Anomalies it would have raised">
+          <Card title="Anomalies It Would Have Raised">
             {run.data.episodes.length === 0 ? <Empty>None in this period.</Empty> : (
               <Table head={['Condition since', 'Raised', 'Cleared', 'Highest severity']}>
                 {run.data.episodes.map((e) => <tr key={e.pendingSince}><Td className="text-xs">{fmtDate(e.pendingSince)}</Td><Td className="text-xs">{fmtDate(e.raisedAt)}</Td><Td className="text-xs">{e.clearedAt ? fmtDate(e.clearedAt) : 'still open at the end'}</Td><Td>{e.maxSeverity ? <Badge status={e.maxSeverity} /> : '—'}</Td></tr>)}
               </Table>
             )}
           </Card>
-          <Card title="Why it could not decide">
+          <Card title="Why It Could Not Decide">
             {run.data.notEvaluable.length === 0 ? <Empty>Every step was decidable.</Empty> : (
               <Table head={['Reason', 'Steps']}>{run.data.notEvaluable.map((r) => <tr key={r.reason}><Td className="text-xs">{r.reason}</Td><Td>{r.count}</Td></tr>)}</Table>
             )}

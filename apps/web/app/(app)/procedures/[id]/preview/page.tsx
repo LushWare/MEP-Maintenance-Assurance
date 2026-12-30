@@ -6,7 +6,7 @@ import type { ProcStep } from '@/lib/procedure-types';
 import { requireSession } from '@/lib/session';
 import type { AssetRow } from '@/lib/types';
 
-export const metadata = { title: 'Procedure preview' };
+export const metadata = { title: 'Procedure Preview' };
 
 interface Preview {
   versionId: string; version: string; status: string; asset: { id: string; assetTag?: string } | null;
@@ -52,7 +52,7 @@ export default async function ProcedurePreviewPage(props: PageProps<'/procedures
         return (
           <div className="grid gap-6 xl:grid-cols-3">
             <div className="space-y-6 xl:col-span-2">
-              <Card title={`Inspection form · v${p.version}`}>
+              <Card title={`Inspection Form · v${p.version}`}>
                 <p className="mb-4 text-xs text-muted">
                   {p.stepCount} step(s){p.hiddenStepCount ? `, ${p.hiddenStepCount} hidden by this configuration` : ''}.{' '}
                   {p.status !== 'APPROVED' && 'This version is not published: work cannot be issued with it.'}
@@ -89,7 +89,7 @@ export default async function ProcedurePreviewPage(props: PageProps<'/procedures
               </Card>
 
               {p.readiness && (
-                <Card title="Readiness for this asset">
+                <Card title="Readiness for This Asset">
                   <p className="mb-2 text-sm">{p.readiness.issuable ? <Badge status="APPROVED" label="engineering values in place" /> : <Badge status="REJECTED" label="blocked" />}</p>
                   {p.readiness.gaps.length === 0 ? <Empty>No gaps (apart from publication).</Empty> : (
                     <ul className="space-y-1 text-sm">{p.readiness.gaps.map((g) => <li key={`${g.kind}:${g.key}`} className={g.blocking ? 'text-bad' : 'text-warn'}>{g.kind} {g.key}: {g.detail}</li>)}</ul>
@@ -97,7 +97,7 @@ export default async function ProcedurePreviewPage(props: PageProps<'/procedures
                 </Card>
               )}
 
-              <Card title="What the work must capture">
+              <Card title="What the Work Must Capture">
                 <dl className="grid gap-2 text-sm">
                   <div><dt className="text-xs text-muted">Safety</dt><dd>Isolation {p.output.safety.isolationRequired ? 'yes' : 'no'} · LOTO {p.output.safety.lockoutTagoutRequired ? 'yes' : 'no'}{p.output.safety.permitsRequired.length ? ` · permits ${p.output.safety.permitsRequired.join(', ')}` : ''}</dd></div>
                   <div><dt className="text-xs text-muted">Measurements</dt><dd>{p.output.measurements.map((m) => `${m.title} (${m.unit}, ${m.phase})`).join('; ') || '—'}</dd></div>

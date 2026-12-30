@@ -53,7 +53,7 @@ export class RecommendationsController {
   @ApiQuery({ name: 'outcome', required: false })
   @ApiQuery({ name: 'path', required: false })
   @ApiQuery({ name: 'source', required: false })
-  @ApiQuery({ name: 'assetId', required: false })
+  @ApiQuery({ name: 'assetId', required: false, description: 'One asset id or a comma-separated list' })
   @ApiQuery({ name: 'anomalyId', required: false })
   list(
     @CurrentPrincipal() p: Principal,

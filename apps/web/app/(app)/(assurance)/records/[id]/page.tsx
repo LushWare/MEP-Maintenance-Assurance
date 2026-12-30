@@ -104,7 +104,7 @@ export default async function RecordPage(props: PageProps<'/records/[id]'>) {
             </Card>
 
             {v.window && v.window.status !== 'NOT_STARTED' && (
-              <Card title="Post-maintenance observation">
+              <Card title="Post-Maintenance Observation">
                 <div className="flex items-center gap-2 text-sm">
                   <Badge status={v.window.status === 'COMPLETE' ? 'APPROVED' : v.window.status === 'PENDING' ? 'PENDING' : 'NOT_EVALUABLE'} label={v.window.status.toLowerCase()} />
                   <span>{v.window.detail}</span>
@@ -128,7 +128,7 @@ export default async function RecordPage(props: PageProps<'/records/[id]'>) {
             </Card>
 
             {d.verificationStatus === 'PENDING_REVIEW' && !sealed && (
-              <Card title="Supervisor review">
+              <Card title="Supervisor Review">
                 {!reviewer ? <p className="text-sm text-soft">A maintenance supervisor or HVAC engineer reviews the submitted procedure.</p>
                   : performer ? <p className="text-sm text-soft">You recorded part of this work, so someone else must review it (segregation of duties).</p>
                   : (
@@ -208,7 +208,7 @@ export default async function RecordPage(props: PageProps<'/records/[id]'>) {
             )}
 
             {v.record.engineeringReviewRequired && (
-              <Card title="Engineering review">
+              <Card title="Engineering Review">
                 {v.record.engineeringReviewedBy ? (
                   <p className="text-sm">Reviewed {fmtDate(v.record.engineeringReviewedAt)}. See the record history for the justification.</p>
                 ) : d.verificationStatus !== 'VERIFIED' ? (

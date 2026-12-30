@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { ApiError, Card, Field, inputCls, PageHeader } from '@/components/ui';
 import { niceLabel } from '@/components/recommendation-ui';
@@ -7,7 +6,7 @@ import { hasRole, requireSession } from '@/lib/session';
 import type { AssetRow } from '@/lib/types';
 import { raiseRecommendation } from '../actions';
 
-export const metadata = { title: 'Raise a recommendation' };
+export const metadata = { title: 'Raise a Recommendation' };
 
 const OUTCOMES = ['MANUAL_INSPECTION', 'PLANNED_MAINTENANCE', 'URGENT_MAINTENANCE', 'ENGINEERING_REVIEW'];
 const PRIORITIES = ['ROUTINE', 'LOW', 'MEDIUM', 'HIGH', 'EMERGENCY'];
@@ -22,9 +21,8 @@ export default async function NewRecommendationPage(props: PageProps<'/recommend
   return (
     <>
       <PageHeader
-        title="Raise a recommendation"
+        title="Raise a Recommendation"
         subtitle="A recommendation written by a person. It is decided by someone else: a maintenance supervisor, or an HVAC engineer for an engineering review or when it is written from a knowledge answer (AI-assisted). The engine still assesses priority, possible causes and matching procedures."
-        action={<Link href="/recommendations" className="text-sm text-brand hover:underline">Recommendation centre</Link>}
       />
       {!canRaise ? <Card><p className="text-sm">A technician, maintenance supervisor or HVAC engineer raises recommendations.</p></Card> : !assets.ok ? <ApiError result={assets} what="assets" /> : (
         <Card>

@@ -169,7 +169,7 @@ export function InspectionForm(props: Props) {
       )}
       {notice && <p role="status" className={`-mt-3 text-sm ${notice.ok ? 'text-ok' : 'text-bad'}`}>{notice.text}</p>}
       {problems.length > 0 && (
-        <Card title="Not applied">
+        <Card title="Not Applied">
           <ul className="space-y-1 text-sm">
             {problems.map((x) => (
               <li key={x.clientMutationId}><Badge status={x.status === 'CONFLICT' ? 'WARNING' : 'CRITICAL'} label={x.status.toLowerCase()} /> <span className="font-medium">{x.stepKey}</span> ({fmtDate(x.capturedAt)}): {x.message}</li>

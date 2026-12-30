@@ -20,7 +20,7 @@ export default async function RulesPage() {
   return (
     <>
       <PageHeader hideTitle
-        title="Engineering rules"
+        title="Engineering Rules"
         subtitle="Platform rules are drafts. An HVAC engineer adopts a rule for this company; a different engineer approves it. Until then it runs in simulation and never raises anomalies."
       />
       <Card>

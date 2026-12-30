@@ -43,7 +43,7 @@ export default async function PilotsPage() {
           )}
         </Card>
         {canCreate && (
-          <Card title="New deployment">
+          <Card title="New Deployment">
             {!facilities.ok ? <ApiError result={facilities} what="facilities" /> : (
               <ActionForm action={createPilot} submitLabel="Create" className="space-y-3">
                 <Field label="Code" hint="Upper case, e.g. PILOT-01"><input name="code" required pattern="[A-Z0-9][A-Z0-9_.\-]{1,39}" className={inputCls} /></Field>

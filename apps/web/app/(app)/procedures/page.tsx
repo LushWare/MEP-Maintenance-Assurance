@@ -35,7 +35,7 @@ export default async function ProceduresPage() {
       <PageHeader hideTitle title="Procedures" subtitle="Build your organisation's maintenance procedures. A version is used for work only after another HVAC engineer approves it, which publishes it." />
       {!list.ok ? <ApiError result={list} what="procedures" /> : (
         <div className="space-y-6">
-          <Card title={`Your procedures (${tenant.length})`}>
+          <Card title={`Your Procedures (${tenant.length})`}>
             {tenant.length === 0 ? <Empty>None yet. Adopt a platform procedure below, or start one from scratch.</Empty> : (
               <Table head={['Procedure', 'Equipment', 'Published', 'In progress', '']}>
                 {tenant.map((r) => (
@@ -51,7 +51,7 @@ export default async function ProceduresPage() {
             )}
           </Card>
 
-          <Card title={`Platform procedures (${platform.length})`}>
+          <Card title={`Platform Procedures (${platform.length})`}>
             <p className="mb-3 text-xs text-muted">Illustrative examples, not approved engineering content. Adopting copies one into your organisation as a draft for your engineers to adapt, cite and approve.</p>
             {platform.length === 0 ? <Empty>None.</Empty> : (
               <Table head={['Procedure', 'Equipment', 'Version', '']}>
@@ -68,7 +68,7 @@ export default async function ProceduresPage() {
           </Card>
 
           {engineer && (
-            <Card title="New procedure">
+            <Card title="New Procedure">
               <ActionForm action={createProcedure} submitLabel="Create draft" className="grid gap-4 md:grid-cols-2">
                 <Field label="Key" hint="Upper case, dot separated, e.g. AHU.PROC.COIL_CLEAN"><input name="procedureKey" required pattern="[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*" className={inputCls} /></Field>
                 <Field label="Equipment type">

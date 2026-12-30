@@ -3,9 +3,9 @@ import { ActionForm } from '@/components/action-form';
 import { ApiError, Badge, Card, dangerButtonCls, Empty, fmtDate, inputCls, PageHeader, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
-import { createCriteriaSet, criteriaAction } from '../assurance/actions';
+import { createCriteriaSet, criteriaAction } from '@/app/(app)/(assurance)/assurance/actions';
 
-export const metadata = { title: 'Acceptance criteria' };
+export const metadata = { title: 'Acceptance Criteria' };
 
 interface SetRow {
   id: string; setKey: string; title: string;
@@ -29,9 +29,9 @@ export default async function AcceptanceCriteriaPage() {
   return (
     <>
       <PageHeader
-        title="Acceptance criteria"
+        title="Acceptance Criteria"
         subtitle="What successful maintenance means for your equipment, as your HVAC engineers define it. Criteria refer to the asset's approved limits and settings (no numbers are stored here), each version is approved by a second engineer, and records pin the versions in force when they are issued."
-        action={<Link href="/assurance" className="text-sm text-brand hover:underline">Maintenance assurance</Link>}
+        action={<Link href="/assurance" className="text-sm text-brand hover:underline">Assurance</Link>}
       />
       {!r.ok ? <ApiError result={r} what="acceptance criteria" /> : (
         <div className="grid gap-6 xl:grid-cols-3">
@@ -80,7 +80,7 @@ export default async function AcceptanceCriteriaPage() {
             ))}
           </div>
           {engineer ? (
-            <Card title="New set">
+            <Card title="New Set">
               <p className="mb-2 text-xs text-muted">
                 Each criterion uses a kind (LIMIT, IMPROVEMENT, WITHIN_RANGE, TARGET_TOLERANCE, TREND_STABLE, …) and points at an approved limit level or setting key, never a number.
                 The engine refuses criteria it cannot resolve for an asset (they are reported, not guessed). See docs/maintenance-assurance for the document format.
@@ -91,7 +91,7 @@ export default async function AcceptanceCriteriaPage() {
                 <div className="grid grid-cols-2 gap-2"><input type="date" name="effectiveFrom" className={inputCls} /><input type="date" name="effectiveTo" className={inputCls} /></div>
               </ActionForm>
             </Card>
-          ) : <Card title="Writing criteria"><Empty>HVAC engineers write and approve acceptance criteria.</Empty></Card>}
+          ) : <Card title="Writing Criteria"><Empty>HVAC engineers write and approve acceptance criteria.</Empty></Card>}
         </div>
       )}
     </>

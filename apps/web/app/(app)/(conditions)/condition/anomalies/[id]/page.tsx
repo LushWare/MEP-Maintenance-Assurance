@@ -71,7 +71,7 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
         </div>
       )}
       <div className="mb-6">
-        <Card title="Maintenance lifecycle">
+        <Card title="Maintenance Lifecycle">
           {!life.ok ? <ApiError result={life} what="lifecycle" /> : <>
             {!assuranceLife.ok && <p className="mb-2 text-xs text-warn">Recommendation, work-order and inspection stages are unavailable right now ({assuranceLife.message}).</p>}
             <LifecycleTimeline monitoring={life.data} assurance={assuranceLife.ok ? assuranceLife.data : null} />
@@ -79,7 +79,7 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
         </Card>
       </div>
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card title="What was detected">
+        <Card title="What Was Detected">
           <p className="text-sm">{a.explanation}</p>
           <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted">Condition since</dt><dd>{fmtDate(a.conditionSince)}</dd>
@@ -91,29 +91,29 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
             {a.clearedAt && <><dt className="text-muted">Cleared</dt><dd>{fmtDate(a.clearedAt)} by {a.clearedBy}</dd></>}
           </dl>
         </Card>
-        <Card title="Why it was detected">
+        <Card title="Why It Was Detected">
           {a.rule && a.ruleVersion ? (
             <p className="text-sm">Rule <span className="font-mono text-xs">{a.rule.ruleKey}</span> v{a.ruleVersion.version} <Badge status={a.ruleVersion.status} /> ({nice(a.rule.ruleType)}), approved {fmtDate(a.ruleVersion.effectiveFrom)}. Document SHA-256 <span className="font-mono text-xs">{a.ruleVersion.documentSha256.slice(0, 16)}…</span></p>
           ) : <p className="text-sm">Sensor-health assessment: the data point&apos;s own configuration (stale-after time, sensor range) and the gateway&apos;s status. No engineering threshold is involved.</p>}
           <p className="mt-2 text-xs text-muted">Classification: {a.classificationBasis ?? '—'}</p>
-          <h3 className="mt-4 text-sm font-medium">Approved limits and baselines used</h3>
+          <h3 className="mt-4 text-sm font-medium">Approved Limits and Baselines Used</h3>
           {limits.length === 0 ? <p className="text-sm text-muted">{instrumentation ? 'None.' : 'None recorded.'}</p> : (
             <Table head={['Value used', 'Value', 'Source']}>
               {limits.map(([k, v]) => <tr key={k}><Td className="font-mono text-xs">{k.replace(/^baseline:/, '')}</Td><Td>{num(v.value)} {v.unit ?? ''}</Td><Td>{v.kind === 'BASELINE' ? <>baseline v{v.version} ({v.sampleCount} samples)</> : <>limit set v{v.version}</>}</Td></tr>)}
             </Table>
           )}
         </Card>
-        <Card title="Evidence at detection">
+        <Card title="Evidence at Detection">
           <ObservedTable observed={a.observed} />
           <details className="mt-3 text-sm"><summary className="cursor-pointer text-muted">Latest values</summary><div className="mt-2"><ObservedTable observed={a.latestObserved} /></div></details>
         </Card>
-        <Card title="Engineering significance and next action">
+        <Card title="Engineering Significance and Next Action">
           <p className="text-sm">{a.interpretation ?? '—'}</p>
-          <h3 className="mt-3 text-sm font-medium">Recommended next action</h3>
+          <h3 className="mt-3 text-sm font-medium">Recommended Next Action</h3>
           <p className="text-sm">{a.recommendedAction ?? '—'}</p>
           <p className="mt-2 text-xs text-muted">Stated by the approved rule; possible causes are hypotheses until an inspection confirms them.</p>
         </Card>
-        <Card title="Confidence and review">
+        <Card title="Confidence and Review">
           {a.confidence ? (
             <>
               <p className="text-sm">Confidence <strong>{a.confidence.toLowerCase()}</strong>, from the evidence of the newest detection:</p>
@@ -156,7 +156,7 @@ export default async function AnomalyPage(props: PageProps<'/condition/anomalies
             </ul>
           )}
         </Card>
-        <Card title="FSM work orders">
+        <Card title="FSM Work Orders">
           {!wos.ok ? <ApiError result={wos} what="work orders" /> : wos.data.workOrders.length === 0 ? <Empty>No FSM work order for this anomaly.</Empty> : (
             <ul className="divide-y divide-line text-sm">
               {wos.data.workOrders.map((l) => (

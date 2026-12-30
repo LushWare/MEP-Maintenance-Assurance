@@ -9,7 +9,7 @@ import {
   addLink, addSource, adoptItem, archiveItem, confirmReviewed, decideItem, newVersion, removeLink, removeSource, submitItem, updateItem, withdrawItem,
 } from '../actions';
 
-export const metadata = { title: 'Knowledge item' };
+export const metadata = { title: 'Knowledge Item' };
 
 interface Source {
   id: string; locator: string | null; excerpt: string | null; createdAt: string;
@@ -234,7 +234,7 @@ export default async function KnowledgeItemPage(props: PageProps<'/knowledge/[id
             </div>
           )}
         </Card>
-        <Card title="Audit trail" icon={History}>
+        <Card title="Audit Trail" icon={History}>
           {item.history.length === 0 ? <Empty>No recorded changes in your organisation.</Empty> : (
             <ol className="grid gap-2 text-sm">
               {item.history.map((h) => (

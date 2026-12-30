@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { commissionPoint, verifyCommissioning } from './actions';
 
-export const metadata = { title: 'Sensor commissioning' };
+export const metadata = { title: 'Sensor Commissioning' };
 
 interface Check { key: string; status: string; detail: string }
 interface CommissioningRecord {
@@ -24,12 +24,12 @@ export default async function CommissioningPage() {
   return (
     <>
       <PageHeader
-        title="Sensor commissioning"
+        title="Sensor Commissioning"
         subtitle="Each point is checked for identity, configuration, mapping, calibration, communication and agreement with a reference instrument, then verified by a second person. The allowed difference comes only from the stated sensor accuracy and instrument uncertainty; nothing is assumed. Physical installation is done by qualified personnel with appropriate isolation."
       />
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
-          <Card title="Commissioning records">
+          <Card title="Commissioning Records">
             {!records.ok ? <ApiError result={records} what="commissioning records" /> : records.data.length === 0 ? <Empty>No point has been commissioned yet.</Empty> : (
               <Table head={['Point', 'Result', 'Reference check', 'Performed', 'Verification']}>
                 {records.data.slice(0, 100).map((r) => {
@@ -67,7 +67,7 @@ export default async function CommissioningPage() {
           </Card>
         </div>
         {canPerform && (
-          <Card title="Commission a data point">
+          <Card title="Commission a Data Point">
             <ActionForm action={commissionPoint} submitLabel="Commission" className="space-y-3">
               <Field label="Data point id" hint="From the IoT devices page"><input name="dataPointId" required className={inputCls} /></Field>
               <Field label="Reading window (s)" hint="Telemetry compared with the reference; default: the point's stale-after time"><input name="windowSeconds" type="number" min={5} className={inputCls} /></Field>

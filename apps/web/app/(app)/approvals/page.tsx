@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { createReference, decide } from './actions';
 
-export const metadata = { title: 'Engineering approvals' };
+export const metadata = { title: 'Engineering Approvals' };
 
 type Base = { id: string; createdBy: string; createdAt: string; rationale?: string; sourceReferenceIds?: string[]; version: number };
 interface Pending {
@@ -30,10 +30,10 @@ export default async function ApprovalsPage() {
 
   return (
     <>
-      <PageHeader hideTitle title="Engineering approvals" subtitle="Limits, settings and OEM values take effect only after a second HVAC engineer approves them. Approved values are immutable; changes are new versions." />
+      <PageHeader hideTitle title="Engineering Approvals" subtitle="Limits, settings and OEM values take effect only after a second HVAC engineer approves them. Approved values are immutable; changes are new versions." />
       {!pending.ok ? <ApiError result={pending} what="pending approvals" /> : (
         <div className="space-y-6">
-          <Card title={`Limit sets (${pending.data.limitSets.length})`}>
+          <Card title={`Limit Sets (${pending.data.limitSets.length})`}>
             {pending.data.limitSets.length === 0 ? <Empty>None waiting.</Empty> : (
               <Table head={['Parameter', 'Values', 'Rationale', 'Proposed', 'Decision']}>
                 {pending.data.limitSets.map((l) => (
@@ -62,7 +62,7 @@ export default async function ApprovalsPage() {
               </Table>
             )}
           </Card>
-          <Card title={`OEM / nameplate values (${pending.data.specifications.length})`}>
+          <Card title={`OEM / Nameplate Values (${pending.data.specifications.length})`}>
             {pending.data.specifications.length === 0 ? <Empty>None waiting.</Empty> : (
               <Table head={['Field', 'Value', 'Source', 'Decision']}>
                 {pending.data.specifications.map((s) => (
@@ -80,13 +80,13 @@ export default async function ApprovalsPage() {
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card title="Engineering references">
+        <Card title="Engineering References">
           {!refs.ok ? <ApiError result={refs} what="references" /> : refs.data.length === 0 ? <Empty>No references. Every approved value must cite one.</Empty> : (
             <ul className="space-y-1 text-sm">{refs.data.map((r) => <li key={r.id}><span className="font-medium">{r.referenceKey}</span> · {r.title} <span className="text-xs text-muted">({r.kind}) id {r.id}</span></li>)}</ul>
           )}
         </Card>
         {engineer && (
-          <Card title="Add reference">
+          <Card title="Add Reference">
             <ActionForm action={createReference} submitLabel="Add reference" className="space-y-3">
               <Field label="Key"><input name="referenceKey" required className={inputCls} placeholder="OEM.MAKER.AHU-IOM" /></Field>
               <Field label="Kind"><select name="kind" className={inputCls}>{['OEM_MANUAL', 'DATASHEET', 'STANDARD', 'GUIDELINE', 'SOP', 'ENGINEERING_NOTE'].map((k) => <option key={k}>{k}</option>)}</select></Field>

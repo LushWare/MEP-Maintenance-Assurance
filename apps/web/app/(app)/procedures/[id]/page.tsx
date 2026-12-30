@@ -88,7 +88,7 @@ export default async function ProcedureVersionPage(props: PageProps<'/procedures
 
         <div className="space-y-6">
           {engineer && w.editable && (
-            <Card title="Submit for review">
+            <Card title="Submit for Review">
               {w.submitProblems.length > 0 && <ul className="mb-3 list-disc space-y-1 pl-5 text-sm text-warn">{w.submitProblems.map((p) => <li key={p}>{p}</li>)}</ul>}
               <ActionForm action={submitProcedure.bind(null, v.id)} submitLabel="Submit" className="space-y-2">
                 <Field label="Change note" hint="Saved with the version; leave empty to keep the one in the editor (save first)"><textarea name="changeNote" rows={2} className={inputCls} /></Field>

@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { hasRole, requireSession } from '@/lib/session';
 import { moveDefect, reportDefect } from './actions';
 
-export const metadata = { title: 'Validation and defects' };
+export const metadata = { title: 'Validation and Defects' };
 
 interface Summary { scenarios: { id: string; scenarioKey: string; title: string; status: string; passed: number; failed: number; dataClassification: string; createdAt: string }[]; passed: number; failed: number; checks: number }
 interface Defect { id: string; number: number; title: string; description: string; severity: string; category: string; status: string; resolution: string | null; retestRunId: string | null; foundIn: string | null; affectedArea: string | null; createdAt: string; updatedAt: string }
@@ -29,12 +29,12 @@ export default async function ValidationPage() {
   return (
     <>
       <PageHeader
-        title="Validation and defects"
+        title="Validation and Defects"
         subtitle="The latest recorded run of each scenario, and the defect register. Every scenario run is SIMULATED: it shows the software behaves as specified, not how site equipment performed. A defect is VERIFIED only by a passed run recorded after the fix."
       />
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <Card title="Scenarios (latest run each)" action={summary.ok ? <span className="text-xs text-muted">{summary.data.passed} passed · {summary.data.failed} not passed · {summary.data.checks} checks</span> : undefined}>
+          <Card title="Scenarios (Latest Run Each)" action={summary.ok ? <span className="text-xs text-muted">{summary.data.passed} passed · {summary.data.failed} not passed · {summary.data.checks} checks</span> : undefined}>
             {!summary.ok ? <ApiError result={summary} what="validation runs" /> : summary.data.scenarios.length === 0 ? <Empty>No run recorded. Run the scenarios with RECORD_RUNS=1.</Empty> : (
               <Table head={['Scenario', 'Status', 'Checks', 'Data', 'Recorded']}>
                 {summary.data.scenarios.map((r) => (
@@ -43,7 +43,7 @@ export default async function ValidationPage() {
               </Table>
             )}
           </Card>
-          <Card title="Defect register">
+          <Card title="Defect Register">
             {!defects.ok ? <ApiError result={defects} what="defects" /> : defects.data.length === 0 ? <Empty>No defect reported.</Empty> : (
               <Table head={['#', 'Defect', 'Severity', 'Status', 'Move']}>
                 {defects.data.map((d) => (
@@ -68,7 +68,7 @@ export default async function ValidationPage() {
             )}
           </Card>
         </div>
-        <Card title="Report a defect">
+        <Card title="Report a Defect">
           <ActionForm action={reportDefect} submitLabel="Report" className="space-y-3">
             <Field label="Title"><input name="title" required minLength={5} className={inputCls} /></Field>
             <Field label="Description"><textarea name="description" required minLength={10} rows={4} className={inputCls} /></Field>
