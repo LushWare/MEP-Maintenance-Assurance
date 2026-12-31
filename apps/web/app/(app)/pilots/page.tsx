@@ -6,6 +6,7 @@ import { ModalForm } from '@/components/modal';
 import { Classification, DATA_WORDS, KIND_WORDS, PILOT_STATUS, PilotStatus, readiness, type PilotRow } from '@/components/pilot-ui';
 import { ApiError, Card, Empty, Field, inputCls, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgAssets, orgFacilities, orgScope } from '@/lib/org';
 import { hasRole, requireSession } from '@/lib/session';
 import type { AssetRow, Facility } from '@/lib/types';
 import { createPilot } from './actions';
@@ -25,11 +26,13 @@ export default async function PilotsPage({ searchParams }: PageProps<'/pilots'>)
   const sp = await searchParams;
   const session = await requireSession();
   const canCreate = hasRole(session, 'FACILITY_MANAGER', 'HVAC_ENGINEER', 'SYSTEM_ADMIN');
-  const [pilots, facilities, assets] = await Promise.all([
+  const [pilotsAll, facilities, assets, scope] = await Promise.all([
     api<PilotRow[]>('/api/assurance/v1/pilots'),
-    api<Facility[]>('/api/asset/v1/facilities'),
-    api<AssetRow[]>('/api/asset/v1/assets'),
+    orgFacilities(),
+    orgAssets(),
+    orgScope(),
   ]);
+  const pilots = scope.byFacility(pilotsAll, (p) => p.facilityId);
   const facilityById = new Map((facilities.ok ? facilities.data : []).map((f) => [f.id, f]));
   const all = pilots.ok ? pilots.data : [];
   const count = (s: string) => all.filter((p) => p.status === s).length;

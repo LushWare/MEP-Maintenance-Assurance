@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FIXTURE_LABEL, fixtureFor } from './fixtures.mjs';
-import { AS, AST, GATEWAY, MON, SOURCE_KEY, db, msg, ok, poll, root, sleep, stamp, uuid } from './lib.mjs';
+import { AS, AST, GATEWAY, MON, SOURCE_KEY, db, facilityWithRoom, msg, ok, poll, root, sleep, stamp, uuid } from './lib.mjs';
 
 const env = process.env;
 const TEL = '/api/telemetry/v1';
@@ -20,16 +20,13 @@ const r_ = (r) => `${r.status} ${msg(r)}`;
 
 // ------------------------------------------------------------------ assets and values
 
-/** A facility whose customer exists in the FSM sandbox (upserted each run: the sandbox may be new). */
-export async function fsmFacility({ S }) {
-  const list = (await S('GET', `${AST}/facilities`)).body;
-  let f = (Array.isArray(list) ? list : []).find((x) => x.code === 'SCN4');
-  if (!f) {
-    const r = await S('POST', `${AST}/facilities`, { code: 'SCN4', name: 'Phase 4 scenario site', timezone: 'Asia/Dubai', customerId: uuid() });
-    if (!ok(r)) throw new Error(`create facility: ${r_(r)}`);
-    f = r.body;
-  }
-  if (!f.customerId) throw new Error('facility SCN4 has no FSM customer id');
+/**
+ * A facility with room for `room` more units whose customer exists in the FSM sandbox (upserted
+ * each run: the sandbox may be new).
+ */
+export async function fsmFacility({ S }, { room = 1 } = {}) {
+  const f = await facilityWithRoom({ S }, room);
+  if (!f.customerId) throw new Error(`facility ${f.code} has no FSM customer id`);
   const c = await sandbox(S.companyId, 'POST', '/__sandbox/customers', { id: f.customerId, firstName: 'Scenario', lastName: 'Facilities (test)', addresses: [{ line1: '4 Scenario Road', city: 'Dubai', postcode: '00000', isPrimary: true }] });
   if (c.status !== 200) throw new Error(`sandbox customer: ${c.status} ${JSON.stringify(c.body).slice(0, 200)}`);
   return f;

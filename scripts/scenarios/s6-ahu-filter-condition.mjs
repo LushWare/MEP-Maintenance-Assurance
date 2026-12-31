@@ -53,8 +53,8 @@ export const FILTER_ANSWERS = {
 };
 
 /** A monitored AHU with the scenario rule, values, procedure and live telemetry (shared with scenario 10). */
-export async function ahuFilterSetup(actors, source, { tagPrefix, name, criticality = 'HIGH' }) {
-  const facility = await fsmFacility(actors);
+export async function ahuFilterSetup(actors, source, { tagPrefix, name, criticality = 'HIGH', facility: given }) {
+  const facility = given ?? await fsmFacility(actors);
   const { assetId, tag, fsmEquipmentId } = await registerAt(actors, facility.id, { equipmentType: 'AHU', tagPrefix, name, configuration: AHU_CONFIG, criticality });
   const proc = await publishProcedure(actors, PROC);
   const ready = await satisfyReadiness(actors, assetId, PROC, source.id, { settings: AHU_SETTINGS });

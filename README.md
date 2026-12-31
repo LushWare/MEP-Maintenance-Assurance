@@ -29,6 +29,9 @@ pnpm env:local     # write .env from the local Supabase
 pnpm db:migrate    # apply migrations
 pnpm seed:dev      # local dev users (password written to .env as DEV_USER_PASSWORD)
 pnpm dev           # gateway, 4 services and web app → http://localhost:3000
+pnpm seed:orgs     # sample data (services running): 4 organizations × 3 sites × 6 equipment
+pnpm seed:activity # sample alerts, problems, suggested work, FSM work orders and assurance records for every unit
+pnpm dev:reset --yes   # local only: delete all data of the demo tenant, then seed again
 
 pnpm mqtt:setup    # optional MQTT uplink: local CA, broker accounts, starts Mosquitto (restart telemetry-service after)
 pnpm mqtt:e2e      # live test: simulator → broker → ingestion (needs pnpm dev running)

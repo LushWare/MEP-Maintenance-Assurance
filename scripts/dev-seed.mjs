@@ -33,6 +33,12 @@ const USERS = [
   { email: 'manager@mep.local', roles: ['FACILITY_MANAGER'] },
   // A second local tenant, for the cross-tenant isolation scenario (Phase 6, scenario 21).
   { email: 'other.admin@other.local', roles: ['SYSTEM_ADMIN', 'HVAC_ENGINEER', 'MAINTENANCE_SUPERVISOR', 'FACILITY_MANAGER'], company: process.env.DEV_OTHER_COMPANY_ID ?? 'dev-company-0002' },
+  // The scenario harness's own tenant (scripts/scenarios), so test runs never add data to the
+  // demo tenant above. Sign in as one of them to look at what a scenario left behind.
+  ...[
+    ['engineer.a', ['HVAC_ENGINEER']], ['engineer.b', ['HVAC_ENGINEER']], ['supervisor', ['MAINTENANCE_SUPERVISOR']],
+    ['technician', ['TECHNICIAN']], ['manager', ['FACILITY_MANAGER']],
+  ].map(([u, roles]) => ({ email: `${u}@${process.env.SCENARIO_USER_DOMAIN ?? 'scenario.local'}`, roles, company: process.env.DEV_SCENARIO_COMPANY_ID ?? 'dev-company-scenarios' })),
 ];
 
 const headers = { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' };
@@ -49,6 +55,6 @@ for (const u of USERS) {
     console.error(`${u.email}: ${res.status} ${await res.text()}`);
     process.exit(1);
   }
-  console.log(`${existing ? 'updated' : 'created'} ${u.email.padEnd(24)} ${u.roles.join(', ')}${u.company ? ` (company ${u.company})` : ''}`);
+  console.log(`${existing ? 'updated' : 'created'} ${u.email.padEnd(28)} ${u.roles.join(', ')}${u.company ? ` (company ${u.company})` : ''}`);
 }
 console.log(`\nCompany: ${COMPANY_ID}. Password for all local users: DEV_USER_PASSWORD in .env`);

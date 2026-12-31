@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 
 export async function createFacility(_: ActionState, form: FormData): Promise<ActionState> {
   const body = {
+    organizationId: String(form.get('organizationId') ?? ''),
     code: String(form.get('code') ?? '').trim().toUpperCase(),
     name: String(form.get('name') ?? '').trim(),
     timezone: String(form.get('timezone') ?? '').trim(),

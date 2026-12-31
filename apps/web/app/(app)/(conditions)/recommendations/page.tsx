@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ConditionRow, FilterBar, ListPanel, Meta, RowList, titleCase, ScopeBanner, SeveritySummary, TimeAgo } from '@/components/condition-ui';
 import { niceLabel, OutcomeChip, PathChip, SourceChip, workStatus } from '@/components/recommendation-ui';
 import { ApiError, Badge, buttonCls, Empty, ghostButtonCls, PageHeader } from '@/components/ui';
-import { api } from '@/lib/api';
+import { orgAssets } from '@/lib/org';
 import { RecommendationModal } from '@/components/recommendation-modal';
 import { resolveScope, scopedList } from '@/lib/condition-scope';
 import { hasRole, requireSession } from '@/lib/session';
@@ -30,7 +30,7 @@ export default async function RecommendationsPage(props: PageProps<'/recommendat
   const status = STATUSES.some(([s]) => s === one(sp.status)) ? one(sp.status) : 'OPEN';
   const outcome = OUTCOMES.includes(one(sp.outcome)) ? one(sp.outcome) : '';
   const priority = PRIORITIES.includes(one(sp.priority)) ? one(sp.priority) : '';
-  const assets = await api<AssetRow[]>('/api/asset/v1/assets');
+  const assets = await orgAssets();
   const scope = await resolveScope(sp, assets);
   const sc = scope?.params ?? {};
   const href = (o: { status?: string; outcome?: string; priority?: string }) => {

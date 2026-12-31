@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { EquipmentTemplate, LimitLevel } from '@tscrm/assurance-contracts';
 import { instantiateTemplate, TemplateInstantiationError, type EngineeringContext, type InstantiationResult, type ScheduleInput } from '@tscrm/assurance-core';
 import { Prisma, PrismaService, type Principal } from '@tscrm/service-kit';
 import { AuditService } from '../audit.service';
+import { ORGANIZATION_LIMITS } from '../organizations/limits';
 import type { CreateAssetDto } from './assets.dto';
 
 const LIMIT_COLUMNS: Record<LimitLevel, 'designValue' | 'expectedMin' | 'expectedMax' | 'warningLow' | 'warningHigh' | 'criticalLow' | 'criticalHigh'> = {
@@ -53,6 +54,9 @@ export class AssetsService {
   async create(p: Principal, dto: CreateAssetDto) {
     const facility = await this.prisma.facility.findFirst({ where: { id: dto.facilityId, companyId: p.companyId } });
     if (!facility) throw new BadRequestException('facilityId does not belong to your company');
+    const units = await this.prisma.asset.count({ where: { facilityId: facility.id, status: { not: 'DECOMMISSIONED' } } });
+    const max = ORGANIZATION_LIMITS.equipmentPerFacility;
+    if (units >= max) throw new ConflictException(`${facility.name} already has ${units} equipment units, the most a facility can hold (${max})`);
     if (dto.buildingId) {
       const b = await this.prisma.building.findFirst({ where: { id: dto.buildingId, facilityId: facility.id } });
       if (!b) throw new BadRequestException('buildingId is not a building of this facility');

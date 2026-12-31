@@ -560,7 +560,9 @@ export class OutcomeAssuranceService {
       take: 2000,
     });
     const assets = await this.assetSummaries(p.companyId, [...new Set(records.map((r) => r.assetId))]);
-    const scoped = records.filter((r) => (!q.facilityId || assets.get(r.assetId)?.facilityId === q.facilityId) && (!q.equipmentType || assets.get(r.assetId)?.equipmentType === q.equipmentType));
+    // One facility id or a comma-separated list (the portal passes an organisation's facilities).
+    const facilities = q.facilityId ? new Set(q.facilityId.split(',').map((x) => x.trim()).filter(Boolean)) : null;
+    const scoped = records.filter((r) => (!facilities || facilities.has(assets.get(r.assetId)?.facilityId ?? '')) && (!q.equipmentType || assets.get(r.assetId)?.equipmentType === q.equipmentType));
     const open = scoped.filter((r) => !r.sealedAt && r.executionStatus !== 'CANCELLED');
     const cls = (r: (typeof scoped)[number]) => r.assessments[0]?.classification ?? null;
     const count = <T>(xs: T[], f: (x: T) => string) => xs.reduce<Record<string, number>>((m, x) => ((m[f(x)] = (m[f(x)] ?? 0) + 1), m), {});

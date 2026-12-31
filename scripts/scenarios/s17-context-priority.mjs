@@ -38,7 +38,8 @@ export async function run({ actors, report: t, source }) {
     t.step('Setup: an approved context policy, two areas (CRITICAL and LOW), two AHUs serving them');
     const pol = await ensurePolicy(actors);
     t.check(pol.policy.status === 'APPROVED', 'the context priority policy is approved by a second person (four eyes)', pol.reused ? 'approved earlier' : `${pol.proposedBy} → ${pol.decidedBy}`);
-    const facility = await fsmFacility(actors);
+    // Both units and the building on one facility (an area link stays inside a facility).
+    const facility = await fsmFacility(actors, { room: 2 });
     const s = stamp();
     const b = await S('POST', `${AST}/facilities/${facility.id}/buildings`, { code: `B${s}`.slice(0, 40), name: `Scenario 17 building ${s}` });
     t.must(ok(b), 'a building is added to the facility', ok(b) ? '' : msg(b));
@@ -46,8 +47,8 @@ export async function run({ actors, report: t, source }) {
     const low = await area(actors, b.body.id, `LO-${s}`, 'LOW');
     t.check(!!critical.id && !!low.id, 'two areas with their assessed criticality (rationale recorded)', `${critical.code}, ${low.code}`);
 
-    const one = await ahuFilterSetup(actors, source, { tagPrefix: 'SCN17-AHU-C', name: 'Scenario 17 AHU serving a critical area', criticality: 'MEDIUM' });
-    const two = await ahuFilterSetup(actors, source, { tagPrefix: 'SCN17-AHU-L', name: 'Scenario 17 AHU serving a low area', criticality: 'MEDIUM' });
+    const one = await ahuFilterSetup(actors, source, { tagPrefix: 'SCN17-AHU-C', name: 'Scenario 17 AHU serving a critical area', criticality: 'MEDIUM', facility });
+    const two = await ahuFilterSetup(actors, source, { tagPrefix: 'SCN17-AHU-L', name: 'Scenario 17 AHU serving a low area', criticality: 'MEDIUM', facility });
     rigs.push(one.rig, two.rig);
     for (const [x, ar] of [[one, critical], [two, low]]) {
       const l = await S('POST', `${AST}/assets/${x.assetId}/areas`, { areaId: ar.id, serviceType: 'COOLING', role: 'PRIMARY', coverage: 'FULL', notes: LABEL });

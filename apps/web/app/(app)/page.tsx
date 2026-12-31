@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { TimeAgo } from '@/components/condition-ui';
 import { ApiError, Card, Empty, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
+import { activeOrganization, orgAssets, orgFacilities, orgScope } from '@/lib/org';
 import { categoryWords } from '@/lib/condition-words';
 import { API_GATEWAY_URL } from '@/lib/env';
 import { anomalyTitle, isInstrumentation, type AlertRow, type Anomaly, type AssetRow, type Facility, type HealthResponse, type Recommendation, type RecordRow } from '@/lib/types';
@@ -37,9 +38,10 @@ function Tile({ label, value, note, href, icon: Icon, tone }: { label: string; v
 }
 
 export default async function Dashboard() {
-  const [facilities, assets, anomalies, recs, records, alerts, h, integration, validation, assurance] = await Promise.all([
-    api<Facility[]>('/api/asset/v1/facilities'),
-    api<AssetRow[]>('/api/asset/v1/assets'),
+  const [org, facilities, assets, scope] = await Promise.all([activeOrganization(), orgFacilities(), orgAssets(), orgScope()]);
+  // The organisation's sites (ADR-101); "none" matches no facility when it has none yet.
+  const siteIds = [...scope.facilityIds].join(',') || 'none';
+  const [anomaliesAll, recsAll, recordsAll, alertsAll, h, integration, validation, assurance] = await Promise.all([
     api<Anomaly[]>('/api/monitoring/v1/anomalies'),
     api<Recommendation[]>('/api/assurance/v1/recommendations'),
     api<RecordRow[]>('/api/assurance/v1/records'),
@@ -47,8 +49,12 @@ export default async function Dashboard() {
     health(),
     api<IntegrationHealthView>('/api/assurance/v1/integration-health'),
     api<ValidationSummary>('/api/assurance/v1/validation-runs/summary'),
-    api<AssuranceOverview>('/api/assurance/v1/outcome-assurance/dashboard'),
+    api<AssuranceOverview>(`/api/assurance/v1/outcome-assurance/dashboard?${new URLSearchParams({ facilityId: siteIds })}`),
   ]);
+  const anomalies = scope.byAsset(anomaliesAll, (a) => a.assetId);
+  const recs = scope.byAsset(recsAll, (r) => r.assetId);
+  const records = scope.byAsset(recordsAll, (r) => r.assetId);
+  const alerts = scope.byAsset(alertsAll, (a) => a.assetId);
   const n = <T,>(r: { ok: true; data: T[] } | { ok: false }) => (r.ok ? r.data.length : '—');
   const assetById = new Map((assets.ok ? assets.data : []).map((a) => [a.id, a]));
   const watched = assets.ok ? assets.data.filter((a) => a.monitoringEnabled).length : 0;
@@ -81,7 +87,7 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageHeader hideTitle title="Overview" subtitle="What needs attention across your sites today, and how maintenance work is going." />
+      <PageHeader hideTitle title="Overview" subtitle={`What needs attention across ${org ? `${org.name}’s` : 'your'} sites today, and how maintenance work is going.`} />
 
       <div className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${headline.tone}`}>
         <p className="flex items-center gap-3 text-base font-medium"><headline.icon aria-hidden className={`h-6 w-6 ${headline.iconCls}`} />{headline.text}</p>

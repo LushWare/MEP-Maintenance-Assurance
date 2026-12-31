@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ModalForm } from '@/components/modal';
 import { ApiError, Card, Empty, Field, inputCls, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
+import { activeOrganization, organizations, orgAssets, orgFacilities } from '@/lib/org';
 import { hasRole, requireSession } from '@/lib/session';
 import type { AlertRow, AssetRow, Facility } from '@/lib/types';
 import { createFacility } from './actions';
@@ -96,11 +97,17 @@ export default async function FacilitiesPage(props: PageProps<'/facilities'>) {
   const { view: raw } = await props.searchParams;
   const view: View = raw === 'list' ? 'list' : 'grid';
   const session = await requireSession();
-  const [facilities, assets, alerts] = await Promise.all([
-    api<Facility[]>('/api/asset/v1/facilities'),
-    api<AssetRow[]>('/api/asset/v1/assets'),
+  const [facilities, assets, alerts, org, orgs] = await Promise.all([
+    orgFacilities(),
+    orgAssets(),
     api<AlertRow[]>('/api/monitoring/v1/alerts'),
+    activeOrganization(),
+    organizations(),
   ]);
+  // Sites of the organisation in the header, at most `maxSites` of them (ADR-101).
+  const maxSites = orgs.ok ? orgs.data.limits.facilitiesPerOrganization : null;
+  const siteCount = facilities.ok ? facilities.data.length : 0;
+  const full = maxSites !== null && siteCount >= maxSites;
   // Per site, keyed by facility code (the equipment list carries the code).
   const health = new Map<string, Health>();
   const codeOf = new Map<string, string>();
@@ -114,18 +121,22 @@ export default async function FacilitiesPage(props: PageProps<'/facilities'>) {
     const h = code ? health.get(code) : undefined;
     if (h) { h.alerts += 1; if (al.severity === 'CRITICAL') h.urgent += 1; }
   }
-  const canCreate = hasRole(session, 'SYSTEM_ADMIN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
+  const canCreate = !!org && hasRole(session, 'SYSTEM_ADMIN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
   return (
     <>
       <PageHeader
         hideTitle
         title="Facilities"
-        subtitle="Your sites and how their equipment is doing. Open a site to see its buildings, areas and equipment."
+        subtitle={org
+          ? <>The sites of <b className="font-semibold text-ink">{org.name}</b> and how their equipment is doing{maxSites !== null && <> ({siteCount} of {maxSites} sites)</>}. Open a site to see its buildings, areas and equipment.</>
+          : 'Your sites and how their equipment is doing. Open a site to see its buildings, areas and equipment.'}
         action={
           <div className="flex items-center gap-3">
             <ViewToggle view={view} />
-            {canCreate && (
-              <ModalForm triggerLabel="Add New Facility" title="Add New Facility" description="A site with buildings and equipment. You can add buildings, areas and equipment after it is created." action={createFacility} submitLabel="Create facility">
+            {canCreate && full && <span className="text-xs text-muted">{org.name} has {maxSites} sites, the most allowed</span>}
+            {canCreate && !full && (
+              <ModalForm triggerLabel="Add New Facility" title={`Add New Facility to ${org.name}`} description="A site (branch) with buildings and equipment. You can add buildings, areas and equipment after it is created." action={createFacility} submitLabel="Create facility">
+                <input type="hidden" name="organizationId" value={org.id} />
                 <Field label="Name"><input name="name" required className={inputCls} placeholder="e.g. Head Office" /></Field>
                 <Field label="Short code" hint="Capitals, numbers, - and _, e.g. HQ-01"><input name="code" required className={`${inputCls} uppercase`} placeholder="HQ-01" /></Field>
                 <Field label="What kind of site?" hint="Optional. Pick one or type your own">
@@ -141,7 +152,7 @@ export default async function FacilitiesPage(props: PageProps<'/facilities'>) {
           </div>
         }
       />
-      {!facilities.ok ? <ApiError result={facilities} what="facilities" /> : facilities.data.length === 0 ? <Card><Empty>No sites yet. Add your first one to get started.</Empty></Card> : view === 'grid' ? <FacilityGrid facilities={facilities.data} health={health} /> : <FacilityList facilities={facilities.data} health={health} />}
+      {!facilities.ok ? <ApiError result={facilities} what="facilities" /> : !org ? <Card><Empty>There is no organization yet. <Link href="/organizations" className="text-brand hover:underline">Add one</Link>, then add its sites here.</Empty></Card> : facilities.data.length === 0 ? <Card><Empty>{org.name} has no sites yet. Add the first one to get started.</Empty></Card> : view === 'grid' ? <FacilityGrid facilities={facilities.data} health={health} /> : <FacilityList facilities={facilities.data} health={health} />}
     </>
   );
 }

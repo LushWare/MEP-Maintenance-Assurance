@@ -5,6 +5,7 @@ import { TimeAgo } from '@/components/condition-ui';
 import { ModalForm } from '@/components/modal';
 import { ApiError, Card, Chip, Empty, Field, inputCls, PageHeader, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgAssets } from '@/lib/org';
 import { criticalityWords, occupancyWords, priorityWords } from '@/lib/condition-words';
 import { OUTCOME_CLASS } from '@/lib/equipment-words';
 import { hasRole, requireSession } from '@/lib/session';
@@ -52,7 +53,7 @@ export default async function AssetContextPage(props: PageProps<'/assets/[id]/co
     Promise.all(sevs.map((s) => api<Evaluation>(`/api/asset/v1/assets/${e}/context-evaluation?severity=${s}`))),
     api<History>(`/api/assurance/v1/outcome-assurance/assets/${e}`),
     api<AreaOpt[]>(`/api/asset/v1/areas?facilityId=${encodeURIComponent(c.asset.facilityId)}`),
-    api<AssetOpt[]>('/api/asset/v1/assets'),
+    orgAssets(),
   ]);
   const editor = hasRole(session, 'FACILITY_MANAGER', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
 

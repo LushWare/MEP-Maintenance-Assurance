@@ -217,8 +217,9 @@ export function RelatedConditionLinks({ params, alerts, anomalies, recommendatio
 }
 
 /** Shown above a Conditions list that is limited to one asset or one facility. */
-export function ScopeBanner({ scope, clearHref }: { scope: { kind: 'asset' | 'facility'; label: string; href: string; assetIds: string[] } | null; clearHref: string }) {
-  if (!scope) return null;
+export function ScopeBanner({ scope, clearHref }: { scope: { kind: 'asset' | 'facility' | 'organization'; label: string; href: string; assetIds: string[] } | null; clearHref: string }) {
+  // The organisation is chosen in the header; only a narrower scope gets a banner.
+  if (!scope || scope.kind === 'organization') return null;
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand/30 bg-brand/5 px-4 py-3 text-sm">
       <span className="flex flex-wrap items-center gap-2">

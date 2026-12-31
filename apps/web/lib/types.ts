@@ -1,8 +1,15 @@
 /** Response shapes of the services, as the web app uses them. */
-export interface Facility { id: string; code: string; name: string; timezone: string; facilityType: string | null; _count?: { assets: number; buildings: number } }
+/** A client organisation: the facilities (branches) of one infrastructure (ADR-101). */
+export interface Organization { id: string; code: string; name: string; sector: string | null; description: string | null; facilityCount: number; equipmentCount: number; createdAt: string }
+export interface OrganizationLimits { facilitiesPerOrganization: number; equipmentPerFacility: number }
+export interface OrganizationList { limits: OrganizationLimits; organizations: Organization[] }
+export interface Facility {
+  id: string; code: string; name: string; timezone: string; facilityType: string | null; organizationId: string;
+  organization?: { id: string; code: string; name: string }; _count?: { assets: number; buildings: number };
+}
 export interface AssetRow {
   id: string; assetTag: string; name: string; equipmentType: string; status: string; criticality: string | null; monitoringEnabled: boolean;
-  facility: { code: string; name: string }; template: { key: string; version: string; status: string };
+  facility: { id: string; code: string; name: string; organizationId: string }; template: { key: string; version: string; status: string };
 }
 export interface TemplateRow {
   id: string; templateKey: string; name: string; equipmentType: string; scope: string;

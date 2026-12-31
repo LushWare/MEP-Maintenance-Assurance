@@ -6,6 +6,7 @@ import { ModalForm } from '@/components/modal';
 import { Guarantees, Step } from '@/components/explainer';
 import { ApiError, Card, Chip, Empty, fmtDate, inputCls, PageHeader, smallButtonCls, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgAssets } from '@/lib/org';
 import { keyWords, levelWords, paramWords, unitWords } from '@/lib/criteria-words';
 import { hasRole, requireSession } from '@/lib/session';
 import { createReference, decide } from './actions';
@@ -68,14 +69,15 @@ export default async function ApprovalsPage() {
   const [pending, refs, assets] = await Promise.all([
     api<Pending>('/api/asset/v1/approvals/pending'),
     api<Reference[]>('/api/asset/v1/references'),
-    api<AssetRow[]>('/api/asset/v1/assets'),
+    orgAssets(),
   ]);
   const refById = new Map((refs.ok ? refs.data : []).map((r) => [r.id, r]));
   const refTitle = (id: string) => refById.get(id)?.title ?? 'Unknown source';
   const assetById = new Map((assets.ok ? assets.data : []).map((a) => [a.id, a]));
   const who = (id: string) => (id === session.userId ? 'you' : `user ${id.slice(0, 8)}`);
 
-  const all = pending.ok ? items(pending.data, refTitle) : [];
+  // Proposals on the equipment of the organisation in the header.
+  const all = pending.ok ? items(pending.data, refTitle).filter((i) => assetById.has(i.assetId)) : [];
   const byAsset = [...all.reduce((m, i) => m.set(i.assetId, [...(m.get(i.assetId) ?? []), i]), new Map<string, Item[]>())];
   const count = (t: Item['type']) => all.filter((i) => i.type === t).length;
 

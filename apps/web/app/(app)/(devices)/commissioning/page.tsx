@@ -7,6 +7,7 @@ import type { GatewayRow } from '@/components/device-ui';
 import { Guarantees, Step } from '@/components/explainer';
 import { ApiError, Badge, Card, Empty, inputCls, PageHeader, smallButtonCls, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgAssets, orgScope } from '@/lib/org';
 import { applicable, CHECK_LABEL, checkLabel, type CommissioningRecord, comparisonWords, failed, STAGE, type Stage, stageOf } from '@/lib/commissioning-words';
 import { paramWords } from '@/lib/criteria-words';
 import { hasRole, requireSession } from '@/lib/session';
@@ -30,16 +31,20 @@ export default async function CommissioningPage({ searchParams }: PageProps<'/co
   const session = await requireSession();
   const canPerform = hasRole(session, 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
   const canVerify = hasRole(session, 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
-  const [records, gateways, assets] = await Promise.all([
+  const [records, gatewaysAll, assets, scope] = await Promise.all([
     api<CommissioningRecord[]>('/api/telemetry/v1/commissioning'),
     api<GatewayRow[]>('/api/telemetry/v1/gateways'),
-    api<AssetRow[]>('/api/asset/v1/assets'),
+    orgAssets(),
+    orgScope(),
   ]);
+  // The organisation's gateways, and the records of its gateways or its equipment.
+  const gateways = scope.byFacility(gatewaysAll, (g) => g.facilityId);
+  const orgGateways = new Set(gateways.ok ? gateways.data.map((g) => g.id) : []);
   const gatewayById = new Map((gateways.ok ? gateways.data : []).map((g) => [g.id, g]));
   const assetById = new Map((assets.ok ? assets.data : []).map((a) => [a.id, a]));
   const who = (id: string | null) => (!id ? 'someone' : id === session.userId ? 'you' : `user ${id.slice(0, 8)}`);
 
-  const all = records.ok ? records.data : [];
+  const all = records.ok ? records.data.filter((r) => (r.gatewayId && orgGateways.has(r.gatewayId)) || (r.assetId && scope.assetIds.has(r.assetId))) : [];
   const count = (s: Stage) => all.filter((r) => stageOf(r) === s).length;
   const requested = typeof sp.show === 'string' ? sp.show : '';
   const show = (FILTERS.some((f) => f.key === requested) ? requested : count('TO_VERIFY') ? 'TO_VERIFY' : 'ALL') as Stage | 'ALL';

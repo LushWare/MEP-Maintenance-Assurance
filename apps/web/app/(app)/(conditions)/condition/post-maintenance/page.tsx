@@ -5,6 +5,7 @@ import { Guarantees, Step, TechnicalDetails } from '@/components/explainer';
 import { ModalForm } from '@/components/modal';
 import { ApiError, Badge, Card, Empty, Field, inputCls, PageHeader, smallButtonCls, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgScope } from '@/lib/org';
 import { categoryWords } from '@/lib/condition-words';
 import { hasRole, requireSession } from '@/lib/session';
 import type { PostMaintenancePolicyVersion, PostMaintenanceSession } from '@/lib/types';
@@ -34,7 +35,8 @@ export default async function PostMaintenancePage() {
   const active = pol.ok ? pol.data.active : null;
   const d = active?.document;
   const me = (u: string | null) => (!u ? 'someone' : u === session.userId ? 'you' : 'a colleague');
-  const list = sessions.ok ? sessions.data : [];
+  const scope = await orgScope();
+  const list = sessions.ok ? sessions.data.filter((x) => scope.assetIds.has(x.assetId)) : [];
 
   return (
     <>

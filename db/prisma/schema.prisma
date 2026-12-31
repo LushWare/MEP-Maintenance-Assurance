@@ -654,10 +654,33 @@ enum ReportScope {
 
 // ============================================================ asset structure
 
-/// A site of a client organisation (crm.customers). Tenant = the HVACtor company (contractor or owner-operator).
+/// A client organisation whose infrastructure the tenant looks after (e.g. a hospital group or a
+/// food manufacturer). The portal shows one organisation at a time. Limits (ADR-101): at most 3
+/// facilities (branches) per organisation and at most 6 equipment units per facility, enforced by
+/// the asset service and by database triggers (migration 20270113000000_organizations).
+model Organization {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  code        String
+  name        String
+  /// What the organisation does, e.g. "Food manufacturing", "Healthcare". Stated by people.
+  sector      String?
+  description String?
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  facilities Facility[]
+
+  @@unique([companyId, code])
+  @@map("organizations")
+}
+
+/// A site (branch) of a client organisation. Tenant = the HVACtor company (contractor or owner-operator).
 model Facility {
   id             String       @id @default(uuid())
   companyId      String       @map("company_id")
+  organizationId String       @map("organization_id")
   /// Soft ref crm.customers.id: the client organisation that owns/operates the facility.
   customerId     String?      @map("customer_id")
   /// Soft ref crm.addresses.id
@@ -678,13 +701,15 @@ model Facility {
   createdAt      DateTime     @default(now()) @map("created_at")
   updatedAt      DateTime     @updatedAt @map("updated_at")
 
-  buildings Building[]
-  systems   EquipmentSystem[]
-  assets    Asset[]
-  gateways  Gateway[]
+  organization Organization       @relation(fields: [organizationId], references: [id])
+  buildings    Building[]
+  systems      EquipmentSystem[]
+  assets       Asset[]
+  gateways     Gateway[]
 
   @@unique([companyId, code])
   @@index([companyId, customerId])
+  @@index([organizationId])
   @@map("facilities")
 }
 

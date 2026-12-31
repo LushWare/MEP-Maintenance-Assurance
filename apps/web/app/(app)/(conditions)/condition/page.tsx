@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { commentInputCls, ConditionRow, FilterBar, ListPanel, Meta, nice, RowList, titleCase, ScopeBanner, SeveritySummary, TimeAgo } from '@/components/condition-ui';
 import { ApiError, Badge, Chip, Empty, PageHeader, smallGhostCls } from '@/components/ui';
-import { api } from '@/lib/api';
+import { orgAssets } from '@/lib/org';
 import { resolveScope, scopedList } from '@/lib/condition-scope';
 import { hasRole, requireSession } from '@/lib/session';
 import { anomalyStatusWords, categoryWords, confidenceWords, detectionWords, reviewWords } from '@/lib/condition-words';
@@ -21,7 +21,7 @@ export default async function AnomaliesPage(props: PageProps<'/condition'>) {
   const session = await requireSession();
   const sp = await props.searchParams;
   const f = { kind: one(sp.kind), category: one(sp.category), severity: one(sp.severity), status: one(sp.status), confidence: one(sp.confidence), review: one(sp.review) };
-  const assets = await api<AssetRow[]>('/api/asset/v1/assets');
+  const assets = await orgAssets();
   const scope = await resolveScope(sp, assets);
   const sc = scope?.params ?? {};
   const link = (over: Partial<typeof f> = {}) => {

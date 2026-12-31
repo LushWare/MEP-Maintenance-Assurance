@@ -1,14 +1,15 @@
 'use client';
-import { Activity, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, Cpu, Factory, Wrench, LayoutDashboard, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
+import { Activity, BookOpen, Building2, CalendarDays, Check, ChevronDown, ClipboardCheck, Cpu, Factory, Settings2, Wrench, LayoutDashboard, LogOut, Menu, RefreshCw, ScrollText, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { chooseOrganization } from '@/app/(app)/organizations/actions';
 import { ThemeToggle } from './theme-toggle';
 import { iconButtonCls } from './styles';
 
 const NAV = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/facilities', label: 'Facilities', icon: Factory, also: ['/assets', '/areas'] },
+  { href: '/facilities', label: 'Facilities', icon: Factory, also: ['/assets', '/areas', '/organizations'] },
   { href: '/alerts', label: 'Conditions', icon: Activity, also: ['/condition', '/recommendations'] },
   { href: '/work-orders', label: 'Work Orders', icon: Wrench },
   { href: '/assurance', label: 'Assurance', icon: ShieldCheck, also: ['/records', '/acceptance-criteria'] },
@@ -95,6 +96,67 @@ function RefreshButton() {
   );
 }
 
+export interface OrgOption { id: string; name: string; sector: string | null; facilityCount: number; equipmentCount: number }
+
+/**
+ * Header dropdown: which organisation the whole portal shows (ADR-101). Switching keeps the
+ * section but leaves a detail page, which may belong to the previous organisation.
+ */
+function OrgSwitcher({ orgs, activeId }: { orgs: OrgOption[]; activeId: string | null }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [pending, start] = useTransition();
+  const active = orgs.find((o) => o.id === activeId) ?? orgs[0];
+  const choose = (id: string) => {
+    ref.current?.removeAttribute('open');
+    if (id === active?.id) return;
+    start(async () => {
+      await chooseOrganization(id);
+      const section = `/${pathname.split('/')[1] ?? ''}`;
+      if (section !== pathname) router.push(section);
+      router.refresh();
+    });
+  };
+  return (
+    <details ref={ref} className="group relative min-w-0">
+      <summary data-plain aria-label="Choose organization" className="flex cursor-pointer list-none items-center gap-2.5 rounded-xl border border-line bg-surface py-1.5 pl-1.5 pr-3 transition-colors hover:border-line-strong [&::-webkit-details-marker]:hidden">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
+          <Building2 aria-hidden className={`h-4 w-4 ${pending ? 'animate-pulse' : ''}`} />
+        </span>
+        <span className="min-w-0 text-left leading-tight">
+          <span className="block max-w-36 truncate text-sm font-semibold sm:max-w-56">{active ? active.name : 'No organization'}</span>
+          <span className="hidden max-w-56 truncate text-xs text-muted sm:block">{active ? (active.sector ?? 'Organization') : 'Add one to get started'}</span>
+        </span>
+        <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-2 shadow-xl sm:left-0 sm:right-auto">
+        <p className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-subtle">Organizations</p>
+        <ul role="listbox" aria-label="Organizations">
+          {orgs.map((o) => {
+            const selected = o.id === active?.id;
+            return (
+              <li key={o.id}>
+                <button type="button" role="option" aria-selected={selected} onClick={() => choose(o.id)} className={`flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-inset ${selected ? 'bg-brand/5' : ''}`}>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate text-sm ${selected ? 'font-semibold text-brand' : 'font-medium'}`}>{o.name}</span>
+                    <span className="block truncate text-xs text-muted">{[o.sector, `${o.facilityCount} site${o.facilityCount === 1 ? '' : 's'}`, `${o.equipmentCount} equipment`].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  {selected && <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-brand" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="my-1 border-t border-line" />
+        <Link href="/organizations" onClick={() => ref.current?.removeAttribute('open')} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-soft hover:bg-inset hover:text-ink">
+          <Settings2 aria-hidden className="h-4 w-4" /> Manage organizations
+        </Link>
+      </div>
+    </details>
+  );
+}
+
 function UserMenu({ email, roles }: { email: string | null; roles: string[] }) {
   return (
     <details className="group relative">
@@ -123,7 +185,7 @@ function UserMenu({ email, roles }: { email: string | null; roles: string[] }) {
 }
 
 /** Sidebar, top bar (section title, date, refresh, theme, user) and content area. */
-export function AppShell({ email, roles, children }: { email: string | null; roles: string[]; children: ReactNode }) {
+export function AppShell({ email, roles, orgs, activeOrgId, children }: { email: string | null; roles: string[]; orgs: OrgOption[] | null; activeOrgId: string | null; children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const section = [...NAV].reverse().find((n) => isActive(pathname, n))?.label ?? 'MEP Assurance';
@@ -163,6 +225,7 @@ export function AppShell({ email, roles, children }: { email: string | null; rol
               <p className="truncate text-xl font-bold tracking-tight">{section}</p>
               <Today />
             </div>
+            {orgs && <OrgSwitcher orgs={orgs} activeId={activeOrgId} />}
             <div className="flex items-center gap-2">
               <RefreshButton />
               <ThemeToggle />

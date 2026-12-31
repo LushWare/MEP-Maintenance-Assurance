@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, FlaskConical, HelpC
 import { ClassificationBadge, RateBar, type EffectivenessGroup } from '@/components/outcome-ui';
 import { ApiError, Badge, Card, Empty, fmtDate, inputCls, PageHeader, StatCard, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgFacilities, orgScope } from '@/lib/org';
 import { requireSession } from '@/lib/session';
 import type { Facility } from '@/lib/types';
 
@@ -56,10 +57,12 @@ export default async function AssuranceDashboard(props: PageProps<'/assurance'>)
   const one = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : '');
   const q = new URLSearchParams();
   for (const k of ['facilityId', 'equipmentType', 'from', 'to']) if (one(k)) q.set(k, one(k));
+  // Without a chosen site: every site of the organisation in the header ("none" when it has none).
+  if (!q.has('facilityId')) q.set('facilityId', [...(await orgScope()).facilityIds].join(',') || 'none');
   q.set('minSample', '5');
   const [r, facilities] = await Promise.all([
     api<Dashboard>(`/api/assurance/v1/outcome-assurance/dashboard?${q}`),
-    api<Facility[]>('/api/asset/v1/facilities'),
+    orgFacilities(),
   ]);
   return (
     <>

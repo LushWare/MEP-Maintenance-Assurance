@@ -5,6 +5,7 @@ import { KindChip, StageBadge } from '@/components/alert-ui';
 import { commentInputCls, ConditionRow, FilterBar, ListPanel, Meta, nice, RowList, titleCase, ScopeBanner, SeveritySummary, TimeAgo } from '@/components/condition-ui';
 import { ApiError, Badge, Chip, Empty, PageHeader, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgAssets } from '@/lib/org';
 import { resolveScope, scopedList } from '@/lib/condition-scope';
 import { hasRole, requireSession } from '@/lib/session';
 import { alertKindWords, alertStatusWords, confidenceWords, priorityWords, roleWords, stageWords } from '@/lib/condition-words';
@@ -43,7 +44,7 @@ export default async function AlertsPage(props: PageProps<'/alerts'>) {
   const sp = await props.searchParams;
   const view = one(sp.view) === 'groups' ? 'groups' : 'list';
   const f = { status: one(sp.status), stage: one(sp.stage), severity: one(sp.severity), kind: one(sp.kind), assigned: one(sp.assigned), groupKey: one(sp.groupKey) };
-  const assets = await api<AssetRow[]>('/api/asset/v1/assets');
+  const assets = await orgAssets();
   const scope = await resolveScope(sp, assets);
   const sc = scope?.params ?? {};
   const link = (over: Partial<typeof f> = {}) => {

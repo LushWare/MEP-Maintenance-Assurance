@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { ApiError, Badge, Card, Empty, fmtDate, PageHeader, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgScope } from '@/lib/org';
 import type { RecordRow } from '@/lib/types';
 
 export const metadata = { title: 'Assurance Records' };
 
 export default async function RecordsPage() {
-  const records = await api<RecordRow[]>('/api/assurance/v1/records');
+  const records = (await orgScope()).byAsset(await api<RecordRow[]>('/api/assurance/v1/records'), (r) => r.assetId);
   return (
     <>
       <PageHeader hideTitle title="Assurance Records" subtitle="Execution, verification and outcome are tracked separately; the assurance status is derived from all three." />

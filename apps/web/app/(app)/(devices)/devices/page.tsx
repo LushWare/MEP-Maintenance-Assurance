@@ -6,6 +6,7 @@ import { type GatewayRow, MqttBadge } from '@/components/device-ui';
 import { ModalForm } from '@/components/modal';
 import { ApiError, Badge, Card, Empty, Field, fmtDate, inputCls, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgFacilities, orgScope } from '@/lib/org';
 import { hasRole, requireSession } from '@/lib/session';
 import type { Facility } from '@/lib/types';
 import { provisionGateway } from './actions';
@@ -26,11 +27,13 @@ export default async function DevicesPage({ searchParams }: PageProps<'/devices'
   const session = await requireSession();
   const admin = hasRole(session, 'SYSTEM_ADMIN', 'MAINTENANCE_SUPERVISOR', 'HVAC_ENGINEER');
   const sysAdmin = hasRole(session, 'SYSTEM_ADMIN');
-  const [gateways, facilities, mqttStatus] = await Promise.all([
+  const [gatewaysAll, facilities, mqttStatus, scope] = await Promise.all([
     api<GatewayRow[]>('/api/telemetry/v1/gateways'),
-    api<Facility[]>('/api/asset/v1/facilities'),
+    orgFacilities(),
     sysAdmin ? api<MqttStatus>('/api/telemetry/v1/telemetry/mqtt/status') : null,
+    orgScope(),
   ]);
+  const gateways = scope.byFacility(gatewaysAll, (g) => g.facilityId);
   const facilityName = new Map((facilities.ok ? facilities.data : []).map((f) => [f.id, f.name]));
   const all = gateways.ok ? gateways.data : [];
   const statusOf = (g: GatewayRow) => (!g.lastSeenAt ? 'NEVER' : g.status === 'ONLINE' ? 'ONLINE' : 'OFFLINE');

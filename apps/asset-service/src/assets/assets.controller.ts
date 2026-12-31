@@ -12,10 +12,11 @@ export class AssetsController {
 
   @Get()
   @ApiQuery({ name: 'facilityId', required: false })
-  async list(@CurrentPrincipal() p: Principal, @Query('facilityId') facilityId?: string) {
+  @ApiQuery({ name: 'organizationId', required: false, description: 'Only equipment of this organisation\'s facilities' })
+  async list(@CurrentPrincipal() p: Principal, @Query('facilityId') facilityId?: string, @Query('organizationId') organizationId?: string) {
     const rows = await this.prisma.asset.findMany({
-      where: { companyId: p.companyId, ...(facilityId ? { facilityId } : {}) },
-      include: { equipmentType: true, facility: { select: { code: true, name: true } }, templateVersion: { select: { version: true, status: true, template: { select: { templateKey: true } } } } },
+      where: { companyId: p.companyId, ...(facilityId ? { facilityId } : {}), ...(organizationId ? { facility: { organizationId } } : {}) },
+      include: { equipmentType: true, facility: { select: { id: true, code: true, name: true, organizationId: true } }, templateVersion: { select: { version: true, status: true, template: { select: { templateKey: true } } } } },
       orderBy: { assetTag: 'asc' },
     });
     return rows.map((a) => ({

@@ -6,6 +6,7 @@ import { ScheduleList, ScheduleModal, type ScheduleRow } from '@/components/cont
 import { ModalForm } from '@/components/modal';
 import { ApiError, Card, Chip, Empty, Field, ghostButtonCls, inputCls, PageHeader, smallGhostCls } from '@/components/ui';
 import { api } from '@/lib/api';
+import { organizations } from '@/lib/org';
 import { relatedConditions } from '@/lib/condition-scope';
 import { criticalityWords, occupancyWords, scheduleSourceWords } from '@/lib/condition-words';
 import { paramWords } from '@/lib/criteria-words';
@@ -48,12 +49,17 @@ function ComplianceLine({ checks }: { checks: Check[] }) {
 export default async function FacilityPage(props: PageProps<'/facilities/[id]'>) {
   const { id } = await props.params;
   const session = await requireSession();
-  const [r, t, assets, templates] = await Promise.all([
+  const [r, t, assets, templates, orgs] = await Promise.all([
     api<FacilityContext>(`/api/asset/v1/facilities/${encodeURIComponent(id)}/context`),
     api<Template[]>('/api/asset/v1/area-profile-templates'),
     api<AssetRow[]>(`/api/asset/v1/assets?facilityId=${encodeURIComponent(id)}`),
     api<TemplateRow[]>('/api/asset/v1/templates'),
+    organizations(),
   ]);
+  // At most this many units per site (ADR-101); decommissioned units do not count.
+  const maxUnits = orgs.ok ? orgs.data.limits.equipmentPerFacility : null;
+  const units = assets.ok ? assets.data.filter((a) => a.status !== 'DECOMMISSIONED').length : 0;
+  const full = maxUnits !== null && units >= maxUnits;
   const related = await relatedConditions(assets.ok ? assets.data.map((a) => a.id) : []);
   const openAlerts = new Map<string, { n: number; critical: boolean }>();
   for (const al of related.alerts.ok ? related.alerts.data : []) {
@@ -99,9 +105,11 @@ export default async function FacilityPage(props: PageProps<'/facilities/[id]'>)
 
       <div className="space-y-6">
         <Card
-          title={<>Equipment{assets.ok && <Chip>{assets.data.length}</Chip>}</>}
+          title={<>Equipment{assets.ok && <Chip>{maxUnits !== null ? `${units} of ${maxUnits}` : assets.data.length}</Chip>}</>}
           icon={Gauge}
-          action={assetCreator && (templates.ok && templates.data.length > 0 ? (
+          action={assetCreator && (full ? (
+            <span className="text-xs text-muted" title="Decommission a unit to make room">This site is full ({maxUnits} equipment at most)</span>
+          ) : templates.ok && templates.data.length > 0 ? (
             <ModalForm triggerLabel="Add New Asset" title={`Add New Equipment to ${f.name}`} description="Pick the kind of equipment. Its limits and settings start empty until an engineer fills them in from the manufacturer's data." action={createAsset} submitLabel="Add equipment">
               <AssetFormFields facilityId={f.id} templates={templates.data} />
             </ModalForm>

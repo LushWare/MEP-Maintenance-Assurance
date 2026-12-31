@@ -95,9 +95,13 @@ function api(token) {
 /** One local dev user as an API client (e.g. the second tenant of scripts/dev-seed.mjs). */
 export async function clientFor(email) { return api(await login(email)); }
 
-/** The local dev users (scripts/dev-seed.mjs), each as an API client with its user id. */
+/**
+ * The scenario users (scripts/dev-seed.mjs), each as an API client with its user id. They belong to
+ * their own local tenant (@scenario.local), so test runs never add data to the demo tenant.
+ */
+export const SCENARIO_DOMAIN = env.SCENARIO_USER_DOMAIN ?? 'scenario.local';
 export async function actors() {
-  const [A, B, S, T, M] = await Promise.all(['engineer.a', 'engineer.b', 'supervisor', 'technician', 'manager'].map((u) => login(`${u}@mep.local`)));
+  const [A, B, S, T, M] = await Promise.all(['engineer.a', 'engineer.b', 'supervisor', 'technician', 'manager'].map((u) => login(`${u}@${SCENARIO_DOMAIN}`)));
   return { A: api(A), B: api(B), S: api(S), T: api(T), M: api(M) };
 }
 
@@ -151,14 +155,36 @@ export async function ensureSourceDocument({ A, B }) {
   return { id: d.id, versionId: d.versions.find((v) => v.status === 'APPROVED')?.id, sha256: d.versions.find((v) => v.status === 'APPROVED')?.sha256 };
 }
 
-/** A facility for the scenario assets. */
-export async function ensureFacility({ S }) {
-  const list = (await S('GET', `${AST}/facilities`)).body;
-  const found = (Array.isArray(list) ? list : []).find((f) => f.code === 'SCN' || f.name === 'Scenario test site');
-  if (found) return found.id;
-  const r = await S('POST', `${AST}/facilities`, { code: 'SCN', name: 'Scenario test site', timezone: 'Asia/Dubai' });
+/**
+ * A scenario facility with room for `room` more equipment units (ADR-101: at most 6 per facility,
+ * 3 facilities per organisation). Full facilities are left as they are and a new one is added, in
+ * a new scenario organisation when the current one is full. Every scenario facility has an FSM
+ * customer id, so the Phase 4 scenarios can use any of them.
+ */
+export async function facilityWithRoom({ S }, room = 1) {
+  const orgs = (await S('GET', `${AST}/organizations`)).body;
+  if (!orgs?.limits) throw new Error(`list organizations: ${msg({ body: orgs })}`);
+  const { facilitiesPerOrganization: maxSites, equipmentPerFacility: maxUnits } = orgs.limits;
+  const mine = orgs.organizations.filter((o) => o.code.startsWith('SCN-ORG-'));
+  const sites = (await S('GET', `${AST}/facilities`)).body.filter((f) => f.code.startsWith('SCN-') && mine.some((o) => o.id === f.organizationId));
+  const free = sites.find((f) => f.customerId && maxUnits - (f._count?.assets ?? 0) >= room);
+  if (free) return free;
+  let org = mine.find((o) => o.facilityCount < maxSites);
+  if (!org) {
+    const s = stamp();
+    const r = await S('POST', `${AST}/organizations`, { code: `SCN-ORG-${s}`, name: `Scenario test organization ${s}`, sector: 'Scenario test data', description: 'Created by the scenario harness (local test data).' });
+    if (!ok(r)) throw new Error(`create organization: ${r.status} ${msg(r)}`);
+    org = r.body;
+  }
+  const s = stamp();
+  const r = await S('POST', `${AST}/facilities`, { organizationId: org.id, code: `SCN-${s}`, name: `Scenario test site ${s}`, timezone: 'Asia/Dubai', customerId: uuid() });
   if (!ok(r)) throw new Error(`create facility: ${r.status} ${msg(r)}`);
-  return r.body.id;
+  return r.body;
+}
+
+/** A facility for the scenario assets (its id). */
+export async function ensureFacility({ S }) {
+  return (await facilityWithRoom({ S })).id;
 }
 
 /** Registers an asset from an equipment template (scenario step "register"). */
