@@ -1,6 +1,7 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { cx } from './ui';
 
@@ -184,7 +185,15 @@ export function Architecture() {
           );
         })}
       </div>
-      <p className="mt-4 text-xs text-slate-400">Product architecture plan. Layers 1 and 2 belong to the customer. Layers 3 to 5 are HVACtor.</p>
+      <div className="mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <p className="text-xs text-slate-400">Product architecture plan. Layers 1 and 2 belong to the customer. Layers 3 to 5 are HVACtor.</p>
+        <Link
+          href="/assurance-engine"
+          className="group inline-flex shrink-0 items-center gap-2 rounded-full border border-sky-400/50 bg-sky-400/10 px-5 py-2.5 text-sm font-bold text-sky-200 transition hover:border-sky-400 hover:text-white"
+        >
+          How the Assurance Engine is built <ArrowRight className="size-4 transition group-hover:translate-x-1" />
+        </Link>
+      </div>
     </div>
   );
 }

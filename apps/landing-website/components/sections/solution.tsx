@@ -1,4 +1,7 @@
 import Image from 'next/image';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
+import { ASSURANCE, assuranceHref } from '@/lib/pages';
 import { Container, Footnote, Heading, Section, cx, delay } from '../ui';
 import { FridayStory } from '../friday-story';
 
@@ -7,37 +10,6 @@ const SYSTEMS = [
   { short: 'CMMS', long: 'Maintenance Management System', does: 'Plans the work' },
   { short: 'FSM', long: 'Field Service Management', does: 'Sends the technician' },
   { short: 'EAM', long: 'Enterprise Asset Management', does: 'Tracks the assets' },
-];
-
-const CAPABILITIES = [
-  {
-    title: 'Context Awareness',
-    text: 'Knows what each space needs right now, from an operating room on surgery day to a vaccine cold store.',
-    img: '/illustrations/cold-room.png',
-    w: 415,
-    h: 415,
-  },
-  {
-    title: 'Compliance Assurance',
-    text: 'Checks that every legal and contractual maintenance duty was met, on time, with evidence on file.',
-    img: '/illustrations/checklist.png',
-    w: 416,
-    h: 416,
-  },
-  {
-    title: 'Quality Verification',
-    text: 'Shows the work really restored performance, using photos and before/after readings.',
-    img: '/illustrations/coil-vision-scan.png',
-    w: 546,
-    h: 411,
-  },
-  {
-    title: 'Reliability Intelligence',
-    text: 'Confirms each asset is healthy and warns which one is drifting towards failure.',
-    img: '/illustrations/condenser-chart.png',
-    w: 429,
-    h: 429,
-  },
 ];
 
 export function Solution() {
@@ -87,23 +59,35 @@ export function Solution() {
             lead="Each function answers one of Anna's four questions."
           />
           <div className="mt-12 grid gap-4 md:grid-cols-2">
-            {CAPABILITIES.map((c, i) => (
-              <article
-                key={c.title}
+            {ASSURANCE.map((c, i) => (
+              <Link
+                key={c.slug}
+                href={assuranceHref(c.slug)}
                 data-reveal
                 style={delay(i * 80)}
                 className={cx(
-                  'flex items-center gap-6 rounded-3xl p-6 ring-1 transition hover:-translate-y-1 hover:shadow-xl sm:p-8',
+                  'group flex items-center gap-6 rounded-3xl p-6 ring-1 transition hover:-translate-y-1 hover:shadow-xl hover:ring-sky-400 sm:p-8',
                   i === 0 ? 'bg-sky-50 ring-sky-400' : 'bg-mist ring-line',
                 )}
               >
-                <Image src={c.img} alt="" width={c.w} height={c.h} className="h-28 w-32 shrink-0 object-contain sm:h-36 sm:w-44" />
+                <Image src={c.img.src} alt="" width={c.img.w} height={c.img.h} className="h-28 w-32 shrink-0 object-contain sm:h-36 sm:w-44" />
                 <div>
                   <h3 className="text-xl font-extrabold text-navy-900 sm:text-2xl">{c.title}</h3>
-                  <p className="mt-2 leading-relaxed text-slate">{c.text}</p>
+                  <p className="mt-2 leading-relaxed text-slate">{c.summary}</p>
+                  <p className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-ocean">
+                    How it works <ArrowRight className="size-4 transition group-hover:translate-x-1" />
+                  </p>
                 </div>
-              </article>
+              </Link>
             ))}
+          </div>
+          <div data-reveal className="mt-8 flex justify-center">
+            <Link
+              href="/features"
+              className="group inline-flex items-center gap-2 rounded-full bg-navy-900 px-6 py-3 text-sm font-bold text-white transition hover:bg-navy-800"
+            >
+              See every feature, screen by screen <ArrowRight className="size-4 transition group-hover:translate-x-1" />
+            </Link>
           </div>
           <Footnote className="mt-4">
             Product plan. Our field service software is in pilot. The assurance functions are in development.

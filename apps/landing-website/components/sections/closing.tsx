@@ -1,5 +1,7 @@
 import Image from 'next/image';
 import { ArrowRight, Building2, LineChart } from 'lucide-react';
+import Link from 'next/link';
+import { ASSURANCE, TECHNOLOGY, assuranceHref, technologyHref } from '@/lib/pages';
 import { mailto } from '@/lib/site';
 import { Container } from '../ui';
 
@@ -58,20 +60,25 @@ export function Footer() {
           </div>
           <p className="mt-3 text-sm">Assurance of HVAC &amp; MEP for critical facilities.</p>
         </div>
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-12 gap-y-2 text-sm">
-          {[
-            ['#problem', 'Problem'],
-            ['#solution', 'Solution'],
-            ['#technology', 'Technology'],
-            ['#market', 'Market'],
-            ['#compliance', 'Compliance'],
-            ['#roadmap', 'Roadmap'],
-            ['#contact', 'Contact'],
-          ].map(([href, label]) => (
-            <a key={href} href={href} className="hover:text-white">
-              {label}
-            </a>
-          ))}
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-12 gap-y-8 text-sm sm:grid-cols-3">
+          <FooterColumn
+            title="Overview"
+            links={[
+              ['/#problem', 'Problem'],
+              ['/#solution', 'Solution'],
+              ['/features', 'Features'],
+              ['/#technology', 'Technology'],
+              ['/#market', 'Market'],
+              ['/#compliance', 'Compliance'],
+              ['/#roadmap', 'Roadmap'],
+              ['/#contact', 'Contact'],
+            ]}
+          />
+          <FooterColumn title="Assurance" links={ASSURANCE.map((p) => [assuranceHref(p.slug), p.title])} />
+          <FooterColumn
+            title="Deep Tech"
+            links={[...TECHNOLOGY.map((p): [string, string] => [technologyHref(p.slug), p.title]), ['/assurance-engine', 'Assurance Engine']]}
+          />
         </nav>
       </div>
       <div className="border-t border-white/10">
@@ -85,5 +92,28 @@ export function Footer() {
         </div>
       </div>
     </footer>
+  );
+}
+
+function FooterColumn({ title, links }: { title: string; links: Array<[string, string]> }) {
+  return (
+    <div>
+      <p className="text-xs font-bold uppercase tracking-wider text-slate-300">{title}</p>
+      <ul className="mt-3 space-y-2">
+        {links.map(([href, label]) => (
+          <li key={href}>
+            {href.startsWith('/#') ? (
+              <a href={href} className="hover:text-white">
+                {label}
+              </a>
+            ) : (
+              <Link href={href} className="hover:text-white">
+                {label}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

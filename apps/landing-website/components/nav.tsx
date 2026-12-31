@@ -7,12 +7,13 @@ import { mailto } from '@/lib/site';
 import { cx } from './ui';
 
 const LINKS = [
-  { href: '#problem', label: 'Problem' },
-  { href: '#solution', label: 'Solution' },
-  { href: '#technology', label: 'Technology' },
-  { href: '#market', label: 'Market' },
-  { href: '#roadmap', label: 'Roadmap' },
-  { href: '#compliance', label: 'Compliance' },
+  { href: '/#problem', label: 'Problem' },
+  { href: '/#solution', label: 'Solution' },
+  { href: '/features', label: 'Features' },
+  { href: '/#technology', label: 'Technology' },
+  { href: '/#market', label: 'Market' },
+  { href: '/#roadmap', label: 'Roadmap' },
+  { href: '/#compliance', label: 'Compliance' },
 ];
 
 export function Nav() {
@@ -36,7 +37,7 @@ export function Nav() {
       )}
     >
       <nav className="mx-auto flex h-18 max-w-7xl items-center justify-between px-5 sm:px-8" aria-label="Main">
-        <a href="#top" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
+        <a href="/#top" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
           <Image
             src={solid ? '/brand/hvactor-logo.png' : '/brand/hvactor-logo-light.png'}
             alt=""
