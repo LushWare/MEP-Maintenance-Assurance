@@ -629,3 +629,117 @@ export const REFERENCES: Array<{ ref: string; why: string }> = [
   { ref: 'P. Lewis et al., “Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks”, NeurIPS, 2020', why: 'Document retrieval with citations' },
   { ref: 'U.S. DOE EnergyPlus and the Modelica Association, Modelica Language Specification', why: 'Building and equipment simulation' },
 ];
+
+/* ------------------------------------------------------------------------------------------ */
+/* Sub-pages: the overview at /assurance-engine links to one page per part of the engine        */
+/* ------------------------------------------------------------------------------------------ */
+
+export type EnginePageSlug =
+  | 'intelligence'
+  | 'hardware'
+  | 'decision'
+  | 'verification'
+  | 'models'
+  | 'data-architecture'
+  | 'research-roadmap'
+  | 'validation';
+
+export type EnginePage = {
+  slug: EnginePageSlug;
+  title: string;
+  /** One line for the overview's buttons. */
+  summary: string;
+  /** Hero lead on the page itself. */
+  lead: string;
+  /** What the page covers, shown as chips on the overview and the page hero. */
+  covers: string[];
+  /** Layers described on this page, if any. */
+  layers: number[];
+};
+
+export const ENGINE_PAGES: EnginePage[] = [
+  {
+    slug: 'intelligence',
+    title: 'Intelligence Layers',
+    summary: 'Engineering knowledge, operational, condition and visual intelligence: layers 1 to 5.',
+    lead: 'The four pillars the engine draws on: what each asset and space must maintain, how the facility operates, what the equipment is actually doing, and what an inspection can see.',
+    covers: ['Engineering Knowledge', 'Operational Intelligence', 'Condition Intelligence', 'Visual Intelligence'],
+    layers: [1, 2, 3, 4, 5],
+  },
+  {
+    slug: 'hardware',
+    title: 'Sensors & Hardware Kits',
+    summary: 'Which sensing each asset type needs, how it connects, and three planned hardware kits.',
+    lead: 'Not every asset needs every sensor. This page lists the essential and optional points per asset type, how they usually connect, and the planned kits a site can start from.',
+    covers: ['Sensor architecture', 'Kits A, B and C', 'Connection notes'],
+    layers: [],
+  },
+  {
+    slug: 'decision',
+    title: 'Hybrid Decision Layer',
+    summary: 'How rules, statistics, learned models and physics combine into one explained decision.',
+    lead: 'The decision layer turns evidence into a maintenance decision an engineer can inspect: which inputs were used, which rule fired, and why. The digital twin grows alongside it.',
+    covers: ['Five decision inputs', 'A decision, step by step', 'What a rule looks like', 'Digital twin levels'],
+    layers: [6, 9],
+  },
+  {
+    slug: 'verification',
+    title: 'Assurance Workflow',
+    summary: 'Determine, execute, verify and assure: from a work order to a sealed, verified record.',
+    lead: 'A completed job is not proof that the job worked. The workflow tracks each claim separately, decides the outcome from approved criteria, seals the record, and keeps learning.',
+    covers: ['From assigned to sustained', 'Four outcomes', 'The assurance score', 'Sealed records', 'Continuous assurance'],
+    layers: [7, 8, 10],
+  },
+  {
+    slug: 'models',
+    title: 'Model Catalogue',
+    summary: 'Every model named by the problem it solves, and whether we integrate, fine-tune or build it.',
+    lead: 'Many maintenance problems need an engineering calculation, not machine learning. Each entry names the problem, its inputs, the approach and its status.',
+    covers: ['Deterministic, integrate, fine-tune or build', 'Inputs and runtime', 'Status per model'],
+    layers: [],
+  },
+  {
+    slug: 'data-architecture',
+    title: 'Data Architecture',
+    summary: 'From the plant room to a verified record: collection, transport, services and storage.',
+    lead: 'How readings travel from sensors and controllers to the services that own them, and how every change is recorded alongside the event that describes it.',
+    covers: ['Field and edge', 'Transport', 'Services', 'Records and storage'],
+    layers: [],
+  },
+  {
+    slug: 'research-roadmap',
+    title: 'R&D and Roadmap',
+    summary: 'Four open research problems, and the four stages from a working foundation to research.',
+    lead: 'What is genuinely unsolved, what HVACtor develops to address it, the data each problem needs, and the order in which the work is planned.',
+    covers: ['Four research problems', 'Four development stages'],
+    layers: [],
+  },
+  {
+    slug: 'validation',
+    title: 'Validation & References',
+    summary: 'The pilot scenarios, how each is tested today, and the standards the engine builds on.',
+    lead: 'The engine is judged against engineering acceptance, not only model metrics. This page maps each pilot scenario to its expected decision and verification, and lists the foundations it builds on.',
+    covers: ['Pilot scenarios', 'Model metrics', 'Automated testing', 'References'],
+    layers: [],
+  },
+];
+
+export const enginePage = (slug: string) => ENGINE_PAGES.find((p) => p.slug === slug);
+export const engineHref = (slug: EnginePageSlug, hash?: string) => `/assurance-engine/${slug}${hash ? `#${hash}` : ''}`;
+
+/** The page that describes a given layer. */
+export const layerHref = (n: number) => {
+  const page = ENGINE_PAGES.find((p) => p.layers.includes(n));
+  return page ? engineHref(page.slug, `layer-${n}`) : '/assurance-engine';
+};
+
+/** Where each diagram block on the overview leads. */
+export const BLOCK_HREF: Record<BlockId, string> = {
+  knowledge: engineHref('intelligence', 'knowledge'),
+  operational: engineHref('intelligence', 'operational'),
+  condition: engineHref('intelligence', 'condition'),
+  visual: engineHref('intelligence', 'visual'),
+  decision: engineHref('decision', 'decision'),
+  workflow: engineHref('verification', 'workflow'),
+  continuous: engineHref('verification', 'continuous'),
+};
