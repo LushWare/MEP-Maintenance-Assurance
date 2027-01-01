@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import type { DomainServiceName, ServiceConfig } from '@tscrm/service-kit';
 import type { NextFunction, Request, Response } from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
@@ -14,6 +15,11 @@ export const ROUTES: Record<string, DomainServiceName> = {
   '/api/monitoring': 'monitoring-service',
   '/api/assurance': 'assurance-service',
 };
+
+/** The web app's origins may call the gateway with credentials (also used by the monolith). */
+export function corsOptions(cfg: ServiceConfig): CorsOptions {
+  return { origin: cfg.corsOrigins, credentials: true, exposedHeaders: ['x-request-id'] };
+}
 
 /** Service-to-service endpoints are never reachable from outside. */
 export function blockInternal(req: Request, res: Response, next: NextFunction): void {

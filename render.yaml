@@ -1,0 +1,62 @@
+# Render Blueprint: the monolith (api-gateway + 4 domain services in one process), the web app,
+# and Key Value (Redis) for the outbox relay and event consumers. Postgres and Auth stay on Supabase.
+# Values marked sync: false are asked for when the Blueprint is first created.
+services:
+  - type: web
+    name: mep-monolith
+    runtime: node
+    region: singapore            # the Supabase pooler is ap-southeast-2: keep latency low
+    plan: starter
+    branch: monolith
+    buildCommand: pnpm install --frozen-lockfile && pnpm build:packages && pnpm --filter @tscrm/monolith build
+    startCommand: pnpm start:monolith
+    preDeployCommand: pnpm db:migrate   # paid plans only; otherwise run it from your machine
+    healthCheckPath: /health/live
+    # Evidence, documents and reports are files: without a disk they are lost on every deploy.
+    # A disk needs a paid plan, allows one instance only and stops zero-downtime deploys.
+    disk:
+      name: assurance-data
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      # Render sets NODE_ENV=production at runtime, which forces ALLOW_DRAFT_SIMULATION=false and
+      # turns the API docs off. All engineering content is DRAFT: for a demo, set NODE_ENV=development.
+      - { key: SUPABASE_URL, sync: false }
+      - { key: SUPABASE_JWT_SECRET, sync: false }
+      - { key: SERVICE_JWT_SECRET, generateValue: true }
+      # Transaction pooler (6543) must end in ?pgbouncer=true, or Prisma fails at boot.
+      - { key: ASSURANCE_DATABASE_URL, sync: false }
+      # Direct connection (5432), for migrations.
+      - { key: ASSURANCE_DIRECT_DATABASE_URL, sync: false }
+      # Internal redis:// URL from mep-redis → Connect.
+      - { key: REDIS_URL, sync: false }
+      # The mep-web public URL.
+      - { key: CORS_ORIGINS, sync: false }
+      - { key: EVIDENCE_DIR, value: /var/data/evidence }
+      - { key: REPORTS_DIR, value: /var/data/reports }
+      - { key: DOCUMENT_DIR, value: /var/data/documents }
+      # MQTT_URL stays unset: Render cannot take gateways' raw TCP connections, so telemetry uses HTTPS.
+
+  - type: web
+    name: mep-web
+    runtime: node
+    region: singapore
+    plan: starter
+    branch: monolith
+    buildCommand: pnpm install --frozen-lockfile && pnpm build:packages && pnpm --filter @tscrm/web build
+    startCommand: pnpm --filter @tscrm/web start
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: PORT, value: "3000" }     # the web start script is fixed to --port 3000
+      # Private address of mep-monolith (Connect → Internal), e.g. http://<host>:10000.
+      - { key: API_GATEWAY_URL, sync: false }
+      - { key: NEXT_PUBLIC_SUPABASE_URL, sync: false }
+      - { key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, sync: false }
+
+  - type: keyvalue
+    name: mep-redis
+    region: singapore
+    plan: starter                # the free plan keeps no data on restart
+    maxmemoryPolicy: noeviction  # BullMQ needs this
+    ipAllowList: []              # reachable only from your Render services

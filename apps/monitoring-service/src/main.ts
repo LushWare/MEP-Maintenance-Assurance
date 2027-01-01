@@ -1,8 +1,6 @@
 import { bootstrapService, loadDotEnv } from '@tscrm/service-kit';
 import { AppModule } from './app.module';
+import { SERVICE_OPTIONS } from './service-options';
 
 loadDotEnv();
-void bootstrapService('monitoring-service', AppModule, {
-  title: 'MEP Assurance Monitoring Service',
-  description: 'Engineering rules, deterministic condition monitoring, anomalies and alerts.',
-});
+void bootstrapService('monitoring-service', AppModule, SERVICE_OPTIONS);

@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { bootstrapService, loadDotEnv, type ServiceConfig } from '@tscrm/service-kit';
 import { AppModule } from './app.module';
-import { mountRoutes } from './routes';
+import { corsOptions, mountRoutes } from './routes';
 
 loadDotEnv();
 void bootstrapService('api-gateway', AppModule, {
@@ -10,7 +10,7 @@ void bootstrapService('api-gateway', AppModule, {
   docs: false,
   bodyParser: false,
   configure: (app: INestApplication, cfg: ServiceConfig) => {
-    app.enableCors({ origin: cfg.corsOrigins, credentials: true, exposedHeaders: ['x-request-id'] });
+    app.enableCors(corsOptions(cfg));
     mountRoutes(app, cfg);
   },
 });

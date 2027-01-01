@@ -295,6 +295,67 @@ importers:
         specifier: ^7.0.0
         version: 7.3.2
 
+  apps/monolith:
+    dependencies:
+      '@anthropic-ai/sdk':
+        specifier: ^1.25.0
+        version: 1.25.0
+      '@nestjs/common':
+        specifier: ^11.1.0
+        version: 11.2.15(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/core':
+        specifier: ^11.1.0
+        version: 11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/platform-express':
+        specifier: ^11.1.0
+        version: 11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15)
+      '@nestjs/swagger':
+        specifier: ^11.2.0
+        version: 11.4.8(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2))(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)
+      '@tscrm/assurance-contracts':
+        specifier: workspace:*
+        version: link:../../packages/assurance-contracts
+      '@tscrm/assurance-core':
+        specifier: workspace:*
+        version: link:../../packages/assurance-core
+      '@tscrm/assurance-db':
+        specifier: workspace:*
+        version: link:../../db
+      '@tscrm/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      class-transformer:
+        specifier: ^0.5.1
+        version: 0.5.1
+      class-validator:
+        specifier: ^0.14.1
+        version: 0.14.4
+      http-proxy-middleware:
+        specifier: ^3.0.3
+        version: 3.0.11
+      mqtt:
+        specifier: ^5
+        version: 5.18.1
+      reflect-metadata:
+        specifier: ^0.2.2
+        version: 0.2.2
+      rxjs:
+        specifier: ^7.8.1
+        version: 7.8.2
+      unpdf:
+        specifier: ^3.1.0
+        version: 3.1.0
+    devDependencies:
+      '@nestjs/cli':
+        specifier: ^11.0.0
+        version: 11.0.24(@types/node@20.19.43)
+      '@nestjs/testing':
+        specifier: ^11.1.0
+        version: 11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.15(@nestjs/common@11.2.15(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.15))
+      '@types/express':
+        specifier: ^5.0.0
+        version: 5.0.6
+
   apps/telemetry-service:
     dependencies:
       '@nestjs/common':

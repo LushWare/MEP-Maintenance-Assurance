@@ -30,7 +30,8 @@ export class ServiceClient {
   ) {}
 
   async call<T>(service: DomainServiceName, path: string, opts: CallOptions = {}): Promise<T> {
-    const url = new URL(path.replace(/^\/?/, '/'), this.cfg.serviceUrls[service]);
+    // Appended, not resolved: a service URL may carry a path (the monolith's http://host/_internal/asset).
+    const url = new URL(`${this.cfg.serviceUrls[service]}${path.replace(/^\/?/, '/')}`);
     for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
 
     let token: string;

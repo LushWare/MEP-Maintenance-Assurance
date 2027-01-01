@@ -22,8 +22,13 @@ export interface BootstrapOptions {
 interface Req { headers: Record<string, string | string[] | undefined> }
 interface Res { setHeader(k: string, v: string): void }
 
+export interface ConfigureOptions {
+  /** Close the app on SIGINT/SIGTERM (default true). The monolith turns it off and closes its apps itself. */
+  shutdownHooks?: boolean;
+}
+
 /** Applies the shared HTTP conventions to a Nest app (also used by e2e tests). */
-export function configureApp(app: INestApplication): void {
+export function configureApp(app: INestApplication, opts: ConfigureOptions = {}): void {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.use((req: Req, res: Res, next: () => void) => {
     const id = req.headers['x-request-id'];
@@ -32,10 +37,19 @@ export function configureApp(app: INestApplication): void {
     res.setHeader('x-request-id', requestId);
     next();
   });
-  app.enableShutdownHooks();
+  if (opts.shutdownHooks !== false) app.enableShutdownHooks();
 }
 
-export async function bootstrapService(serviceName: ServiceName, module: Type<unknown>, opts: BootstrapOptions): Promise<INestApplication> {
+/**
+ * Creates a service's Nest app with the shared conventions, docs at /docs, not yet listening.
+ * `bootstrapService` listens on it; the monolith (apps/monolith) mounts several in one server.
+ */
+export async function createServiceApp(
+  serviceName: ServiceName,
+  module: Type<unknown>,
+  opts: BootstrapOptions,
+  configure: ConfigureOptions = {},
+): Promise<NestExpressApplication> {
   const json = process.env.NODE_ENV === 'production' || process.env.LOG_FORMAT === 'json';
   const app = await NestFactory.create<NestExpressApplication>(module, {
     logger: new ConsoleLogger(serviceName, { json, timestamp: !json }),
@@ -43,16 +57,26 @@ export async function bootstrapService(serviceName: ServiceName, module: Type<un
   });
   if (opts.bodyParser !== false) app.useBodyParser('json', { limit: opts.bodyLimit ?? '1mb' });
   const cfg = app.get<ServiceConfig>(SERVICE_CONFIG);
-  configureApp(app);
+  configureApp(app, configure);
   opts.configure?.(app, cfg);
-  if (opts.docs !== false && (!cfg.isProduction || process.env.ENABLE_API_DOCS === 'true')) {
+  if (docsEnabled(cfg, opts)) {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder().setTitle(opts.title).setDescription(opts.description).setVersion('v1').addBearerAuth().build(),
     );
     SwaggerModule.setup('docs', app, doc);
   }
+  return app;
+}
+
+export function docsEnabled(cfg: ServiceConfig, opts: Pick<BootstrapOptions, 'docs'>): boolean {
+  return opts.docs !== false && (!cfg.isProduction || process.env.ENABLE_API_DOCS === 'true');
+}
+
+export async function bootstrapService(serviceName: ServiceName, module: Type<unknown>, opts: BootstrapOptions): Promise<INestApplication> {
+  const app = await createServiceApp(serviceName, module, opts);
+  const cfg = app.get<ServiceConfig>(SERVICE_CONFIG);
   await app.listen(cfg.port, '0.0.0.0');
-  Logger.log(`${serviceName} listening on :${cfg.port}${cfg.isProduction || opts.docs === false ? '' : ` (docs: http://127.0.0.1:${cfg.port}/docs)`}`, 'Bootstrap');
+  Logger.log(`${serviceName} listening on :${cfg.port}${docsEnabled(cfg, opts) ? ` (docs: http://127.0.0.1:${cfg.port}/docs)` : ''}`, 'Bootstrap');
   return app;
 }

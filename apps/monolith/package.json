@@ -1,0 +1,43 @@
+{
+  "name": "@tscrm/monolith",
+  "version": "0.1.0",
+  "private": true,
+  "description": "All four domain services and the gateway's routes in one process on one port, for local development. The microservices stay the deployment unit.",
+  "scripts": {
+    "build": "nest build",
+    "dev": "nest start --watch",
+    "start": "node dist/monolith/src/main.js",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --passWithNoTests"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/swagger": "^11.2.0",
+    "@tscrm/assurance-contracts": "workspace:*",
+    "@tscrm/assurance-core": "workspace:*",
+    "@tscrm/assurance-db": "workspace:*",
+    "@tscrm/service-kit": "workspace:*",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "http-proxy-middleware": "^3.0.3",
+    "mqtt": "^5",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "unpdf": "^3.1.0"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/testing": "^11.1.0",
+    "@types/express": "^5.0.0"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/test"
+    ]
+  }
+}
