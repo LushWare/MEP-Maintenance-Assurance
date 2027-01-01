@@ -12,7 +12,7 @@ services:
     branch: monolith
     buildCommand: NODE_ENV=development pnpm install --frozen-lockfile && pnpm build:packages && pnpm --filter @tscrm/monolith build
     startCommand: pnpm start:monolith
-    preDeployCommand: pnpm db:migrate   # paid plans only; otherwise run it from your machine
+    preDeployCommand: node db/scripts/netcheck.mjs && pnpm db:migrate   # paid plans only; otherwise run it from your machine
     healthCheckPath: /health/live
     # Evidence, documents and reports are files: without a disk they are lost on every deploy.
     # A disk needs a paid plan, allows one instance only and stops zero-downtime deploys.
