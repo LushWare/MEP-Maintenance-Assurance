@@ -1,6 +1,8 @@
 # Render Blueprint: the monolith (api-gateway + 4 domain services in one process), the web app,
 # and Key Value (Redis) for the outbox relay and event consumers. Postgres and Auth stay on Supabase.
 # Values marked sync: false are asked for when the Blueprint is first created.
+# Builds install with NODE_ENV=development: the Nest CLI, TypeScript and the Prisma CLI are
+# devDependencies, and a production install skips them.
 services:
   - type: web
     name: mep-monolith
@@ -8,7 +10,7 @@ services:
     region: singapore            # the Supabase pooler is ap-southeast-2: keep latency low
     plan: starter
     branch: monolith
-    buildCommand: pnpm install --frozen-lockfile && pnpm build:packages && pnpm --filter @tscrm/monolith build
+    buildCommand: NODE_ENV=development pnpm install --frozen-lockfile && pnpm build:packages && pnpm --filter @tscrm/monolith build
     startCommand: pnpm start:monolith
     preDeployCommand: pnpm db:migrate   # paid plans only; otherwise run it from your machine
     healthCheckPath: /health/live
@@ -44,7 +46,7 @@ services:
     region: singapore
     plan: starter
     branch: monolith
-    buildCommand: pnpm install --frozen-lockfile && pnpm build:packages && pnpm --filter @tscrm/web build
+    buildCommand: NODE_ENV=development pnpm install --frozen-lockfile && pnpm build:packages && pnpm --filter @tscrm/web build
     startCommand: pnpm --filter @tscrm/web start
     envVars:
       - { key: NODE_VERSION, value: "22" }
