@@ -6,6 +6,7 @@ import { ApiError, Badge, Empty, ghostButtonCls, PageHeader, StatCard } from '@/
 import { Assignee, jobAttention, requestAttention, WorkBoard, WorkRow } from '@/components/work-order-board';
 import { FsmStatus, jobLabel } from '@/components/work-order-ui';
 import { api } from '@/lib/api';
+import { orgAssets } from '@/lib/org';
 import { requireSession } from '@/lib/session';
 import type { AssetRow, WorkOrderList } from '@/lib/types';
 
@@ -45,7 +46,7 @@ export default async function WorkOrdersPage(props: PageProps<'/work-orders'>) {
     const q = new URLSearchParams(Object.entries({ view, layout, ...o }).filter(([k, v]) => !(k === 'view' && v === 'OPEN') && !(k === 'layout' && v === 'board'))).toString();
     return q ? `/work-orders?${q}` : '/work-orders';
   };
-  const [r, assets] = await Promise.all([api<WorkOrderList>(`/api/assurance/v1/work-orders?view=${view}`), api<AssetRow[]>('/api/asset/v1/assets')]);
+  const [r, assets] = await Promise.all([api<WorkOrderList>(`/api/assurance/v1/work-orders?view=${view}`), orgAssets()]);
   const names = new Map(assets.ok ? assets.data.map((a) => [a.id, `${a.assetTag} · ${a.name}`]) : []);
   const assetName = (id: string | undefined) => (id ? names.get(id) : undefined);
 
@@ -58,7 +59,10 @@ export default async function WorkOrdersPage(props: PageProps<'/work-orders'>) {
         action={<Link href="/work-orders/settings" className={ghostButtonCls}><Settings2 aria-hidden className="h-4 w-4" />FSM settings</Link>}
       />
       {!r.ok ? <ApiError result={r} what="work orders" /> : (() => {
-        const { requests, workOrders, connection } = r.data;
+        // The organisation's equipment only (the header chooses the organisation).
+        const requests = r.data.requests.filter((q) => names.has(q.assetId));
+        const workOrders = r.data.workOrders.filter((l) => !!l.record?.assetId && names.has(l.record.assetId));
+        const { connection } = r.data;
         const pending = requests.filter((q) => IN_FLIGHT.includes(q.status));
         const attention = requests.filter((q) => requestAttention(q) && q.status !== 'QUEUED').length + workOrders.filter((l) => jobAttention(l) && jobAttention(l) !== 'Awaiting verification').length;
         return (

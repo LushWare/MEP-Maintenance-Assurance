@@ -130,7 +130,7 @@ export class OutcomeController {
   constructor(private readonly outcome: OutcomeAssuranceService) {}
 
   @Get('dashboard')
-  @ApiQuery({ name: 'facilityId', required: false })
+  @ApiQuery({ name: 'facilityId', required: false, description: 'One facility id or a comma-separated list' })
   @ApiQuery({ name: 'equipmentType', required: false })
   @ApiQuery({ name: 'from', required: false })
   @ApiQuery({ name: 'to', required: false })

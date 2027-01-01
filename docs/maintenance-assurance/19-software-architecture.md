@@ -104,9 +104,17 @@ pnpm install
 pnpm stack:up        # local Supabase (Postgres, Auth, Studio) + Redis
 pnpm env:local       # writes .env from `supabase status`; never overwrites existing keys
 pnpm db:migrate      # applies Prisma migrations to the assurance schema
-pnpm seed:dev        # local only: creates dev users in dev-company-0001
+pnpm seed:dev        # local only: creates dev users in dev-company-0001 (and the scenario tenant)
 pnpm dev             # builds packages, then runs the gateway, 4 services and the web app
+pnpm seed:orgs       # sample organizations, sites and equipment (with the services running)
+pnpm seed:activity   # sample conditions, FSM work orders and assurance records for every unit (needs the FSM sandbox)
+pnpm seed:criteria   # optional: illustrative acceptance criteria (DRAFT)
+pnpm seed:approvals  # optional: test-value proposals on the Engineering Approvals page
 ```
+
+Sample data and limits (ADR-101): the portal shows one **organization** at a time, chosen from the header dropdown. `seed:orgs` creates four illustrative organizations (Food Manufacturing Plant, Food & Beverage Warehouse, Supermarket, Hospital), each with 3 sites and 6 equipment per site, which are also the limits (3 sites per organization, 6 equipment per site). `seed:activity` gives every unit an alert, a problem and suggested work from an approved rule, and takes the units in turn through six stages: found, seen, work ordered (FSM job), technician on site, work done, and assured (outcome approved and finalized). It goes through the API like the scenarios, with the same labelled test fixtures approved by two engineers, and turns the FSM integration on (AUTOMATIC) against the local sandbox. `pnpm dev:reset --yes [tenant]` deletes every assurance row of a local tenant (default `dev-company-0001`) so it can be seeded again; it refuses a non-local database.
+
+The scenario harness (`pnpm scenarios`) signs in as `*@scenario.local` users of their own tenant, `dev-company-scenarios`, so its test data never shows up in the demo tenant. Sign in as one of them to look at what a scenario left behind.
 
 - Web app: http://localhost:3000. Sign in as `admin@mep.local`, `engineer.a@mep.local`, `engineer.b@mep.local`, `supervisor@mep.local`, `technician@mep.local` or `manager@mep.local`. The password is `DEV_USER_PASSWORD` in `.env`, which the seed generates.
 - Gateway health: http://localhost:4000/api/health

@@ -16,6 +16,10 @@ export function ModalForm({
   action,
   submitLabel,
   children,
+  keepOpen = false,
+  triggerClassName = buttonCls,
+  plusIcon = true,
+  wide = false,
 }: {
   triggerLabel: string;
   title: string;
@@ -23,6 +27,12 @@ export function ModalForm({
   action: (prev: ActionState, data: FormData) => Promise<ActionState>;
   submitLabel: string;
   children: ReactNode;
+  /** Stay open after success so the result message can be read (e.g. a credential shown once). */
+  keepOpen?: boolean;
+  triggerClassName?: string;
+  plusIcon?: boolean;
+  /** For long forms: a wider dialog. */
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
@@ -33,15 +43,15 @@ export function ModalForm({
 
   return (
     <>
-      <button type="button" onClick={open} className={buttonCls}>
-        <Plus aria-hidden className="h-4 w-4" />
+      <button type="button" onClick={open} className={triggerClassName}>
+        {plusIcon && <Plus aria-hidden className="h-4 w-4" />}
         {triggerLabel}
       </button>
       <dialog
         ref={ref}
         aria-labelledby={`modal-title-${title}`}
         onClick={(e) => { if (e.target === e.currentTarget) close(); }}
-        className="m-auto w-[min(32rem,calc(100vw-2rem))] max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/50"
+        className={`m-auto ${wide ? 'w-[min(48rem,calc(100vw-2rem))]' : 'w-[min(32rem,calc(100vw-2rem))]'} max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/50`}
       >
         <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div>
@@ -56,7 +66,7 @@ export function ModalForm({
             action={action}
             submitLabel={submitLabel}
             className="space-y-3"
-            onSuccess={() => { close(); router.refresh(); }}
+            onSuccess={() => { if (!keepOpen) close(); router.refresh(); }}
           >
             {children}
           </ActionForm>

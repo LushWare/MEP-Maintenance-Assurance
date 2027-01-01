@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ApiError, Badge, Card, Empty, Field, fmtDate, PageHeader, Table, Td } from '@/components/ui';
 import { inputCls, smallButtonCls } from '@/components/styles';
 import { api } from '@/lib/api';
+import { orgAssets } from '@/lib/org';
 import { hasRole, requireSession } from '@/lib/session';
 
 export const metadata = { title: 'Rule Test Against History' };
@@ -24,7 +25,7 @@ export default async function RuleTestPage(props: PageProps<'/rules/test'>) {
   const sp = await props.searchParams;
   const f = { version: one(sp.version), assetId: one(sp.assetId), from: one(sp.from), to: one(sp.to), step: one(sp.step) || '300' };
   if (!hasRole(session, 'HVAC_ENGINEER')) return <><PageHeader title="Rule Test Against History" /><Empty>Testing rules is for HVAC engineers.</Empty></>;
-  const [rules, assets] = await Promise.all([api<RuleRow[]>('/api/monitoring/v1/rules'), api<AssetRow[]>('/api/asset/v1/assets')]);
+  const [rules, assets] = await Promise.all([api<RuleRow[]>('/api/monitoring/v1/rules'), orgAssets()]);
   const run = f.version && f.assetId && f.from && f.to
     ? await api<Replay>(`/api/monitoring/v1/rule-versions/${f.version}/test`, { method: 'POST', body: { assetId: f.assetId, from: new Date(f.from).toISOString(), to: new Date(f.to).toISOString(), stepSeconds: Number(f.step) } })
     : null;

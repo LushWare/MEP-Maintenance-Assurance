@@ -1,13 +1,15 @@
 import 'server-only';
 import { api, type ApiResult } from './api';
+import { activeOrganization } from './org';
 import type { AlertRow, Anomaly, AssetRow, Recommendation } from './types';
 
 /**
- * Scope of the Conditions lists: one piece of equipment (`?assetId=`) or every asset of a
- * facility (`?facilityId=`). The APIs take `assetId` as one id or a comma-separated list.
+ * Scope of the Conditions lists: one piece of equipment (`?assetId=`), every asset of a
+ * facility (`?facilityId=`), or otherwise every asset of the organisation the portal shows
+ * (ADR-101). The APIs take `assetId` as one id or a comma-separated list.
  */
 export interface ConditionScope {
-  kind: 'asset' | 'facility';
+  kind: 'asset' | 'facility' | 'organization';
   id: string;
   label: string;
   /** The profile page the banner links back to. */
@@ -37,7 +39,10 @@ export async function resolveScope(sp: Record<string, string | string[] | undefi
       assetIds: own.ok ? own.data.map((a) => a.id) : [], params: { facilityId },
     };
   }
-  return null;
+  // No narrower choice: the organisation's equipment (`assets` is the organisation's list).
+  const org = await activeOrganization();
+  if (!org) return null;
+  return { kind: 'organization', id: org.id, label: org.name, href: '/facilities', assetIds: assets.ok ? assets.data.map((a) => a.id) : [], params: {} };
 }
 
 /** The `assetId` query value for a scope; null when the scope has no equipment (skip the call). */

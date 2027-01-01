@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { StepView } from '@/components/procedure-view';
 import { ApiError, Badge, buttonCls, Card, Empty, inputCls, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
+import { orgAssets } from '@/lib/org';
 import type { ProcStep } from '@/lib/procedure-types';
 import { requireSession } from '@/lib/session';
 import type { AssetRow } from '@/lib/types';
@@ -37,7 +38,7 @@ export default async function ProcedurePreviewPage(props: PageProps<'/procedures
   const [head, preview, assets] = await Promise.all([
     api<Head>(`/api/assurance/v1/procedure-versions/${encodeURIComponent(id)}`),
     api<Preview>(`/api/assurance/v1/procedure-versions/${encodeURIComponent(id)}/preview${query}`),
-    api<AssetRow[]>('/api/asset/v1/assets'),
+    orgAssets(),
   ]);
   const title = head.ok ? head.data.document.title ?? head.data.procedure.procedureKey : 'Procedure';
   const types = head.ok ? head.data.document.equipmentTypes ?? [] : [];

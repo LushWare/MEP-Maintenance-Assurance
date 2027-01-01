@@ -17,7 +17,7 @@ export async function createProcedure(_: ActionState, form: FormData): Promise<A
   const r = await api<{ id: string }>(`${BASE}/procedures`, {
     method: 'POST',
     body: {
-      procedureKey: s(form, 'procedureKey').toUpperCase(),
+      procedureKey: (s(form, 'procedureKey') || `${s(form, 'equipmentType')}.PROC.${s(form, 'title').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60)}`).toUpperCase(),
       title: s(form, 'title'),
       objective: s(form, 'objective'),
       equipmentType: s(form, 'equipmentType'),

@@ -15,7 +15,7 @@ export async function reportDefect(_: ActionState, form: FormData): Promise<Acti
   });
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath('/validation');
-  return { ok: true, message: `Defect #${r.data.number} reported` };
+  return { ok: true, message: `Thanks, reported as defect #${r.data.number}` };
 }
 
 /** VERIFIED needs a PASSED validation run recorded after the defect was RESOLVED. */
@@ -26,5 +26,6 @@ export async function moveDefect(defectId: string, _: ActionState, form: FormDat
   });
   if (!r.ok) return { ok: false, message: r.message };
   revalidatePath('/validation');
-  return { ok: true, message: `Moved to ${s(form, 'status')}` };
+  const words: Record<string, string> = { OPEN: 'Back on the list', IN_PROGRESS: 'Marked as being worked on', RESOLVED: 'Marked as fixed; it now needs a retest', VERIFIED: 'Confirmed fixed', WONT_FIX: "Closed as won't fix", DUPLICATE: 'Closed as a duplicate' };
+  return { ok: true, message: words[s(form, 'status')] ?? 'Updated' };
 }

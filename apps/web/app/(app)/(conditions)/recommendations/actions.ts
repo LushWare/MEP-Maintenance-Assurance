@@ -74,3 +74,30 @@ export async function saveRecommendationPolicy(_: ActionState, form: FormData): 
   revalidatePath('/recommendations/policy');
   return { ok: true, message: 'Policy version saved' };
 }
+
+/** Builds the recommendation policy document from the plain form on the policy page. */
+export async function saveRecommendationPolicyFromForm(_: ActionState, form: FormData): Promise<ActionState> {
+  const on = (k: string) => form.get(k) === 'on';
+  const timeframes: Record<string, number> = {};
+  for (const p of ['ROUTINE', 'LOW', 'MEDIUM', 'HIGH', 'EMERGENCY']) {
+    const h = Number(text(form, `due.${p}`));
+    if (text(form, `due.${p}`) && Number.isFinite(h) && h > 0) timeframes[p] = Math.round(h * 3600);
+  }
+  const document = {
+    outcomeBySeverity: { INFO: text(form, 'outcome.INFO'), WARNING: text(form, 'outcome.WARNING'), CRITICAL: text(form, 'outcome.CRITICAL') },
+    lowConfidenceOutcome: text(form, 'lowConfidenceOutcome'),
+    escalateCriticalOnCriticalEquipment: on('escalateCriticalOnCriticalEquipment'),
+    inspectRecurringConditions: on('inspectRecurringConditions'),
+    instrumentation: on('instrumentation') ? 'PROPOSE' : 'NONE',
+    priority: { raiseOnDeterioration: on('raiseOnDeterioration'), raiseOnRecurrence: on('raiseOnRecurrence'), redundancyLowersPriority: on('redundancyLowersPriority') },
+    ...(Object.keys(timeframes).length ? { timeframes } : {}),
+    ...(on('autoApproveEscalation') ? { autoApprove: ['CRITICAL_ESCALATION'] } : {}),
+  };
+  const r = await api<{ version?: number }>('/api/assurance/v1/recommendation-policy', { method: 'POST', body: { document, changeNote: text(form, 'changeNote') } });
+  if (!r.ok) {
+    const issues = (r.details as { issues?: string[] } | undefined)?.issues;
+    return { ok: false, message: issues?.length ? `${r.message}: ${issues.join('; ')}` : r.message };
+  }
+  revalidatePath('/recommendations/policy');
+  return { ok: true, message: 'Saved. It applies to suggestions made from now on.' };
+}

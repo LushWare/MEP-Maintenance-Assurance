@@ -74,3 +74,35 @@ export async function assessAlertContext(id: string, _: ActionState): Promise<Ac
   revalidatePath(`/alerts/${id}`);
   return { ok: true, message: r.data.contextPriority ? `Contextual priority ${r.data.contextPriority}` : r.data.reason ?? 'Not assessed' };
 }
+
+const LEVELS = ['CRITICAL', 'WARNING', 'INFO'] as const;
+/** Minutes typed in a form field, as whole seconds; blank or 0 means "off". */
+const minutesField = (form: FormData, k: string): number | undefined => {
+  const v = Number(text(form, k));
+  return text(form, k) && Number.isFinite(v) && v > 0 ? Math.round(v * 60) : undefined;
+};
+
+/** Builds the alert policy document from the plain form on the policy page. */
+export async function saveAlertPolicyFromForm(_: ActionState, form: FormData): Promise<ActionState> {
+  const severities: Record<string, unknown> = {};
+  for (const s of LEVELS) {
+    if (!form.get(`${s}.on`)) continue;
+    const escalation = [1, 2]
+      .map((n) => ({ afterSeconds: minutesField(form, `${s}.esc${n}`), notifyRoles: form.getAll(`${s}.esc${n}Roles`).map(String) }))
+      .filter((e) => e.afterSeconds && e.notifyRoles.length);
+    severities[s] = {
+      notifyRoles: form.getAll(`${s}.roles`).map(String),
+      ...(minutesField(form, `${s}.reminder`) ? { reminderIntervalSeconds: minutesField(form, `${s}.reminder`) } : {}),
+      ...(minutesField(form, `${s}.repeat`) ? { suppressRepeatWithinSeconds: minutesField(form, `${s}.repeat`) } : {}),
+      ...(escalation.length ? { escalation } : {}),
+    };
+  }
+  const r = await api<{ version: number; rescheduled: number }>('/api/monitoring/v1/alert-policy', { method: 'POST', body: { document: { severities }, changeNote: text(form, 'changeNote') } });
+  if (!r.ok) {
+    const issues = (r.details as { issues?: string[] } | null)?.issues;
+    return { ok: false, message: issues?.length ? `${r.message}: ${issues.join('; ')}` : r.message };
+  }
+  revalidatePath('/alerts');
+  revalidatePath('/alerts/policy');
+  return { ok: true, message: `Saved as version ${r.data.version}. It now applies to ${r.data.rescheduled} open alert(s).` };
+}

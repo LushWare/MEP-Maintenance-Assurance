@@ -1,0 +1,26 @@
+{
+  "name": "@tscrm/landing-website",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HVACtor public landing website (Next.js, static export). Explains the assurance product to customers and investors.",
+  "scripts": {
+    "dev": "next dev --port 3100",
+    "build": "next build",
+    "type-check": "next typegen && tsc --noEmit",
+    "test": "node -e \"process.exit(0)\""
+  },
+  "dependencies": {
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^20.11.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.4.0"
+  }
+}

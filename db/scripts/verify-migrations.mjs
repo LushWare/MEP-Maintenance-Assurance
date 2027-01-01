@@ -104,7 +104,8 @@ if (fromEmpty) {
 console.log('3. integrity rules');
 const q = (sql, params) => db.query(sql, params);
 const C = 'company-test';
-await q(`INSERT INTO facilities (id, company_id, code, name, timezone, updated_at) VALUES ('f1', $1, 'F1', 'Test facility', 'Asia/Seoul', now())`, [C]);
+await q(`INSERT INTO organizations (id, company_id, code, name, updated_at) VALUES ('o1', $1, 'O1', 'Test organization', now())`, [C]);
+await q(`INSERT INTO facilities (id, company_id, organization_id, code, name, timezone, updated_at) VALUES ('f1', $1, 'o1', 'F1', 'Test facility', 'Asia/Seoul', now())`, [C]);
 await q(`INSERT INTO buildings (id, company_id, facility_id, code, name, updated_at) VALUES ('b1', $1, 'f1', 'B1', 'Block A', now())`, [C]);
 await q(`INSERT INTO equipment_types (id, key, name) VALUES ('et1', 'AHU', 'Air handling unit')`);
 await q(`INSERT INTO equipment_templates (id, company_id, equipment_type_id, template_key, name) VALUES ('t1', NULL, 'et1', 'AHU.CHW.DRAW_THROUGH.SINGLE_FAN', 'AHU')`);
@@ -874,6 +875,29 @@ await expectReject('a defect number is fixed', () => q(`UPDATE defects SET numbe
 await expectReject('a defect is never deleted', () => q(`DELETE FROM defects WHERE id = 'df61'`), /cannot be deleted/);
 await expectOk('a defect event', () => row('defect_events', { id: 'de60', company_id: C, defect_id: 'df61', to_status: 'OPEN', actor_id: 'eng-a' }));
 await expectReject('defect events are append-only', () => q(`DELETE FROM defect_events WHERE id = 'de60'`), /append-only|not allowed/i);
+
+console.log('24. Organizations: 3 facilities per organization, 6 equipment per facility (ADR-101)');
+const fac24 = (id, org, company = C) => q(`INSERT INTO facilities (id, company_id, organization_id, code, name, timezone, updated_at) VALUES ('${id}', '${company}', '${org}', '${id.toUpperCase()}', '${id}', 'UTC', now())`);
+await expectOk('an organization', () => q(`INSERT INTO organizations (id, company_id, code, name, sector, updated_at) VALUES ('o24', '${C}', 'O24', 'Test hospital group', 'Healthcare', now())`));
+await expectReject('organization codes are unique per tenant', () => q(`INSERT INTO organizations (id, company_id, code, name, updated_at) VALUES ('o24b', '${C}', 'O24', 'dup', now())`), /unique|duplicate/i);
+await expectReject('a facility needs an organization', () => q(`INSERT INTO facilities (id, company_id, code, name, timezone, updated_at) VALUES ('f240', '${C}', 'F240', 'x', 'UTC', now())`), /null value|not-null/i);
+await expectOk('three facilities in one organization', async () => { await fac24('f241', 'o24'); await fac24('f242', 'o24'); await fac24('f243', 'o24'); });
+await expectReject('a fourth facility is refused', () => fac24('f244', 'o24'), /maximum of 3 facilities/);
+await expectReject('a facility cannot be moved into a full organization', () => q(`UPDATE facilities SET organization_id = 'o24' WHERE id = 'f1'`), /maximum of 3 facilities/);
+await expectOk('another organization of the same tenant', () => q(`INSERT INTO organizations (id, company_id, code, name, updated_at) VALUES ('o25', '${C}', 'O25', 'Test retailer', now())`));
+await expectOk('a facility moves to an organization with room', () => q(`UPDATE facilities SET organization_id = 'o25' WHERE id = 'f243'`));
+await expectOk('which frees a place in the first one', () => fac24('f244', 'o24'));
+await expectOk('an organization of another tenant', () => q(`INSERT INTO organizations (id, company_id, code, name, updated_at) VALUES ('o26', 'company-other', 'O26', 'Other tenant', now())`));
+await expectReject('a facility cannot join another tenant\'s organization', () => fac24('f260', 'o26'), /different tenants/);
+const asset24 = (id, facility, status = 'ACTIVE') => q(`INSERT INTO assets (id, company_id, fsm_equipment_id, facility_id, equipment_type_id, template_version_id, asset_tag, name, configuration, status, updated_at)
+  VALUES ('${id}', '${C}', 'crm-${id}', '${facility}', 'et1', 'tv1', '${id.toUpperCase()}', '${id}', '{}', '${status}', now())`);
+await expectOk('six equipment units in one facility', async () => { for (let i = 1; i <= 6; i++) await asset24(`a24${i}`, 'f241'); });
+await expectReject('a seventh unit is refused', () => asset24('a247', 'f241'), /maximum of 6 equipment/);
+await expectReject('a unit cannot be moved into a full facility', () => q(`UPDATE assets SET facility_id = 'f241' WHERE id = 'a1'`), /maximum of 6 equipment/);
+await expectOk('a decommissioned unit may still be recorded', () => asset24('a247', 'f241', 'DECOMMISSIONED'));
+await expectReject('but cannot come back while the facility is full', () => q(`UPDATE assets SET status = 'ACTIVE' WHERE id = 'a247'`), /maximum of 6 equipment/);
+await expectOk('decommissioning a unit frees a place', () => q(`UPDATE assets SET status = 'DECOMMISSIONED' WHERE id = 'a241'`));
+await expectOk('for another unit', () => q(`UPDATE assets SET status = 'ACTIVE' WHERE id = 'a247'`));
 
 await db.close();
 console.log(`\n${passed} passed, ${failed} failed`);
